@@ -99,18 +99,47 @@ def write_atomic(name: str, obj) -> None:
     os.replace(tmp, path)
 
 
+def all_sets(known: list) -> list:
+    """Every set SWU-DB lists: main sets by release date, then promo and event sets. Falls back to the
+    previous list if the set list can't be read, so a bad answer never drops sets."""
+    try:
+        listed = json.loads(get("https://api.swu-db.com/sets?format=json"))
+        if not isinstance(listed, list) or len(listed) < len(known) // 2:
+            raise IOError("set list looks incomplete")
+    except Exception as e:  # noqa: BLE001 - keep the last good list
+        print(f"set list unavailable ({e}); using the previous one", file=sys.stderr)
+        return known
+    def date(s):
+        m, d, y = (s.get("releaseDate") or "12/31/99").split("/")
+        return f"{int(y):02d}{int(m):02d}{int(d):02d}"
+    main = sorted((s for s in listed if s.get("isBaseSet")), key=date)
+    promo = sorted((s for s in listed if not s.get("isBaseSet")), key=lambda s: s["setId"])
+    out = [{"id": s["setId"], "name": s.get("fullName") or s["setId"]} for s in main]
+    out += [{"id": s["setId"], "name": s.get("fullName") or s["setId"], "promo": True} for s in promo]
+    for s in known:  # a set SWU-DB stops listing stays, so owned cards keep their data
+        if s["id"] not in {x["id"] for x in out}:
+            out.append(s)
+    return out
+
+
 def main() -> int:
     with open(os.path.join(ROOT, "cards.json"), encoding="utf-8") as f:
-        sets = json.load(f)["sets"]  # the set list is kept by hand: add new sets here when they release
+        known = json.load(f)["sets"]
+    sets = all_sets(known)
 
-    cards = []
+    cards, kept = [], []
     for s in sets:
         body = json.loads(get(f"https://api.swu-db.com/cards/{s['id']}?format=json"))
         rows = body.get("data", body) if isinstance(body, dict) else body
         if len(rows) < 1:
-            raise IOError(f"set {s['id']} came back empty")
+            if not s.get("promo"):
+                raise IOError(f"set {s['id']} came back empty")
+            print(f"skipping empty promo set {s['id']}", file=sys.stderr)
+            continue
+        kept.append(s)
         cards += [compact_card(c) for c in rows]
         print(f"{s['id']}: {len(rows)} cards")
+    sets = kept
     if len(cards) < 5000:
         raise IOError(f"card data looks incomplete ({len(cards)} cards)")
 
