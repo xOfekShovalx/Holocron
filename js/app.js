@@ -236,16 +236,15 @@ function viewBinder() {
   let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
       <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
       <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
-    <div class="row my8"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-      <span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>
-    <input type="search" class="my8" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">`;
+    <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
+      <span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>`;
   const q = (S.view.q || "").trim().toLowerCase();
   if (q) {
     const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
     const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
     return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
   }
-  html += `<p class="muted m4">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
+  html += `<p class="muted m4 btip">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
     <div class="pager" id="pager">`;
   for (let p = 0; p < pages; p++) {
     const pc = cells.slice(p * 9, p * 9 + 9);
@@ -258,7 +257,7 @@ function viewBinder() {
     html += `</div></div>`;
   }
   html += `</div><div class="pdots">${Array.from({ length: pages }, (_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("")}</div>`;
-  queueMicrotask(() => { const pg = $("#pager"); if (pg && page) pg.scrollLeft = page * pg.clientWidth; });
+  queueMicrotask(() => showPage(page));
   return html;
 }
 
@@ -936,11 +935,23 @@ function startDeckDrag(e, handle) {
   addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 
+/** Binder pages visible at once: 2 on sideways screens (an open binder), otherwise 1. */
+function pagesPerView(pg) { const first = pg?.firstElementChild; return first ? Math.max(1, Math.round(pg.clientWidth / first.clientWidth)) : 1; }
+function markDots(p, per) { document.querySelectorAll(".pdots i").forEach((d, i) => d.classList.toggle("on", i >= p && i < p + per)); }
+/** Shows the spread that holds page `page` (used after drawing a binder). */
+export function showPage(page) {
+  const pg = $("#pager"); if (!pg) return;
+  const per = pagesPerView(pg), start = Math.floor(page / per) * per;
+  pg.scrollLeft = start * (pg.clientWidth / per); markDots(start, per);
+}
+// the spread stays put when the iPad is turned
+addEventListener("resize", () => { if (S.view?.type === "binder") showPage(S.view.page || 0); });
+
 // binder page dots follow the scroll position
 document.addEventListener("scroll", (e) => {
   if (e.target.id !== "pager" || !S.view || S.view.type !== "binder") return;
-  const pg = e.target, p = Math.round(pg.scrollLeft / pg.clientWidth);
-  if (p !== S.view.page) { S.view.page = p; document.querySelectorAll(".pdots i").forEach((d, i) => d.classList.toggle("on", i === p)); }
+  const pg = e.target, per = pagesPerView(pg), p = Math.round(pg.scrollLeft / (pg.clientWidth / per)) ;
+  if (p !== S.view.page) { S.view.page = p; markDots(p, per); }
 }, true);
 
 // ------------------------------------------------------------ accounts and sync
@@ -979,7 +990,7 @@ const SY = installSync({
 
 // ------------------------------------------------------------ Magic side
 
-const M = installMtg({ S, importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 

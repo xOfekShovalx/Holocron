@@ -219,9 +219,8 @@ export function install(x) {
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
-      <div class="row my8"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-        <span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>
-      <input type="search" class="my8" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">`;
+      <div class="row wrap my8 bctl"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">
+        <span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>`;
     const q = (S.view.q || "").trim().toLowerCase();
     if (q) {
       const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && (c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
@@ -244,7 +243,7 @@ export function install(x) {
       html += `</div></div>`;
     }
     html += `</div><div class="pdots">${Array.from({ length: pages }, (_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("")}</div>`;
-    queueMicrotask(() => { const pg = $("#pager"); if (pg && page) pg.scrollLeft = page * pg.clientWidth; });
+    queueMicrotask(() => x.showPage(page));
     return html;
   }
 
