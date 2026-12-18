@@ -179,3 +179,13 @@ body.mtg .pocket{border-color:#5c4430}
 body.mtg .fab{background:#7a4f22;color:#fff3e0}
 body.mtg .ftag,body.mtg .mqty{background:#1a120ce0}
 body.mtg #toast{background:#f1e7da;color:#1a120c}
+
+/* Magic foils: the same sweep and tint as Star Wars; etched cards in silver */
+.mimg.mfx::before,.mimg.mfx::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0}
+.mimg.mfx::after{background:linear-gradient(135deg,#ff2d2d,#ff8c1a,#ffe100,#22e05f,#1fb4ff,#3f4cff,#b23cff);mix-blend-mode:color}
+.mimg.mfx.ready::after{opacity:.5}
+.mimg.mfx.play.ready::after{animation:tint 3s cubic-bezier(.45,.05,.3,1) both}
+.mimg.mfx::before{background:linear-gradient(135deg,transparent 40%,#ff2d2d88 44%,#ff8c1a88 46%,#ffe10088 48%,#22e05f88 50%,#1fb4ff88 52%,#3f4cff88 54%,#b23cff88 56%,transparent 60%);background-size:300% 300%;mix-blend-mode:screen}
+.mimg.mfx.play.ready::before{animation:sweep 3s cubic-bezier(.45,.05,.3,1) both}
+.mimg.mfx.metch::after{background:linear-gradient(135deg,#f4f4f4,#8a8f99,#ffffff,#7d828c,#e2e2e2)}
+.mimg .ftag{z-index:3}

@@ -927,6 +927,7 @@ async function start() {
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
+    S.prefs.mVisual = !!(await store.getPref("mVisual"));
     if ((await store.getPref("game")) === "mtg") S.game = "mtg";
   } catch { /* preferences are optional */ }
   if (loaded.user) {

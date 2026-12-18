@@ -81,8 +81,8 @@ export function install(x) {
   // ---------------------------------------------------------- pieces
 
   /** A card picture. Foil and etched copies get a frame around the image and a label; the image itself is never changed. */
-  function img(imageId, name, { finish = "n", back = false, cls = "" } = {}) {
-    const f = finish !== "n" ? `mfoil ${finish === "e" ? "metched" : ""}` : "";
+  function img(imageId, name, { finish = "n", back = false, cls = "", play = false } = {}) {
+    const f = finish !== "n" ? `mfx ${finish === "e" ? "metch" : ""} ${play ? "play" : ""}` : "";
     return `<div class="mimg ${f} ${cls}">${imageId ? `<img loading="lazy" decoding="async" src="${esc(IMG(imageId, back))}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${finish !== "n" ? `<span class="ftag">${FINISH_NAMES[finish]}</span>` : ""}</div>`;
   }
   const slotImg = (id) => {
@@ -140,7 +140,7 @@ export function install(x) {
     const o = ownedMap(M.user);
     const bs = M.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     const cmd = M.db.legality(c, "commander");
-    return `<div class="mdetail">${img(p?.img || c.img, c.name, { finish: m.finish || "n", back: !!m.back })}</div>
+    return `<div class="mdetail">${img(p?.img || c.img, c.name, { finish: m.finish || "n", back: !!m.back, play: true })}</div>
       ${p?.back ? `<div class="row"><span class="grow"></span><button class="txt" data-act="mFlip">${m.back ? "Show front" : "Show back"}</button></div>` : ""}
       <h2 class="m0">${esc(c.name)}</h2>
       <div class="row wrap"><span class="mana">${sym(c.cost)}</span><span class="muted">${esc(c.type)} · mana value ${c.mv}</span></div>
@@ -283,8 +283,11 @@ export function install(x) {
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>
       <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
-      <div class="row mseg"><span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
-      ${groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map(({ k, n, c }) => {
+      <div class="row mseg"><div class="seg"><button class="${S.prefs.mVisual ? "" : "on"}" data-act="mDeckVisual" data-v="0">List</button><button class="${S.prefs.mVisual ? "on" : ""}" data-act="mDeckVisual" data-v="1">Visual</button></div>
+        <span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
+      ${S.prefs.mVisual ? groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>
+        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="rel" data-act="mOpenDeckCard" data-k="${esc(k)}">${slotImg(k)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
+      groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map(({ k, n, c }) => {
         const m = missOf.get(c.i) || 0, many = copiesAllowed(c) > 1;
         return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>
           <span class="nm" data-act="mOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
@@ -506,6 +509,7 @@ export function install(x) {
         const cards = { ...x.cards }; delete cards[k]; return { ...x, cards };
       });
     },
+    mDeckVisual: (el) => { S.prefs.mVisual = el.dataset.v === "1"; store.setPref("mVisual", S.prefs.mVisual); render(); },
     mShowMissing: () => { S.modal = { kind: "mMissing", deckId: S.view.id }; renderModal(); },
     mCopyMissing: () => {
       const d = M.user.decks.find((x) => x.id === S.modal.deckId);

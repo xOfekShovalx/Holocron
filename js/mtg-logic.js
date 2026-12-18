@@ -426,18 +426,35 @@ export function importMtgDeck(text, db, parseCsv) {
     return finishDeck(a, b);
   }
   let section = "main";
+  const side = [], blocks = [[]];
   for (const raw of text.split(/\r?\n/)) {
     const l = raw.trim();
-    if (!l) { if (section === "cmd") section = "main"; continue; }
+    if (!l) { if (section === "cmd") section = "main"; if (blocks.at(-1).length) blocks.push([]); continue; }
     if (/^commanders?:?$/i.test(l)) { section = "cmd"; continue; }
     if (/^(deck|main ?deck|mainboard|creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|other)( \(\d+\))?:?$/i.test(l)) { section = "main"; continue; }
-    if (/^(sideboard|maybeboard|considering|tokens?)( \(\d+\))?:?$/i.test(l)) { section = "skip"; continue; }
+    if (/^sideboard( \(\d+\))?:?$/i.test(l)) { section = "side"; continue; }
+    if (/^(maybeboard|considering|tokens?)( \(\d+\))?:?$/i.test(l)) { section = "skip"; continue; }
     if (section === "skip") continue;
     const tagged = /\[[^\]]*commander[^\]]*\]|\*CMDR\*/i.test(l);
     const clean = l.replace(/\s*\[[^\]]*\]\s*/g, " ").replace(/\s*\*CMDR\*\s*/i, " ").replace(/\s*\^[^^]*\^\s*/g, " ").trim();
-    (tagged || section === "cmd" ? cmdText : mainText).push(clean);
+    if (tagged || section === "cmd") cmdText.push(clean);
+    else if (section === "side") side.push(clean);
+    else { mainText.push(clean); blocks.at(-1).push(clean); }
   }
-  return finishDeck(importMtgCollection(cmdText.join("\n") || "\n", db, parseCsv, true), importMtgCollection(mainText.join("\n") || "\n", db, parseCsv, true));
+  const read = (lines) => importMtgCollection(lines.join("\n") || "\n", db, parseCsv, true);
+  // lists that don't label the commander: MTGO puts it in the sideboard, others in a last block or on the first line
+  const leaders = (r) => { const cs = Object.keys(r.add).map((id) => db.cardOf(id)); const n = Object.values(r.add).reduce((a, x) => a + x, 0);
+    return n >= 1 && n <= 2 && !r.unmatched.length && cs.every((c) => c && (isCommander(c) || /\bBackground\b/.test(front(c)))) && (cs.length === 1 || canPair(cs[0], cs[1])); };
+  if (!cmdText.length) {
+    const last = blocks.filter((b) => b.length).at(-1);
+    if (side.length && leaders(read(side))) cmdText = [...side];
+    else if (blocks.filter((b) => b.length).length > 1 && last && leaders(read(last))) { cmdText = last; mainText = mainText.slice(0, mainText.length - last.length); }
+    else if (mainText.length) {
+      const all = read(mainText), first = read([mainText[0]]);
+      if (all.cards === 100 && first.cards === 1 && leaders(first)) { cmdText = [mainText[0]]; mainText = mainText.slice(1); }
+    }
+  }
+  return finishDeck(read(cmdText), read(mainText));
 }
 function finishDeck(a, b) {
   const strip = (add) => { const o = {}; for (const [id, n] of Object.entries(add)) { const k = parseSlot(id).key; o[k] = (o[k] || 0) + n; } return o; };

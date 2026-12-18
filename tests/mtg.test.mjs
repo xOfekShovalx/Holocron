@@ -120,6 +120,14 @@ test("deck list import and export", { skip: !have }, () => {
   assert.equal(Object.keys(arch.cards).length, 1);
   const back = importMtgDeck(deckText({ commanders: r.commanders, cards: r.cards }, db), db, parseCsv);
   assert.deepEqual(back.commanders, r.commanders); assert.deepEqual(back.cards, r.cards);
+  const mtgo = importMtgDeck("1 Sol Ring\n98 Plains\n\nSideboard\n1 Tymna the Weaver", db, parseCsv);
+  assert.equal(db.cardOf(mtgo.commanders[0]).name, "Tymna the Weaver", "MTGO: commander in the sideboard");
+  const lastBlock = importMtgDeck("1 Sol Ring\n97 Plains\n\n1 Thrasios, Triton Hero\n1 Tymna the Weaver", db, parseCsv);
+  assert.equal(lastBlock.commanders.length, 2, "two partners in a last block");
+  const firstLine = importMtgDeck("1 Atraxa, Praetors' Voice\n1 Sol Ring\n98 Forest", db, parseCsv);
+  assert.equal(db.cardOf(firstLine.commanders[0]).name, "Atraxa, Praetors' Voice", "100-card list, commander first");
+  const noCmd = importMtgDeck("1 Sol Ring\n10 Forest", db, parseCsv);
+  assert.deepEqual(noCmd.commanders, [], "nothing guessed in a short list");
   const wrongNumber = importMtgDeck("Commander\n1 Tymna the Weaver (CM2) 6\n\nDeck\n1 Sol Ring", db, parseCsv);
   assert.equal(db.cardOf(wrongNumber.commanders[0]).name, "Tymna the Weaver", "the name wins over a wrong number");
 });
