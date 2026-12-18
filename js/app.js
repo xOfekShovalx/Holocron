@@ -82,6 +82,8 @@ document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.ta
 function render() {
   const main = $("#main");
   const mtg = isMtg();
+  document.body.classList.toggle("mtg", mtg);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", mtg ? "#1a120c" : "#0b1220");
   document.querySelectorAll("#top .gsw button").forEach((b) => b.classList.toggle("on", b.dataset.g === S.game));
   $("#nav").hidden = mtg ? !S.m.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
@@ -209,7 +211,7 @@ function tabBinders() {
     return `<div class="list-item" data-act="openBinder" data-id="${b.id}">
       <div class="row w120">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-      <div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
+      <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
   }).join("") || `<p class="muted">No binders yet.</p>`}
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
@@ -223,7 +225,7 @@ function viewBinder() {
   S.view.pages = pages;
   const page = Math.min(S.view.page || 0, pages - 1);
   let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
-      <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
+      <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
       <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
     <div class="row my8"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>

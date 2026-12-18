@@ -43,7 +43,9 @@ export class MtgDb {
       const front = type.split(" // ")[0];
       return { i, name, cost, mv, type, text, colors, ci, legal, gc: !!gc, keys, img, def, lname: name.toLowerCase(), ltype: type.toLowerCase(), ltext: text.toLowerCase(), land: /\bLand\b/.test(front) };
     });
-    this.byName = [...this.cards].sort((a, b) => a.name.localeCompare(b.name));
+    // real cards first; joke and playtest cards (legal nowhere) at the end; leading quotes and blanks don't count
+    const sortName = (c) => c.name.replace(/^[^A-Za-z0-9]+/, "");
+    this.byName = this.cards.map((c) => [/^n+$/.test(c.legal) ? 1 : 0, sortName(c), c]).sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])).map((x) => x[2]);
     // newest set first, as Scryfall lists them
     this.sets = setsJson.map(([code, name, date, type, count]) => ({ code, name, date, type, count }));
     this.set = new Map(this.sets.map((s, i) => [s.code, { ...s, order: this.sets.length - i }]));

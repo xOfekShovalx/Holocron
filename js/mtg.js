@@ -178,7 +178,7 @@ export function install(x) {
       return `<div class="list-item" data-act="mOpenBinder" data-id="${b.id}">
         <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
     <button class="fab" data-act="mNewBinderMenu">+ New binder</button>`;
   }
@@ -193,7 +193,7 @@ export function install(x) {
     S.view.pages = pages;
     const page = Math.min(S.view.page || 0, pages - 1);
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
-        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
+        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
       <div class="row my8"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>

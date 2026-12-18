@@ -172,3 +172,10 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .mdetail{max-width:340px;margin:0 auto 8px}
 .fan-notice{font-size:11px;color:var(--dim);margin:14px 0 4px}
 #nav button[hidden]{display:none}
+/* ---- Magic side: warm brown and gold */
+body.mtg{--bg:#1a120c;--s1:#251a12;--s2:#2f2218;--s3:#3e2d1f;--line:#4d3826;--ink:#f1e7da;--dim:#b8a48d;--pri:#e3b86a;--pri-ink:#2a1906}
+body.mtg .pocket-grid{background:#2a1d13}
+body.mtg .pocket{border-color:#5c4430}
+body.mtg .fab{background:#7a4f22;color:#fff3e0}
+body.mtg .ftag,body.mtg .mqty{background:#1a120ce0}
+body.mtg #toast{background:#f1e7da;color:#1a120c}
