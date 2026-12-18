@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import {
   CardDb, makeCard, realCost, deckIssues, sortSlots, layoutSlots, aspectGroup, aspectLabel, shownCards, toAdd, merged,
-  missingFor, deckNeeds, importSwuCsv, parseCsv, encodeUser, decodeUser, deckExport, deckImport, variantRank,
+  missingFor, deckNeeds, importSwuCsv, importSwuCollection, parseCsv, encodeUser, decodeUser, deckExport, deckImport, variantRank,
 } from "../js/logic.js";
 import { writeBackup, openBackup, readBackup, checkBackup, WrongPassword } from "../js/store.js";
 
@@ -119,10 +119,22 @@ test("HoloScan collection CSV: numbers, counts, foils of older sets, unknown car
   const r = importSwuCsv(csv, db.byId);
   assert.equal(r.lines, 7);
   assert.equal(r.cards, 10);
-  assert.deepEqual(r.unmatched, [{ set: "XYZ", number: "5", count: 2 }]);
+  assert.deepEqual(r.unmatched, [{ label: "XYZ 5", count: 2 }]);
   assert.equal(r.add.LOF_008, 3);
   assert.equal(r.add.TWI_381F, 1); // hyperspace foil of an older set
   assert.equal(r.add.SOR_248F, 1);
   assert.equal(r.add.G25_2, 1);    // gift box promo, unpadded number
   assert.deepEqual(parseCsv('a,"b,c",d\r\n1,"x ""y""",3'), [["a", "b,c", "d"], ["1", 'x "y"', "3"]]);
+});
+
+test("collection import: JSON and text lists", () => {
+  const j = importSwuCollection(JSON.stringify({ metadata: { name: "x" }, leader: { id: "LOF_003", count: 1 }, base: { id: "LOF_024", count: 1 }, deck: [{ id: "LOF_008", count: 3 }], sideboard: [] }), db);
+  assert.deepEqual(j.add, { LOF_003: 1, LOF_024: 1, LOF_008: 3 });
+  const a = importSwuCollection(JSON.stringify([{ set: "SOR", number: 248, count: 1, foil: true }, { id: "NOPE_1", count: 2 }]), db);
+  assert.deepEqual(a.add, { SOR_248F: 1 }); assert.deepEqual(a.unmatched, [{ label: "NOPE_1", count: 2 }]);
+  const ahsoka = db.byId.get("LOF_003");
+  const t = importSwuCollection(`Leader\n1 ${ahsoka.fullName}\n3x LOF 8\nLOF_008 x2\n2x ${db.byId.get("TWI_381").fullName} (TWI 381, Hyperspace) ~€1.20\n1 Not A Card`, db);
+  assert.deepEqual(t.add, { LOF_003: 1, LOF_008: 5, TWI_381: 2 });
+  assert.equal(t.lines, 5); assert.deepEqual(t.unmatched, [{ label: "Not A Card", count: 1 }]);
+  assert.throws(() => importSwuCollection("{bad", db));
 });

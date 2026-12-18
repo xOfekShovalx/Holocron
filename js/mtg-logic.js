@@ -222,3 +222,94 @@ export function checkMtg(u, db) {
   const ids = u.binders.flatMap((b) => b.slots.map((s) => s.id));
   return { binders: u.binders.length, cards: u.binders.reduce((a, b) => a + b.slots.reduce((x, s) => x + s.qty, 0), 0), decks: u.decks.length, unknown: ids.filter((i) => !db.cardOf(i)).length };
 }
+
+// ---------------------------------------------------------------- collection import
+// CSV (ManaBox, Deckbox, Moxfield, HoloScan and similar: name / set / collector number / quantity / foil columns),
+// JSON (a list of {name, set, collector_number, quantity, foil}, or {cards:[…]}), or a text list in the
+// usual "1 Sol Ring", "1 Sol Ring (C21) 263", "1 Sol Ring (C21) 263 *F*" styles. Names alone use the card's default printing.
+
+function nameIndex(db) {
+  if (db._names) return db._names;
+  const m = new Map();
+  for (const c of db.cards) {
+    if (!m.has(c.lname)) m.set(c.lname, c);
+    const front = c.lname.split(" // ")[0];
+    if (!m.has(front)) m.set(front, c);
+  }
+  return (db._names = m);
+}
+const finishOf = (v) => { v = String(v ?? "").trim().toLowerCase(); return /etched/.test(v) ? "e" : /^(true|yes|1|foil|f)$/.test(v) || v === "foil" ? "f" : "n"; };
+
+function mtgFind(db, { name, set, num }) {
+  set = String(set || "").trim().toLowerCase(); num = String(num || "").trim();
+  if (set && num) {
+    for (const n of [num, num.replace(/^0+(?=\d)/, "")]) { const k = `${set}:${n}`; if (db.keyCard.has(k)) return k; }
+  }
+  const c = name ? nameIndex(db).get(String(name).trim().toLowerCase()) : null;
+  if (!c) return null;
+  if (set) { const k = c.keys.find((x) => x.startsWith(set + ":")); if (k) return k; }
+  return c.def || c.keys[0];
+}
+
+function mtgCollect(items, db) {
+  const add = {}, unmatched = [];
+  let lines = 0, cards = 0;
+  for (const it of items) {
+    if (!(it.count > 0)) continue;
+    lines++; cards += it.count;
+    const key = mtgFind(db, it);
+    if (!key) { unmatched.push({ label: it.label, count: it.count }); continue; }
+    const id = slotId(key, it.finish || "n");
+    add[id] = (add[id] || 0) + it.count;
+  }
+  return { add, lines, cards, unmatched };
+}
+
+export function importMtgCollection(text, db, parseCsv) {
+  text = text.replace(/^\uFEFF/, "").trim();
+  if (!text) throw new Error("The file is empty");
+  const n = (v, d = 1) => Math.max(0, Math.min(999, parseInt(v ?? d, 10) || 0));
+  if (/^[[{]/.test(text)) {
+    let o;
+    try { o = JSON.parse(text); } catch { throw new Error("That isn't valid JSON"); }
+    const list = Array.isArray(o) ? o : Array.isArray(o.cards) ? o.cards : Array.isArray(o.data) ? o.data : null;
+    if (!list) throw new Error("This JSON has no cards in a format Holocron knows");
+    const items = list.filter((x) => x && typeof x === "object").map((x) => {
+      const num = x.collector_number ?? x.collectorNumber ?? x.number ?? x.cn;
+      return { name: x.name ?? x.card?.name, set: x.set ?? x.set_code ?? x.setCode ?? x.card?.set, num: num ?? x.card?.collector_number, count: n(x.quantity ?? x.count ?? x.qty),
+        finish: x.finish ? finishOf(x.finish) : finishOf(x.foil ?? x.isFoil), label: `${x.name ?? ""} ${x.set ?? ""} ${num ?? ""}`.trim() || "?" };
+    });
+    if (!items.length) throw new Error("No cards found in this JSON");
+    return mtgCollect(items, db);
+  }
+  const first = text.split(/\r?\n/, 1)[0].toLowerCase();
+  if (first.includes(",") && /\b(name|card name|set|set code|edition)\b/.test(first) && /quantity|count|qty|amount|collector|number|name/.test(first) && !/^\d+\s/.test(first)) {
+    const rows = parseCsv(text);
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    const col = (...names) => head.findIndex((h) => names.includes(h));
+    const iName = col("name", "card name", "card"), iSet = col("set code", "set", "edition code", "setcode", "edition");
+    const iNum = col("collector number", "collector_number", "card number", "cardnumber", "number", "cn"), iQty = col("quantity", "count", "qty", "amount");
+    const iFoil = col("foil", "isfoil", "finish", "printing");
+    if (iName < 0 && (iSet < 0 || iNum < 0)) throw new Error("This CSV has no Name column, or Set and Collector number columns");
+    const items = rows.slice(1).map((r) => {
+      const g = (i) => (i >= 0 ? (r[i] || "").trim() : "");
+      return { name: g(iName), set: g(iSet), num: g(iNum), count: iQty < 0 ? 1 : n(g(iQty), 0), finish: finishOf(g(iFoil)), label: [g(iName), g(iSet), g(iNum)].filter(Boolean).join(" ") };
+    }).filter((x) => x.name || (x.set && x.num));
+    return mtgCollect(items, db);
+  }
+  const items = [];
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim();
+    if (!line || /^(\/\/|#)/.test(line) || /^(commander|companion|deck|main ?deck|sideboard|maybeboard|about|name .*)s?:?$/i.test(line)) continue;
+    line = line.replace(/\s+~?[€$][\d.,]+$/, "");
+    let count = 1, m;
+    if ((m = /^(\d+)\s*x?\s+(.+)$/i.exec(line))) { count = Math.min(999, Number(m[1])); line = m[2]; }
+    let finish = "n";
+    if ((m = /\s+\*(F|E|FOIL|ETCHED)\*\s*$/i.exec(line))) { finish = /^e/i.test(m[1]) ? "e" : "f"; line = line.slice(0, m.index); }
+    let set = "", num = "";
+    if ((m = /\s+[([]([A-Za-z0-9]{2,6})[)\]](?:\s+([^\s]+))?\s*$/.exec(line))) { set = m[1]; num = m[2] || ""; line = line.slice(0, m.index); }
+    items.push({ name: line, set, num, count, finish, label: line + (set ? ` (${set.toUpperCase()})${num ? " " + num : ""}` : "") });
+  }
+  if (!items.length) throw new Error("No cards found in this list");
+  return mtgCollect(items, db);
+}

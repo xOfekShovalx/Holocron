@@ -1,7 +1,7 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
   CardDb, deckNeeds, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
-  aspectLabel, importSwuCsv, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
+  aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
 import { install as installMtg } from "./mtg.js";
@@ -211,7 +211,7 @@ function tabBinders() {
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
       <div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
   }).join("") || `<p class="muted">No binders yet.</p>`}
-  <button class="fab" data-act="newBinder">+ New binder</button>`;
+  <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
 
 function viewBinder() {
@@ -468,26 +468,33 @@ const MODALS = {
         <div class="muted">Adds to ${esc(targetBinder()?.name || "My collection (new)")}</div></div></div>` : m.num ? `<p class="bad">No card ${esc(m.set)} ${esc(m.num)}.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="qaAdd" ${c ? "" : "disabled"}>Add 1</button></div>`;
   },
-  csv: (m) => {
-    const r = m.result;
-    const bs = S.user.binders, target = m.target ?? "new";
-    return `<h2>Import collection (CSV)</h2>
-      <p class="muted">A Star Wars: Unlimited collection export with Set, CardNumber, Count and IsFoil columns, for example from HoloScan. Cards are added to a binder; your current data is kept as an earlier version first.</p>
-      <label class="btn sec u-if">Choose CSV file<input type="file" accept=".csv,text/csv,text/plain" hidden data-change="csvFile"></label>
-      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
-      ${r ? `<div class="panel"><b>${r.lines} lines · ${r.cards} cards</b><br><span class="ok">${sum(r.add)} cards matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
-          ${r.unmatched.length ? `<div class="small mt6">Not found (skipped): ${r.unmatched.map((u) => `${esc(u.set)} ${esc(u.number)}${u.count > 1 ? ` ×${u.count}` : ""}`).join(", ")}</div>` : ""}</div>
-        <p><b>Add to:</b></p>
-        <label class="switch"><input type="radio" name="csvb" data-act="csvTarget" data-id="new" ${target === "new" ? "checked" : ""}> A new binder "Imported collection"</label>
-        ${bs.map((b) => `<label class="switch"><input type="radio" name="csvb" data-act="csvTarget" data-id="${b.id}" ${String(b.id) === String(target) ? "checked" : ""}> ${esc(b.name)}</label>`).join("")}
-        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="csvGo" ${sum(r.add) ? "" : "disabled"}>Import ${sum(r.add)} cards</button></div>`
-      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
-  },
+  csv: (m) => importModal(m, "Star Wars: Unlimited", "csvFile", "csvPaste", "csvTarget", "csvGo", S.user.binders,
+    "CSV (Set, CardNumber, Count, IsFoil, for example from HoloScan), JSON (SWUDB or Karabast deck, or a list of id and count), or a text list like \"3 Luke Skywalker, Faithful Friend\" or \"3x SOR 5\"."),
   backupPreview: (m) => `<h2>Replace your data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
     <p class="muted">Now you have ${S.user.binders.length} binders and ${S.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
     ${m.s.unknown ? `<p class="warn">${m.s.unknown} card ids aren't in the card data yet; they'll show once the data has them.</p>` : ""}
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="backupReplace">Replace</button></div>`,
 };
+
+/** Shared import window: choose a file or paste a list, check what matched, pick the binder. */
+function importModal(m, game, fileAct, pasteAct, targetAct, goAct, binders, formats) {
+  const r = m.result, target = m.target ?? "new";
+  const matched = r ? Object.values(r.add).reduce((a, n) => a + n, 0) : 0;
+  return `<h2>Import collection</h2>
+    <p class="muted">Adds ${esc(game)} cards to a binder. Accepts ${esc(formats)} Your current data is kept as an earlier version first.</p>
+    <label class="btn sec u-if">Choose file (CSV, JSON or TXT)<input type="file" accept=".csv,.json,.txt,text/csv,application/json,text/plain" hidden data-change="${fileAct}"></label>
+    <details class="mt8" ${m.paste ? "open" : ""}><summary class="muted">Or paste a list</summary>
+      <textarea id="importText" placeholder="One card per line">${esc(m.paste || "")}</textarea>
+      <button class="btn sec mt6" data-act="${pasteAct}">Read the list</button></details>
+    ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+    ${r ? `<div class="panel mt8"><b>${r.lines} lines · ${r.cards} cards</b><br><span class="ok">${matched} cards matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
+        ${r.unmatched.length ? `<div class="small mt6">Not found (skipped): ${r.unmatched.slice(0, 60).map((u) => `${esc(u.label)}${u.count > 1 ? ` ×${u.count}` : ""}`).join(", ")}${r.unmatched.length > 60 ? ", …" : ""}</div>` : ""}</div>
+      <p><b>Add to:</b></p>
+      <label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="new" ${target === "new" ? "checked" : ""}> A new binder "Imported collection"</label>
+      ${binders.map((b) => `<label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="${b.id}" ${String(b.id) === String(target) ? "checked" : ""}> ${esc(b.name)}</label>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="${goAct}" ${matched ? "" : "disabled"}>Import ${matched} cards</button></div>`
+    : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+}
 
 // ------------------------------------------------------------ popup menus
 
@@ -515,7 +522,7 @@ const A = {
   back: () => { S.view = null; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Backup & restore", "openBackup"], ["Import collection (CSV)", "csvImport"], ["About and data", "about"]])),
+  menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Backup & restore", "openBackup"], ["About and data", "about"]])),
   game: (el) => {
     const g = el.dataset.g;
     if (g === S.game) return;
@@ -525,6 +532,7 @@ const A = {
     render();
   },
   csvImport: () => { closeMenu(); S.modal = { kind: "csv" }; renderModal(); },
+  csvPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
   csvTarget: (el) => { S.modal.target = el.dataset.id; },
   csvGo: async () => {
     const m = S.modal, r = m.result;
@@ -566,7 +574,8 @@ const A = {
   },
 
   // binders
-  newBinder: () => { S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
+  newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"]]),
+  newBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
   binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
   binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
@@ -753,9 +762,7 @@ const CHANGE = {
     const f = el.files[0]; el.value = "";
     if (!f) return;
     if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
-    try { S.modal.result = importSwuCsv(await f.text(), S.db.byId); S.modal.error = null; }
-    catch (e) { S.modal.result = null; S.modal.error = e.message; }
-    renderModal();
+    readImport(await f.text());
   },
   backupFile: async (_v, el) => {
     const f = el.files[0]; el.value = "";
@@ -767,6 +774,11 @@ const CHANGE = {
     } catch (e) { toast(e.message); }
   },
 };
+function readImport(text) {
+  try { S.modal.result = importSwuCollection(text, S.db); S.modal.error = null; }
+  catch (e) { S.modal.result = null; S.modal.error = e.message; }
+  renderModal();
+}
 function rerenderKeepFocus() {
   const a = document.activeElement, id = a?.dataset?.input, pos = a?.selectionStart;
   render();
@@ -785,6 +797,9 @@ document.addEventListener("click", (e) => {
   if (S.menu && !e.target.closest(".menu")) { closeMenu(); if (!e.target.closest("[data-act]")) return; }
   const el = e.target.closest("[data-act]");
   if (!el || el.disabled) return;
+  // taps inside a dialog reach the backdrop's handler too; only a tap on the backdrop itself closes it,
+  // and nothing else in the dialog (expandable sections, links, fields) is blocked
+  if (el.dataset.act === "backdrop") { if (e.target === el) closeModal(); return; }
   if (el.matches("input[type=checkbox][data-act], input[type=radio][data-act]")) { A[el.dataset.act]?.(el, e); return; }
   if (el.tagName === "LABEL") return;
   const fn = A[el.dataset.act];
@@ -882,7 +897,7 @@ document.addEventListener("scroll", (e) => {
 
 // ------------------------------------------------------------ Magic side
 
-const M = installMtg({ S, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 

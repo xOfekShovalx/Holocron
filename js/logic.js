@@ -425,7 +425,7 @@ export function parseCsv(text) {
 /**
  * Star Wars: Unlimited collection CSV (HoloScan: Set,CardNumber,Count,IsFoil,Variant).
  * Foils of older sets live under the same number with an "F" suffix in our data.
- * Returns {add: {cardId: count}, lines, cards, unmatched: [{set, number, count}]}.
+ * Returns {add: {cardId: count}, lines, cards, unmatched: [{label, count}]}.
  */
 export function importSwuCsv(text, byId) {
   const rows = parseCsv(text.replace(/^\uFEFF/, ""));
@@ -447,8 +447,92 @@ export function importSwuCsv(text, byId) {
     const candidates = [`${set}_${num}`, `${set}_${num.padStart(3, "0")}`];
     let card = candidates.map((k) => byId.get(k)).find(Boolean);
     if (card && foil && !card.foil && byId.get(card.id + "F")) card = byId.get(card.id + "F");
-    if (!card) { unmatched.push({ set, number: num, count }); continue; }
+    if (!card) { unmatched.push({ label: `${set} ${num}`, count }); continue; }
     add[card.id] = (add[card.id] || 0) + count;
   }
   return { add, lines, cards, unmatched };
+}
+
+/**
+ * A collection in any of the formats people export: CSV (HoloScan and similar), JSON (SWUDB/Karabast deck,
+ * or a list of {id|set+number, count, foil}), or a text list. Text lines look like "3 Luke Skywalker, Faithful Friend",
+ * "3x SOR 5", "SOR_005 x2" or Holocron's own "2x Name (SOR 5, Hyperspace)". Names without a set use the Normal version.
+ */
+export function importSwuCollection(text, db) {
+  text = text.replace(/^\uFEFF/, "").trim();
+  if (!text) throw new Error("The file is empty");
+  if (/^[[{]/.test(text)) return swuJson(text, db);
+  const first = text.split(/\r?\n/, 1)[0].toLowerCase();
+  if (first.includes(",") && /\b(set|setcode|set code)\b/.test(first) && /number|cardnumber/.test(first)) return importSwuCsv(text, db.byId);
+  return swuText(text, db);
+}
+
+function swuFind(db, set, num, foil) {
+  set = String(set || "").trim().toUpperCase(); num = String(num || "").trim();
+  let c = db.byId.get(`${set}_${num}`) || db.byId.get(`${set}_${num.padStart(3, "0")}`);
+  if (c && foil && !c.foil && db.byId.get(c.id + "F")) c = db.byId.get(c.id + "F");
+  return c || null;
+}
+function swuByName(db, name) {
+  const ps = db.byIdentity.get(name.trim().toLowerCase().replace(/\s+-\s+/, ", "));
+  return ps ? ps.find((p) => p.variant === "Normal") || ps[0] : null;
+}
+
+function swuCollect(items) {
+  const add = {}, unmatched = [];
+  let lines = 0, cards = 0;
+  for (const { card, count, label } of items) {
+    if (!(count > 0)) continue;
+    lines++; cards += count;
+    if (card) add[card.id] = (add[card.id] || 0) + count; else unmatched.push({ label, count });
+  }
+  return { add, lines, cards, unmatched };
+}
+
+function swuJson(text, db) {
+  let o;
+  try { o = JSON.parse(text); } catch { throw new Error("That isn't valid JSON"); }
+  const items = [];
+  const one = (x, n = 1) => {
+    if (!x || typeof x !== "object") return;
+    const count = Math.max(0, Math.min(999, parseInt(x.count ?? x.qty ?? x.quantity ?? n, 10) || 0));
+    const foil = x.foil === true || /^(true|yes|1|foil)$/i.test(String(x.foil ?? x.isFoil ?? ""));
+    let card = null, label;
+    if (x.id) { card = db.byId.get(String(x.id)) || null; label = String(x.id); if (card && foil && !card.foil && db.byId.get(card.id + "F")) card = db.byId.get(card.id + "F"); }
+    else if (x.set && (x.number ?? x.cardNumber)) { card = swuFind(db, x.set, x.number ?? x.cardNumber, foil); label = `${x.set} ${x.number ?? x.cardNumber}`; }
+    else if (x.name) { card = swuByName(db, x.subtitle ? `${x.name}, ${x.subtitle}` : x.name); label = String(x.name); }
+    else return;
+    items.push({ card, count, label });
+  };
+  const list = Array.isArray(o) ? o : Array.isArray(o.cards) ? o.cards : null;
+  if (list) list.forEach((x) => one(x));
+  else {
+    // SWUDB / Karabast deck JSON: leader, base, deck and sideboard all count as cards you have
+    if (!o.deck && !o.leader) throw new Error("This JSON has no cards in a format Holocron knows");
+    one(o.leader); one(o.base);
+    (o.deck || []).forEach((x) => one(x)); (o.sideboard || []).forEach((x) => one(x));
+  }
+  if (!items.length) throw new Error("No cards found in this JSON");
+  return swuCollect(items);
+}
+
+function swuText(text, db) {
+  const items = [];
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim();
+    if (!line || /^(\/\/|#)/.test(line) || /^(leader|base|deck|sideboard|main ?deck)s?:?$/i.test(line) || /^total/i.test(line) || /^(binder|trade binder):/i.test(line)) continue;
+    line = line.replace(/\s+~?€[\d.,]+$/, "");
+    let count = 1, m;
+    if ((m = /^(\d+)\s*x?\s+(.+)$/i.exec(line))) { count = Number(m[1]); line = m[2]; }
+    else if ((m = /^(.+?)\s+x\s*(\d+)$/i.exec(line))) { count = Number(m[2]); line = m[1]; }
+    count = Math.min(999, count);
+    let card = null;
+    const foil = /\bfoil\b/i.test(line);
+    if ((m = /^([A-Z0-9]{2,5})[_ ](\d+[A-Z]?)$/i.exec(line))) card = swuFind(db, m[1], m[2], foil);
+    else if ((m = /\(([A-Z0-9]{2,5}) (\d+[A-Z]?)[,)]/i.exec(line))) card = swuFind(db, m[1], m[2], foil) || swuByName(db, line.slice(0, m.index));
+    else card = swuByName(db, line);
+    items.push({ card, count, label: line });
+  }
+  if (!items.length) throw new Error("No cards found in this list");
+  return swuCollect(items);
 }

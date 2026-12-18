@@ -2,15 +2,16 @@
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
 import {
   MtgDb, IMG, FORMAT_NAMES, FINISH_NAMES, RARITY, SORT_MODES, GROUPS, groupLabel, colorGroup, slotId, parseSlot,
-  sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, isCommander, encodeMtg, decodeMtg, checkMtg,
+  sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
 } from "./mtg-logic.js";
+import { parseCsv } from "./logic.js";
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
 const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle", "Legendary"];
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
 
 export function install(x) {
-  const { S, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -179,7 +180,7 @@ export function install(x) {
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
-    <button class="fab" data-act="mNewBinder">+ New binder</button>`;
+    <button class="fab" data-act="mNewBinderMenu">+ New binder</button>`;
   }
 
   function viewBinder() {
@@ -289,7 +290,15 @@ export function install(x) {
     return ({ cards: tabCards, binders: tabBinders }[S.tab] || tabCards)();
   }
 
+  function readImport(text) {
+    try { S.modal.result = importMtgCollection(text, M.db, parseCsv); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
+
   const modals = {
+    mImport: (m) => importModal(m, "Magic", "mImportFile", "mImportPaste", "mImportTarget", "mImportGo", M.user.binders,
+      "CSV (ManaBox, Deckbox, Moxfield and similar: Name, Set code, Collector number, Quantity, Foil), JSON (a list of name, set, collector_number, quantity, foil), or a text list like \"1 Sol Ring\" or \"1 Sol Ring (C21) 263 *F*\"."),
     mDetail: modalDetail,
     mQuickAdd: modalQuick,
     mBackupPreview: (m) => `<h2>Replace your Magic data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards.</p>
@@ -327,7 +336,23 @@ export function install(x) {
       renderModal();
     },
 
-    mNewBinder: () => { S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
+    mNewBinderMenu: (el) => openMenu(el, [["New binder", "mNewBinder"], ["Import collection (CSV, JSON, TXT)", "mImport"]]),
+    mImport: () => { closeMenu(); S.modal = { kind: "mImport" }; renderModal(); },
+    mImportPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
+    mImportTarget: (el) => { S.modal.target = el.dataset.id; },
+    mImportGo: async () => {
+      const m = S.modal, r = m.result, target = m.target ?? "new";
+      let user = M.user, bid;
+      if (target === "new" || !user.binders.some((b) => String(b.id) === String(target))) {
+        const b = { id: newId(), name: "Imported collection", trade: false, sort: "COLOR", slots: [] };
+        user = { ...user, binders: [...user.binders, b] }; bid = b.id;
+      } else bid = Number(target);
+      for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, M.db);
+      closeModal();
+      await commit(user, "import collection");
+      toast(`Imported ${Object.values(r.add).reduce((a, n) => a + n, 0)} cards`);
+    },
+    mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     mOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.mtarget = Number(el.dataset.id); render(); },
     mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
     mBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
@@ -397,6 +422,12 @@ export function install(x) {
     mqNum: (v) => { S.modal.num = v.trim().slice(0, 8); renderModal(); },
   };
   const changes = {
+    mImportFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
+      readImport(await f.text());
+    },
     mType: (v) => { M.cards.type = v; M.cards.limit = 60; render(); },
     mFormat: (v) => { M.cards.format = v; M.cards.limit = 60; render(); },
     mDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.mtarget = Number(v); renderModal(); },

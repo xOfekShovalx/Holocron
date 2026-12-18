@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { MtgDb, parseSlot, slotId, colorGroup, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, isCommander, encodeMtg, decodeMtg, GROUPS, IMG } from "../js/mtg-logic.js";
+import { parseCsv } from "../js/logic.js";
+import { MtgDb, parseSlot, slotId, colorGroup, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, isCommander, encodeMtg, decodeMtg, GROUPS, IMG, importMtgCollection } from "../js/mtg-logic.js";
 
 const dir = new URL("../mtg/", import.meta.url);
 const have = existsSync(new URL("cards.json", dir));
@@ -62,4 +63,20 @@ test("saved data round trip", () => {
   const u = { binders: [{ id: 5, name: "Mine", trade: true, sort: "SET", slots: [{ id: "lea:161:f", qty: 2, pos: 0 }] }], decks: [] };
   assert.deepEqual(decodeMtg(encodeMtg(u)), u);
   assert.throws(() => decodeMtg('{"binders":[],"decks":[]}'));
+});
+
+test("collection import: text, CSV, JSON", { skip: !have }, () => {
+  const db = new MtgDb(read("cards.json"), read("sets.json"));
+  const sol = db.cards.find((c) => c.name === "Sol Ring");
+  const t = importMtgCollection("Commander\n1 Sol Ring (C21) 263 *F*\n2x Lightning Bolt\n1 Delver of Secrets\n3 Sol Ring\n1 Nonexistent Card\n// note", db, parseCsv);
+  assert.equal(t.add["c21:263:f"], 1);
+  assert.equal(t.add[sol.def], 3);
+  assert.ok(Object.keys(t.add).some((k) => db.cardOf(k).name.startsWith("Delver of Secrets")));
+  assert.deepEqual(t.unmatched, [{ label: "Nonexistent Card", count: 1 }]);
+  assert.equal(t.cards, 8);
+  const c = importMtgCollection("Name,Set code,Collector number,Foil,Quantity\nSol Ring,c21,263,foil,2\n\"Atraxa, Praetors' Voice\",,,normal,1\n", db, parseCsv);
+  assert.equal(c.add["c21:263:f"], 2);
+  assert.ok(Object.keys(c.add).some((k) => db.cardOf(k).name === "Atraxa, Praetors' Voice"));
+  const j = importMtgCollection(JSON.stringify([{ name: "Sol Ring", set: "c21", collector_number: "263", quantity: 1, finish: "etched" }]), db, parseCsv);
+  assert.deepEqual(j.add, { "c21:263:e": 1 });
 });
