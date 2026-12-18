@@ -1,0 +1,852 @@
+// Holocron web app: UI. State lives in S; every change calls render().
+import {
+  CardDb, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
+  aspectLabel, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
+} from "./logic.js";
+import * as store from "./store.js";
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (v, cur) => (v == null ? "–" : (cur === "EUR" ? "€" : "$") + v.toFixed(2));
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
+
+const S = {
+  db: null, user: { binders: [], decks: [] }, needsSetup: false,
+  tab: "cards", view: null, modal: null, menu: null,
+  cards: { q: "", set: "", aspect: "", type: "", owned: false, limit: 60 },
+  decks: { q: "", aspects: new Set(), status: null, filters: false },
+  shop: null, prefs: { deckVisual: false, tipHidden: false, target: null },
+};
+const owned = () => ownedMap(S.user);
+const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
+
+// ------------------------------------------------------------ saving
+
+async function commit(user, snapReason) {
+  if (snapReason) await store.snapshot(S.user, snapReason);
+  S.user = user;
+  render();
+  try { await store.saveUser(user); } catch (e) { toast("Couldn't save: " + e.message); }
+}
+const resort = (b) => (b.sort === "MANUAL" ? b : { ...b, slots: sortSlots(b.slots, b.sort, S.db) });
+const editBinder = (id, fn) => commit({ ...S.user, binders: S.user.binders.map((b) => (b.id === id ? resort(fn(b)) : b)) });
+const editDeck = (id, fn) => commit({ ...S.user, decks: S.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
+
+function addToBinder(binderId, cardId, delta, user = S.user) {
+  return {
+    ...user, binders: user.binders.map((b) => {
+      if (b.id !== binderId) return b;
+      const ex = b.slots.find((s) => s.id === cardId);
+      let slots = b.slots;
+      if (!ex && delta > 0) slots = [...slots, { id: cardId, qty: delta, pos: Math.max(-1, ...slots.map((s) => s.pos)) + 1 }];
+      else if (ex && ex.qty + delta <= 0) slots = slots.filter((s) => s.id !== cardId);
+      else if (ex) slots = slots.map((s) => (s.id === cardId ? { ...s, qty: s.qty + delta } : s));
+      return resort({ ...b, slots });
+    }),
+  };
+}
+
+function targetBinder() {
+  const bs = S.user.binders;
+  return bs.find((b) => b.id === S.prefs.target) || bs.find((b) => !b.trade) || bs[0] || null;
+}
+function ensureBinder() {
+  let b = targetBinder();
+  if (!b) { b = { id: newId(), name: "My collection", trade: false, sort: "SET", slots: [] }; S.user = { ...S.user, binders: [b] }; }
+  return b;
+}
+
+// ------------------------------------------------------------ small UI helpers
+
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); }
+
+function cardImg(c, { play = false, effects = true, cls = "" } = {}) {
+  if (!c) return `<div class="cimg ${cls}"></div>`;
+  const foil = effects && c.foil ? "foil" : "";
+  return `<div class="cimg ${c.landscape ? "land" : ""} ${foil} ${play ? "play" : ""} ${cls}"><img loading="lazy" decoding="async" src="${esc(c.image)}" alt="${esc(c.fullName)}"><span class="alt">${esc(c.fullName)}</span></div>`;
+}
+const dots = (as) => `<span class="dots">${as.map((a) => `<i class="dot d-${esc(a)}" title="${esc(a)}"></i>`).join("")}</span>`;
+const cardSort = (a, b) => S.db.order(a, b);
+
+// images fade in when loaded; foil sweeps start only then
+document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("ready"); }, true);
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("noimg"); }, true);
+
+// ------------------------------------------------------------ render
+
+function render() {
+  const main = $("#main");
+  $("#nav").hidden = S.needsSetup || !S.db;
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab && !S.view));
+  if (!S.db) return;
+  const scroll = main.scrollTop;
+  const key = S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
+  main.innerHTML = S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
+  if (main.dataset.key === key) main.scrollTop = scroll; else main.scrollTop = 0;
+  main.dataset.key = key;
+  applySizes(main);
+  renderModal();
+  renderMenu();
+}
+// CSP forbids inline style attributes, so sizes are set through the DOM
+function applySizes(root) {
+  root.querySelectorAll("[data-h]").forEach((e) => { e.style.height = e.dataset.h + "%"; });
+}
+
+// ------------------------------------------------------------ welcome
+
+function viewWelcome() {
+  const decks = S.starterDecks;
+  const w = S.welcome ||= { chosen: new Set(), owned: false };
+  return `<div class="welcome">
+    <h2>Welcome to Holocron</h2>
+    <p>Track your Star Wars: Unlimited collection, binders and decks. Start empty, or add some ready-made decks to begin with.</p>
+    <h3>Ready-made decks</h3>
+    ${decks.map((d) => { const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base); return `
+      <label class="pick"><input type="checkbox" data-act="welcomePick" data-id="${d.id}" ${w.chosen.has(d.id) ? "checked" : ""}>
+        <div class="lead">${cardImg(l, { effects: false })}</div>
+        <div class="grow"><b>${esc(d.name)}</b><div class="muted">${sum(d.cards)} cards${sum(d.side) ? ` + ${sum(d.side)} side` : ""} · ${esc(b?.name || "")}</div></div></label>`; }).join("")}
+    <label class="switch"><input type="checkbox" data-act="welcomeOwned" ${w.owned && w.chosen.size ? "checked" : ""} ${w.chosen.size ? "" : "disabled"}>
+      <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
+    <button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
+    <p class="muted">You can add, import and delete decks any time. Already use Holocron on Android? Start empty, then import its backup file from the ⋮ menu.</p>
+    <p class="small">Unofficial fan-made app. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games. Card data and images: SWU-DB. Prices: Cardmarket and TCGplayer.</p>
+  </div>`;
+}
+
+async function startWith(chosen, own) {
+  const decks = chosen.map((d) => ({ ...d, id: newId() }));
+  const have = {};
+  if (own) for (const d of decks) for (const [k, v] of [[d.leader, 1], [d.base, 1], ...Object.entries(d.cards), ...Object.entries(d.side)]) if (k) have[k] = (have[k] || 0) + v;
+  const binder = resort({ id: newId(), name: "My collection", trade: false, sort: "SET", slots: Object.entries(have).map(([id, qty], i) => ({ id, qty, pos: i })) });
+  S.needsSetup = false;
+  await commit({ binders: [binder], decks });
+  store.snapshot(S.user, "first start");
+}
+
+// ------------------------------------------------------------ cards tab
+
+function cardMatches(c, f, o) {
+  if (f.set && c.set !== f.set) return false;
+  if (f.type && c.type !== f.type) return false;
+  if (f.aspect === "none" ? c.aspects.length : f.aspect && !c.aspects.includes(f.aspect)) return false;
+  if (f.owned && !ownedOfIdentity(c, o)) return false;
+  if (f.q) {
+    const q = f.q.toLowerCase();
+    if (!(c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || (c.text || "").toLowerCase().includes(q) || `${c.set} ${c.number}`.toLowerCase() === q)) return false;
+  }
+  return true;
+}
+
+function tabCards() {
+  const f = S.cards, o = owned();
+  const list = S.db.uniqueCards.filter((c) => cardMatches(c, f, o));
+  const types = ["Leader", "Base", "Unit", "Event", "Upgrade"];
+  return `<div class="filters">
+      <input type="search" id="cq" placeholder="Search name, trait, text or SET 123" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">
+      <div class="row mt6">
+        <select data-change="cardsSet" aria-label="Set"><option value="">All sets</option>${S.db.sets.map(([id, n]) => `<option value="${esc(id)}" ${f.set === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <select data-change="cardsAspect" aria-label="Aspect"><option value="">All aspects</option>${ASPECTS.map((a) => `<option value="${a}" ${f.aspect === a ? "selected" : ""}>${a} (${COLOR_NAMES[a]})</option>`).join("")}<option value="none" ${f.aspect === "none" ? "selected" : ""}>Neutral</option></select>
+      </div>
+      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${list.length} cards</span></div>
+    </div>
+    <div class="grid">${list.slice(0, f.limit).map((c) => {
+      const n = ownedOfIdentity(c, o);
+      return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}">${cardImg(c, { effects: false })}<div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+    }).join("")}</div>
+    ${list.length > f.limit ? `<button class="btn sec more" data-act="cardsMore">Show more (${list.length - f.limit} left)</button>` : ""}`;
+}
+
+// ------------------------------------------------------------ card detail
+
+function modalDetail(m) {
+  const c = S.db.byId.get(m.id);
+  const o = owned();
+  const binders = S.user.binders;
+  const target = binders.find((b) => b.id === m.binderId) || targetBinder();
+  const prints = S.db.printings(c);
+  const stats = [c.type, c.cost != null ? `Cost ${c.cost}` : null, c.power != null ? `${c.power}/${c.hp}` : c.hp != null ? `HP ${c.hp}` : null, c.arenas.join(", ") || null].filter(Boolean).join(" · ");
+  return `<div class="detail-img">${cardImg(c, { play: true })}</div>
+    <div class="row">${dots(c.aspects)}<span>${esc(stats)}</span></div>
+    ${c.traits.length ? `<p class="warn my6">${esc(c.traits.join(", "))}</p>` : ""}
+    ${c.text ? `<p>${esc(c.text)}</p>` : ""}
+    <h3>Versions in your collection</h3>
+    <p class="muted">These buttons change what you own. Decks show the versions you own.</p>
+    ${prints.map((p) => { const eur = S.db.eur(p); return `<div class="ver ${p.id === c.id ? "on" : ""}">
+      <div class="grow" data-act="openCard" data-id="${esc(p.id)}" data-binder="${target?.id ?? ""}"><b>${esc(p.variant)}</b><div class="muted">${esc(p.set)} ${esc(p.number)} · ${esc(p.rarity)}</div></div>
+      <div class="p"><b>${eur != null && !S.db.eurExact(p) ? "≈" : ""}${money(eur, "EUR")}</b><div class="muted">${money(p.foil ? p.usdFoil ?? p.usd : p.usd ?? p.usdFoil, "USD")}</div></div>
+      <div class="step"><button data-act="own" data-id="${esc(p.id)}" data-d="-1" aria-label="Remove one">−</button><b>${o[p.id] || 0}</b><button data-act="own" data-id="${esc(p.id)}" data-d="1" aria-label="Add one">+</button></div></div>`; }).join("")}
+    <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
+      <select data-change="detailBinder" aria-label="Binder">${binders.length ? binders.map((b) => `<option value="${b.id}" ${b.id === target?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") : `<option>My collection (new)</option>`}</select></div>
+    ${m.deckAdd ? `<div class="actions"><button class="btn" data-act="deckAddCard" data-id="${esc(c.id)}">Add to ${esc(m.deckAdd.side ? "sideboard" : "deck")}</button></div>` : ""}
+    <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/StarWarsUnlimited/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a><button class="btn" data-act="closeModal">Close</button></div>`;
+}
+
+// ------------------------------------------------------------ binders
+
+function binderValue(b) {
+  let eur = 0, usd = 0;
+  for (const s of b.slots) { const c = S.db.byId.get(s.id); if (!c) continue; eur += (S.db.eur(c) || 0) * s.qty; usd += (c.usdPrice || 0) * s.qty; }
+  return [eur, usd];
+}
+
+function tabBinders() {
+  return `<h2>Binders</h2>${S.user.binders.map((b) => {
+    const [eur, usd] = binderValue(b);
+    const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
+    const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
+    return `<div class="list-item" data-act="openBinder" data-id="${b.id}">
+      <div class="row w120">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
+      <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
+      <div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
+  }).join("") || `<p class="muted">No binders yet.</p>`}
+  <button class="fab" data-act="newBinder">+ New binder</button>`;
+}
+
+function viewBinder() {
+  const b = S.user.binders.find((x) => x.id === S.view.id);
+  if (!b) { S.view = null; return TABS[S.tab](); }
+  const [eur, usd] = binderValue(b);
+  const cells = layoutSlots(b.slots, b.sort, S.db);
+  const pages = Math.max(1, Math.ceil(cells.length / 9));
+  S.view.pages = pages;
+  const page = Math.min(S.view.page || 0, pages - 1);
+  let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+      <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${b.slots.reduce((a, s) => a + s.qty, 0)} cards · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
+      <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
+    <div class="row my8"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>
+    <p class="muted m4">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
+    <div class="pager" id="pager">`;
+  for (let p = 0; p < pages; p++) {
+    const pc = cells.slice(p * 9, p * 9 + 9);
+    const first = pc.find(Boolean);
+    html += `<div class="page">${b.sort === "ASPECT" && first ? `<div class="group-label">${esc(aspectLabel(S.db.byId.get(first.id) || { aspects: [] }))}</div>` : ""}<div class="pocket-grid">`;
+    for (let i = 0; i < 9; i++) {
+      const s = pc[i], idx = p * 9 + i, c = s && S.db.byId.get(s.id);
+      html += `<div class="pocket" data-cell="${idx}">${c ? `<div data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}">${cardImg(c, { play: true })}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}</div>` : ""}</div>`;
+    }
+    html += `</div></div>`;
+  }
+  html += `</div><div class="pdots">${Array.from({ length: pages }, (_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("")}</div>`;
+  queueMicrotask(() => { const pg = $("#pager"); if (pg && page) pg.scrollLeft = page * pg.clientWidth; });
+  return html;
+}
+
+// ------------------------------------------------------------ decks
+
+function deckStats(d, o) {
+  const m = merged(d.cards, d.side);
+  const need = missingFor([m], o, S.db.byId);
+  const total = sum(m);
+  const miss = need.reduce((a, n) => a + n.missing, 0);
+  return { main: sum(d.cards), side: sum(d.side), owned: total - miss, missing: miss, need };
+}
+
+function tabDecks() {
+  const f = S.decks, o = owned();
+  const filtering = f.q.trim() || f.aspects.size || f.status;
+  const shown = S.user.decks.filter((d) => {
+    const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
+    const q = f.q.trim().toLowerCase();
+    if (q && ![d.name, l?.fullName, b?.name].some((x) => x && x.toLowerCase().includes(q))) return false;
+    const as = new Set([...(l?.aspects || []), ...(b?.aspects || [])]);
+    if ([...f.aspects].some((a) => !as.has(a))) return false;
+    if (f.status) { const s = deckStats(d, o); if (f.status === "complete" ? s.missing : !s.missing) return false; }
+    return true;
+  });
+  return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Press and hold a deck to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`}
+    <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${a}</button>`).join("")}</div>` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${S.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}
+    <div id="decklist">${shown.map((d) => {
+      const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
+      return `<div class="list-item deck-item" data-act="openDeck" data-hold="deleteDeck" data-id="${d.id}">
+        <div class="lead">${cardImg(l, { effects: false })}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${s.main} cards${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
+        <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
+        ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+    }).join("") || `<p class="muted">${S.user.decks.length ? "No decks match these filters." : "No decks yet."}</p>`}</div>
+    <button class="fab" data-act="newDeckMenu">+ New deck</button>`;
+}
+
+function viewDeck() {
+  const d = S.user.decks.find((x) => x.id === S.view.id);
+  if (!d) { S.view = null; return TABS[S.tab](); }
+  const o = owned();
+  const leader = S.db.byId.get(d.leader), base = S.db.byId.get(d.base);
+  const st = deckStats(d, o);
+  const issues = deckIssues(d, S.db.byId);
+  const cv = curve(d.cards, S.db.byId, leader, base);
+  const max = Math.max(1, ...cv);
+  const kinds = { units: 0, ground: 0, space: 0, events: 0, upgrades: 0 };
+  for (const [id, n] of Object.entries(d.cards)) {
+    const c = S.db.byId.get(id); if (!c) continue;
+    if (c.type === "Unit") { kinds.units += n; if (c.arenas.includes("Space")) kinds.space += n; else kinds.ground += n; }
+    else if (c.type === "Event") kinds.events += n; else if (c.type === "Upgrade") kinds.upgrades += n;
+  }
+  const visual = S.prefs.deckVisual;
+  const part = (side) => {
+    const m = side ? d.side : d.cards;
+    const shown = shownCards(m, o, S.db);
+    const rows = [...shown].map(([id, s]) => [S.db.byId.get(id), s]).filter((x) => x[0]);
+    const groups = side ? [["Sideboard", rows]] : [
+      ["Ground units", rows.filter(([c]) => c.type === "Unit" && !c.arenas.includes("Space"))],
+      ["Space units", rows.filter(([c]) => c.type === "Unit" && c.arenas.includes("Space"))],
+      ["Events", rows.filter(([c]) => c.type === "Event")],
+      ["Upgrades", rows.filter(([c]) => c.type === "Upgrade")],
+      ["Other", rows.filter(([c]) => !["Unit", "Event", "Upgrade"].includes(c.type))],
+    ];
+    return groups.filter(([, r]) => r.length).map(([title, r]) => {
+      r.sort(([a], [b]) => (realCost(a, leader, base) ?? 99) - (realCost(b, leader, base) ?? 99) || a.name.localeCompare(b.name));
+      const count = r.reduce((x, [, s]) => x + s.count, 0);
+      const body = visual
+        ? `<div class="spoiler">${r.map(([c, s]) => `<div class="fan" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">
+            ${Array.from({ length: Math.min(3, s.count) }, (_, i) => cardImg(c, { cls: i === 0 ? "front" : `c${i + 1}` })).reverse().join("")}
+            <span class="qty">x${s.count}</span>${s.missing ? `<span class="miss">missing ${s.missing}</span>` : ""}</div>`).join("")}</div>`
+        : r.map(([c, s]) => { const rc = realCost(c, leader, base); return `<div class="drow">
+            <span class="cost ${rc != null && rc > (c.cost ?? 0) ? "up" : ""}">${rc ?? "–"}</span>
+            <span class="nm" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">${esc(c.fullName)} <span class="set">${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " · " + esc(c.variant) : ""}</span>${s.missing ? ` <span class="bad stat">missing ${s.missing}</span>` : ""}</span>
+            <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${s.count}</b>
+            <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join("");
+      return `<h3>${title} (${count})</h3>${body}`;
+    }).join("");
+  };
+  return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+      <h2 class="grow m0 ell">${esc(d.name)}</h2>
+      <button class="icon" data-act="deckMenu" aria-label="Deck options">⋮</button></div>
+    <div class="lb mt8">
+      <div data-act="pickLeader" data-hold="leaderVersion" data-k="leader">${leader ? cardImg(leader, { effects: false }) : `<div class="panel">Choose a leader</div>`}</div>
+      <div data-act="pickBase" data-hold="leaderVersion" data-k="base">${base ? cardImg(base, { effects: false }) : `<div class="panel">Choose a base</div>`}</div></div>
+    <p class="muted">Tap the leader or base to change it; press and hold to change its version.</p>
+    <div class="row wrap"><b class="${st.main >= 50 ? "ok" : "warn"}">${st.main}/50</b><span class="ok">Owned ${st.owned}</span>${st.missing ? `<button class="bad" data-act="showMissing">Missing ${st.missing} ›</button>` : ""}</div>
+    ${st.missing ? `<button class="btn sec mt8" data-act="addMissing">Add ${st.missing} missing to collection</button>` : ""}
+    ${issues.length ? `<div class="issues">${issues.map((i) => "⚠ " + esc(i)).join("<br>")}</div>` : ""}
+    <p class="stat">Units ${kinds.units} (ground ${kinds.ground}, space ${kinds.space}) · Events ${kinds.events} · Upgrades ${kinds.upgrades}</p>
+    <div class="muted">Cost curve (real costs in this deck)</div>
+    <div class="curve">${cv.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
+    <div class="row mseg"><div class="seg"><button class="${visual ? "" : "on"}" data-act="deckVisual" data-v="0">List</button><button class="${visual ? "on" : ""}" data-act="deckVisual" data-v="1">Visual</button></div>
+      <span class="grow"></span><button class="txt" data-act="deckAdd" data-side="0">+ Add</button></div>
+    ${part(false) || `<p class="muted">No cards yet.</p>`}
+    <div class="row mt10"><h3 class="grow">Sideboard (${st.side})</h3><button class="txt" data-act="deckAdd" data-side="1">+ Add</button></div>
+    ${part(true)}`;
+}
+
+// ------------------------------------------------------------ shop
+
+function tabShop() {
+  if (!S.shop) S.shop = new Set(S.user.decks.filter((d) => !d.starter).map((d) => d.id));
+  const decks = S.user.decks.filter((d) => S.shop.has(d.id));
+  const needs = missingFor(decks.map((d) => merged(d.cards, d.side)), owned(), S.db.byId);
+  const eurOf = (n) => { for (const p of S.db.printings(n.sample)) if (p.variant === "Normal") { const v = S.db.eur(p); if (v != null) return v; } return null; };
+  const tEur = needs.reduce((a, n) => a + (eurOf(n) || 0) * n.missing, 0), tUsd = needs.reduce((a, n) => a + (n.sample.usdPrice || 0) * n.missing, 0);
+  return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time.</p>
+    <div class="chips">${S.user.decks.map((d) => `<button class="chip ${S.shop.has(d.id) ? "on" : ""}" data-act="shopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>
+    <div class="panel"><b>${needs.reduce((a, n) => a + n.missing, 0)} cards · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
+      <div class="small">Normal versions, Cardmarket trend price. Shipping not included.</div>
+      <div class="row mt10"><button class="btn grow" data-act="copyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+      <a class="btn sec grow" href="https://www.cardmarket.com/en/StarWarsUnlimited/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+    ${needs.map((n) => `<div class="drow"><b class="bad">${n.missing}x</b><span class="nm" data-act="openCard" data-id="${esc(n.sample.id)}">${esc(n.sample.fullName)}<br><span class="set">${dots(n.sample.aspects)} own ${n.owned} of ${n.needed}</span></span>
+      <span class="p"><b>${money(eurOf(n), "EUR")}</b><div class="small">${money(n.sample.usdPrice, "USD")}</div></span></div>`).join("") || `<p class="muted">You own everything these decks need.</p>`}`;
+}
+
+// ------------------------------------------------------------ backup page
+
+function viewBackup() {
+  const v = S.view;
+  return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Backup &amp; restore</h2></div>
+    <div class="panel"><h3 class="mt0">Export backup</h3>
+      <p class="muted">Saves all binders and decks to one file. Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe. The same file works in the Android app.</p>
+      <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
+      <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
+      <p class="muted" id="pwmsg"></p>
+      <button class="btn" data-act="exportBackup" id="expbtn">Export backup</button></div>
+    <div class="panel"><h3 class="mt0">Import backup</h3>
+      <p class="muted">Replaces your binders and decks with the backup (from here or from the Android app). Your current data is kept as an earlier version first.</p>
+      <label class="btn sec u-if">Choose backup file<input type="file" id="bkfile" accept=".json,application/json,text/plain" hidden data-change="backupFile"></label>
+      ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
+        <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
+        <div class="row mt8"><button class="btn" data-act="openEncrypted">Open</button><button class="txt" data-act="cancelOpen">Cancel</button></div>` : ""}</div>
+    <div class="panel"><h3 class="mt0">Earlier versions</h3>
+      <p class="muted">Kept automatically once a day and before deleting, importing or adding many cards. The last 10 are kept.</p>
+      <div id="snaps"><p class="muted">Loading…</p></div></div>
+    <p class="small">Your data stays in this browser on this device. Add Holocron to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
+}
+
+async function fillSnapshots() {
+  const el = $("#snaps"); if (!el) return;
+  const list = await store.listSnapshots();
+  S.snaps = list;
+  el.innerHTML = list.length ? list.map((s, i) => `<div class="drow"><span class="grow">${esc(store.fmtTime(s.time))}<br><span class="set">${esc(s.reason)}</span></span><button class="txt" data-act="restoreSnap" data-i="${i}">Restore</button></div>`).join("") : `<p class="muted">None yet.</p>`;
+}
+
+const TABS = { cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop };
+const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup };
+
+// ------------------------------------------------------------ modals
+
+function renderModal() {
+  const root = $("#modal");
+  const m = S.modal;
+  if (!m) { root.innerHTML = ""; return; }
+  const body = MODALS[m.kind](m);
+  const keepScroll = root.querySelector(".sheet")?.scrollTop || 0;
+  const focused = document.activeElement?.id;
+  root.innerHTML = `<div class="back" data-act="backdrop"><div class="sheet" role="dialog" aria-modal="true">${body}</div></div>`;
+  root.querySelector(".sheet").scrollTop = keepScroll;
+  if (focused && root.querySelector("#" + CSS.escape(focused))) { const e = $("#" + CSS.escape(focused)); e.focus(); try { if (e.value) e.setSelectionRange(e.value.length, e.value.length); } catch { /* not a text field */ } }
+  applySizes(root);
+}
+const closeModal = () => { S.modal = null; renderModal(); };
+
+const MODALS = {
+  detail: modalDetail,
+  confirm: (m) => `<h2>${esc(m.title)}</h2><p>${esc(m.text)}</p><div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn ${m.danger ? "danger" : ""}" data-act="confirmYes">${esc(m.yes)}</button></div>`,
+  info: (m) => `<h2>${esc(m.title)}</h2>${m.html}<div class="actions"><button class="btn" data-act="closeModal">OK</button></div>`,
+  prompt: (m) => `<h2>${esc(m.title)}</h2><input type="text" id="promptIn" value="${esc(m.value || "")}" maxlength="60" autocomplete="off">
+    ${m.trade !== undefined ? `<label class="switch"><input type="checkbox" id="promptTrade" ${m.trade ? "checked" : ""}> Trade binder</label>` : ""}
+    <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="promptOk">${esc(m.yes || "Save")}</button></div>`,
+  picker: (m) => {
+    const q = (m.q || "").toLowerCase();
+    const list = S.db.uniqueCards.filter((c) => (!m.types || m.types.includes(c.type)) && (!q || c.identity.includes(q) || `${c.set} ${c.number}`.toLowerCase() === q)).slice(0, 80);
+    return `<h2>${esc(m.title)}</h2><input type="search" id="pickQ" placeholder="Search" value="${esc(m.q || "")}" data-input="pickQ" autocomplete="off">
+      <div class="mt8">${list.map((c) => `<div class="drow" data-act="pick" data-id="${esc(c.id)}"><span class="cost">${c.cost ?? "–"}</span><span class="nm">${esc(c.fullName)} <span class="set">${dots(c.aspects)} ${esc(c.type)}</span></span></div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Close</button></div>`;
+  },
+  versions: (m) => {
+    const c = S.db.byId.get(m.id), o = owned();
+    return `<h2>${esc(c.type)} version</h2><p><b>${esc(c.fullName)}</b></p>${S.db.printings(c).map((p) => `<div class="ver ${p.id === c.id ? "on" : ""}" data-act="pickVersion" data-id="${esc(p.id)}">
+      <div class="w120">${cardImg(p, { effects: false })}</div><div class="grow"><b>${esc(p.variant)}${p.id === c.id ? " ✓" : ""}</b><div class="muted">${esc(p.set)} ${esc(p.number)} · own ${o[p.id] || 0}</div></div></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`;
+  },
+  missing: (m) => {
+    const d = S.user.decks.find((x) => x.id === m.deckId);
+    const need = deckStats(d, owned()).need;
+    return `<h2>Missing cards</h2>${need.map((n) => `<div class="drow"><b class="bad">${n.missing}x</b><span class="nm" data-act="openCard" data-id="${esc(n.sample.id)}">${esc(n.sample.fullName)}</span><span class="set">own ${n.owned} of ${n.needed}</span></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="addMissing">Add to collection</button></div>`;
+  },
+  addMissing: (m) => {
+    const d = S.user.decks.find((x) => x.id === m.deckId);
+    const add = toAdd(merged(d.cards, d.side), owned(), S.db.byId);
+    const total = sum(add), bs = S.user.binders, target = m.target ?? targetBinder()?.id;
+    return `<h2>Add ${total} missing cards</h2>${Object.entries(add).map(([id, n]) => { const c = S.db.byId.get(id); return `<div class="small">${n} × ${esc(c.fullName)} · ${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " " + esc(c.variant) : ""}</div>`; }).join("")}
+      <p><b>Add to binder:</b></p>${bs.length ? bs.map((b) => `<label class="switch"><input type="radio" name="tb" data-act="addMissingTarget" data-id="${b.id}" ${b.id === target ? "checked" : ""}> ${esc(b.name)}${b.trade ? " (trade)" : ""}</label>`).join("") : `<p class="muted">A new binder "My collection" will be made.</p>`}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="addMissingGo" ${total ? "" : "disabled"}>Add</button></div>`;
+  },
+  importDeck: (m) => `<h2>Import deck JSON</h2><p class="muted">Paste a deck exported from SWUDB, Karabast or Holocron, or choose a .json file.</p>
+    <textarea id="deckJson" placeholder='{"metadata":{"name":"…"},"leader":{"id":"LOF_003"},…}'>${esc(m.text || "")}</textarea>
+    <label class="btn sec u-if mt8">Choose file<input type="file" accept=".json,application/json,text/plain" hidden data-change="deckFile"></label>
+    <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="importDeckGo">Import</button></div>`,
+  quickAdd: (m) => {
+    const c = m.set && m.num ? S.db.byId.get(`${m.set}_${String(m.num).padStart(3, "0")}`) : null;
+    return `<h2>Quick add</h2><p class="muted">Type the set and the number printed at the bottom of the card.</p>
+      <div class="row"><select id="qaSet" data-change="qaSet">${S.db.sets.map(([id, n]) => `<option value="${esc(id)}" ${m.set === id ? "selected" : ""}>${esc(id)} · ${esc(n)}</option>`).join("")}</select>
+      <input type="text" id="qaNum" inputmode="numeric" pattern="[0-9]*" placeholder="No." value="${esc(m.num || "")}" data-input="qaNum" class="w110i"></div>
+      ${c ? `<div class="row mt10"><div class="w110">${cardImg(c)}</div><div class="grow"><b>${esc(c.fullName)}</b><div class="muted">${esc(c.variant)} · own ${owned()[c.id] || 0}</div>
+        <div class="muted">Adds to ${esc(targetBinder()?.name || "My collection (new)")}</div></div></div>` : m.num ? `<p class="bad">No card ${esc(m.set)} ${esc(m.num)}.</p>` : ""}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="qaAdd" ${c ? "" : "disabled"}>Add 1</button></div>`;
+  },
+  backupPreview: (m) => `<h2>Replace your data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
+    <p class="muted">Now you have ${S.user.binders.length} binders and ${S.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
+    ${m.s.unknown ? `<p class="warn">${m.s.unknown} card ids aren't in the card data yet; they'll show once the data has them.</p>` : ""}
+    <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="backupReplace">Replace</button></div>`,
+};
+
+// ------------------------------------------------------------ popup menus
+
+function renderMenu() {
+  document.querySelector(".menu")?.remove();
+  const m = S.menu; if (!m) return;
+  const el = document.createElement("div");
+  el.className = "menu";
+  el.innerHTML = m.items.map(([label, act, extra]) => `<button data-act="${act}" ${extra || ""}>${esc(label)}</button>`).join("");
+  document.body.appendChild(el);
+  const r = m.anchor.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+}
+function openMenu(anchor, items) { S.menu = { anchor, items }; renderMenu(); }
+function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
+
+// ------------------------------------------------------------ actions
+
+const curDeck = () => S.user.decks.find((d) => d.id === S.view?.id);
+
+const A = {
+  tab: (el) => { S.tab = el.dataset.tab; S.view = null; render(); },
+  back: () => { S.view = null; render(); },
+  backdrop: (el, e) => { if (e.target === el) closeModal(); },
+  closeModal,
+  menu: (el) => openMenu(el, [["Backup & restore", "openBackup"], ["About and data", "about"]]),
+  openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
+  about: () => { closeMenu(); S.modal = { kind: "info", title: "About Holocron", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
+    <p class="muted">${S.db.cards.length} printings in ${S.db.sets.length} sets. Card data and images: SWU-DB. Cardmarket prices from ${esc((S.db.pricesDate || "").slice(0, 10))}; TCGplayer prices via SWU-DB. Data refreshes daily.</p>
+    <p class="muted">Your binders and decks are stored only in this browser on this device. Nothing is sent anywhere.</p>` }; renderModal(); },
+
+  // welcome
+  welcomePick: (el) => { const w = S.welcome, id = Number(el.dataset.id); w.chosen.has(id) ? w.chosen.delete(id) : w.chosen.add(id); render(); },
+  welcomeOwned: () => { S.welcome.owned = !S.welcome.owned; render(); },
+  welcomeStart: () => startWith(S.starterDecks.filter((d) => S.welcome.chosen.has(d.id)), S.welcome.owned && S.welcome.chosen.size > 0),
+
+  // cards
+  cardsOwned: () => { S.cards.owned = !S.cards.owned; S.cards.limit = 60; render(); },
+  cardsMore: () => { S.cards.limit += 120; render(); },
+  openCard: (el) => {
+    const keep = S.modal?.kind === "detail" ? S.modal : null;
+    S.modal = { kind: "detail", id: el.dataset.id, binderId: Number(el.dataset.binder) || keep?.binderId || targetBinder()?.id, deckAdd: keep?.deckAdd };
+    renderModal();
+  },
+  own: async (el) => {
+    let user = S.user;
+    if (!user.binders.length) { ensureBinder(); user = S.user; }
+    const bid = S.modal.binderId && user.binders.some((b) => b.id === S.modal.binderId) ? S.modal.binderId : targetBinder().id;
+    S.modal.binderId = bid;
+    await commit(addToBinder(bid, el.dataset.id, Number(el.dataset.d), user));
+  },
+
+  // binders
+  newBinder: () => { S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
+  openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
+  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
+  binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
+  binderShare: async () => {
+    closeMenu();
+    const b = S.user.binders.find((x) => x.id === S.view.id);
+    const [eur] = binderValue(b);
+    const lines = [...b.slots].sort((x, y) => x.pos - y.pos).map((s) => { const c = S.db.byId.get(s.id); if (!c) return null; const e = S.db.eur(c); return `${s.qty}x ${c.fullName} (${c.set} ${c.number}, ${c.variant})${e != null ? ` ~€${e.toFixed(2)}` : ""}`; }).filter(Boolean);
+    await copy(`${b.trade ? "Trade binder" : "Binder"}: ${b.name}\n${lines.join("\n")}\nTotal ~€${eur.toFixed(2)}`, "Card list copied");
+  },
+  binderRename: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "prompt", title: "Rename binder", value: b.name, then: "renameBinder" }; renderModal(); },
+  binderDelete: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
+  binderAdd: () => { S.modal = { kind: "picker", title: "Add cards", q: "", then: "pickToBinder" }; renderModal(); $("#pickQ")?.focus(); },
+
+  // decks
+  hideTip: () => { S.prefs.tipHidden = true; store.setPref("tipHidden", true); render(); },
+  deckFilters: () => { S.decks.filters = !S.decks.filters; render(); },
+  deckStatus: (el) => { S.decks.status = S.decks.status === el.dataset.k ? null : el.dataset.k; render(); },
+  deckAspect: (el) => { const s = S.decks.aspects, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); render(); },
+  newDeckMenu: (el) => openMenu(el, [["New deck", "newDeck"], ["Import JSON", "importDeck"]]),
+  newDeck: () => { closeMenu(); S.modal = { kind: "picker", title: "New deck: choose a leader", types: ["Leader"], q: "", then: "createDeck" }; renderModal(); },
+  importDeck: () => { closeMenu(); S.modal = { kind: "importDeck", text: "" }; renderModal(); },
+  importDeckGo: async () => {
+    const text = $("#deckJson").value;
+    let d;
+    try { d = deckImport(text, newId()); } catch { toast("That isn't valid deck JSON"); return; }
+    if (!d.leader && !sum(d.cards)) { toast("The JSON has no leader and no cards"); return; }
+    const unknown = [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)].filter((x) => x && !S.db.byId.has(x));
+    closeModal();
+    await commit({ ...S.user, decks: [d, ...S.user.decks] }, "import deck");
+    S.view = { type: "deck", id: d.id }; render();
+    if (unknown.length) toast(`${unknown.length} card ids weren't found (for example promo cards)`);
+  },
+  openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+  deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
+  deckMenu: (el) => openMenu(el, [["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
+  deckDownload: () => { closeMenu(); const d = curDeck(); download(`${d.name.replace(/[^\w -]+/g, "").trim() || "deck"}.json`, deckExport(d)); },
+  deckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: curDeck().name, then: "renameDeck" }; renderModal(); },
+  deckVisual: (el) => { S.prefs.deckVisual = el.dataset.v === "1"; store.setPref("deckVisual", S.prefs.deckVisual); render(); },
+  deckCount: (el) => changeDeckCount(el.dataset.id, el.dataset.side === "1", Number(el.dataset.d)),
+  deckCardMenu: (el) => openMenu(el, [["+1 copy", "deckMenuCount", `data-id="${esc(el.dataset.id)}" data-side="${el.dataset.side}" data-d="1"`], ["−1 copy", "deckMenuCount", `data-id="${esc(el.dataset.id)}" data-side="${el.dataset.side}" data-d="-1"`], ["Open card", "openCard", `data-id="${esc(el.dataset.id)}"`]]),
+  deckMenuCount: (el) => { closeMenu(); changeDeckCount(el.dataset.id, el.dataset.side === "1", Number(el.dataset.d)); },
+  deckAdd: (el) => { S.modal = { kind: "picker", title: el.dataset.side === "1" ? "Add to sideboard" : "Add to deck", q: "", then: "pickToDeck", side: el.dataset.side === "1" }; renderModal(); },
+  deckAddCard: (el) => { const side = S.modal.deckAdd.side; changeDeckCount(el.dataset.id, side, 1); toast("Added"); },
+  pickLeader: () => { S.modal = { kind: "picker", title: "Choose a leader", types: ["Leader"], q: "", then: "setLeader" }; renderModal(); },
+  pickBase: () => { S.modal = { kind: "picker", title: "Choose a base", types: ["Base"], q: "", then: "setBase" }; renderModal(); },
+  leaderVersion: (el) => { const d = curDeck(); const id = d[el.dataset.k]; if (!id) return; S.modal = { kind: "versions", id, field: el.dataset.k }; renderModal(); },
+  pickVersion: (el) => { const f = S.modal.field; closeModal(); editDeck(S.view.id, (d) => ({ ...d, [f]: el.dataset.id })); },
+  showMissing: () => { S.modal = { kind: "missing", deckId: S.view.id }; renderModal(); },
+  addMissing: () => { closeMenu(); S.modal = { kind: "addMissing", deckId: S.view.id }; renderModal(); },
+  addMissingTarget: (el) => { S.modal.target = Number(el.dataset.id); },
+  addMissingGo: async () => {
+    const d = S.user.decks.find((x) => x.id === S.modal.deckId);
+    const add = toAdd(merged(d.cards, d.side), owned(), S.db.byId);
+    let user = S.user;
+    if (!user.binders.length) { ensureBinder(); user = S.user; }
+    const bid = S.modal.target && user.binders.some((b) => b.id === S.modal.target) ? S.modal.target : targetBinder().id;
+    for (const [id, n] of Object.entries(add)) user = addToBinder(bid, id, n, user);
+    closeModal();
+    await commit(user, "add cards");
+    toast(`Added ${sum(add)} cards to your collection`);
+  },
+
+  // shop
+  shopDeck: (el) => { const id = Number(el.dataset.id); S.shop.has(id) ? S.shop.delete(id) : S.shop.add(id); render(); },
+  copyWants: () => {
+    const decks = S.user.decks.filter((d) => S.shop.has(d.id));
+    copy(wantsList(missingFor(decks.map((d) => merged(d.cards, d.side)), owned(), S.db.byId)), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
+  },
+
+  // quick add
+  quickAdd: () => { if (!S.db || S.needsSetup) return; S.modal = { kind: "quickAdd", set: S.modal?.set || S.db.setOrder.at(-1), num: "" }; renderModal(); $("#qaNum")?.focus(); },
+  qaAdd: async () => {
+    const m = S.modal;
+    const id = `${m.set}_${String(m.num).padStart(3, "0")}`;
+    if (!S.user.binders.length) ensureBinder();
+    await commit(addToBinder(targetBinder().id, id, 1));
+    toast(`Added ${S.db.byId.get(id).fullName}`);
+    m.num = ""; renderModal(); $("#qaNum")?.focus();
+  },
+
+  // generic modal answers
+  pick: (el) => PICK[S.modal.then](el.dataset.id),
+  promptOk: () => { const v = $("#promptIn").value.trim(); if (!v) return; const m = S.modal; closeModal(); PROMPT[m.then](v, m); },
+  confirmYes: () => { const m = S.modal; closeModal(); CONFIRM[m.then](m); },
+
+  // backup page
+  exportBackup: async () => {
+    const p1 = $("#pw1").value, p2 = $("#pw2").value;
+    if (p1 && (p1.length < 8 || p1 !== p2)) return;
+    $("#expbtn").disabled = true; $("#expbtn").textContent = "Working…";
+    try {
+      const text = await store.writeBackup(S.user, p1 || null);
+      $("#pw1").value = ""; $("#pw2").value = "";
+      download(`holocron-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
+    } catch (e) { toast("Couldn't export: " + e.message); }
+    $("#expbtn").disabled = false; $("#expbtn").textContent = "Export backup";
+  },
+  openEncrypted: async () => {
+    const pw = $("#bkpw").value; if (!pw) return;
+    try { previewBackup(await store.readBackup(S.view.opened, pw)); S.view.opened = null; }
+    catch (e) { toast(e.message); }
+  },
+  cancelOpen: () => { S.view.opened = null; render(); },
+  backupReplace: async () => { const u = S.modal.user; closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+  restoreSnap: (el) => { const s = S.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "restoreGo", snap: s }; renderModal(); },
+};
+
+const PICK = {
+  pickToBinder: (id) => { S.modal = { kind: "detail", id, binderId: S.view.id }; renderModal(); },
+  createDeck: async (id) => {
+    const c = S.db.byId.get(id);
+    const d = { id: newId(), name: c.name, leader: id, base: null, cards: {}, side: {}, check: new Set(), starter: false };
+    closeModal(); await commit({ ...S.user, decks: [d, ...S.user.decks] });
+    S.view = { type: "deck", id: d.id }; render();
+  },
+  setLeader: (id) => { closeModal(); editDeck(S.view.id, (d) => ({ ...d, leader: id })); },
+  setBase: (id) => { closeModal(); editDeck(S.view.id, (d) => ({ ...d, base: id })); },
+  pickToDeck: (id) => { const side = S.modal.side; S.modal = { kind: "detail", id, deckAdd: { side } }; renderModal(); },
+};
+const PROMPT = {
+  createBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "SET", slots: [] }; commit({ ...S.user, binders: [...S.user.binders, b] }); },
+  renameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
+  renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
+};
+const CONFIRM = {
+  deleteBinderGo: async () => { const id = S.view.id; S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+  deleteDeckGo: async (m) => { if (S.view?.id === m.id) S.view = null; await commit({ ...S.user, decks: S.user.decks.filter((d) => d.id !== m.id) }, "delete deck"); },
+  restoreGo: async (m) => { try { const u = decodeUser(m.snap.data); await commit(u, "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+};
+
+function changeDeckCount(id, side, delta) {
+  editDeck(S.view.id, (d) => {
+    const key = side ? "side" : "cards";
+    const m = { ...d[key] };
+    // the shown printing may be one you own; edit the deck's own printing of that card
+    if (!(id in m)) { const c = S.db.byId.get(id); const own = Object.keys(m).find((k) => S.db.byId.get(k)?.identity === c?.identity); if (own) id = own; }
+    const n = (m[id] || 0) + delta;
+    if (n <= 0) delete m[id]; else m[id] = Math.min(99, n);
+    return { ...d, [key]: m };
+  });
+}
+
+function previewBackup(u) {
+  try { S.modal = { kind: "backupPreview", user: u, s: store.checkBackup(u, S.db.byId) }; renderModal(); }
+  catch (e) { toast(e.message); }
+}
+
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { S.modal = { kind: "info", title: "Copy this", html: `<textarea readonly>${esc(text)}</textarea>` }; renderModal(); }
+}
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast(`Saved ${name}`);
+}
+
+// ------------------------------------------------------------ inputs
+
+const INPUT = {
+  cardsQ: (v) => { S.cards.q = v; S.cards.limit = 60; rerenderKeepFocus(); },
+  decksQ: (v) => { S.decks.q = v; rerenderKeepFocus(); },
+  pickQ: (v) => { S.modal.q = v; renderModal(); },
+  qaNum: (v) => { S.modal.num = v.replace(/\D/g, "").slice(0, 4); renderModal(); },
+  pw: () => {
+    const p1 = $("#pw1").value, p2 = $("#pw2").value, msg = $("#pwmsg"), b = $("#expbtn");
+    msg.textContent = p1 && p1.length < 8 ? "Use at least 8 characters." : p1 && p2 && p1 !== p2 ? "The passwords don't match." : "";
+    b.disabled = !!p1 && (p1.length < 8 || p1 !== p2);
+  },
+};
+const CHANGE = {
+  cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
+  cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
+  cardsAspect: (v) => { S.cards.aspect = v; S.cards.limit = 60; render(); },
+  detailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.target = Number(v); store.setPref("target", Number(v)); renderModal(); },
+  binderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
+  qaSet: (v) => { S.modal.set = v; renderModal(); },
+  deckFile: async (_v, el) => { const f = el.files[0]; if (!f || f.size > 2e6) return; S.modal.text = await f.text(); renderModal(); },
+  backupFile: async (_v, el) => {
+    const f = el.files[0]; el.value = "";
+    if (!f) return;
+    if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a Holocron backup"); return; }
+    try {
+      const o = store.openBackup(await f.text());
+      if (o.encrypted) { S.view.opened = o; render(); $("#bkpw")?.focus(); } else previewBackup(await store.readBackup(o, null));
+    } catch (e) { toast(e.message); }
+  },
+};
+function rerenderKeepFocus() {
+  const a = document.activeElement, id = a?.dataset?.input, pos = a?.selectionStart;
+  render();
+  const e = id && document.querySelector(`[data-input="${id}"]`);
+  if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch { /* search inputs */ } }
+}
+
+document.addEventListener("input", (e) => { const k = e.target.dataset?.input; if (k && INPUT[k]) INPUT[k](e.target.value, e.target); });
+document.addEventListener("change", (e) => { const k = e.target.dataset?.change; if (k && CHANGE[k]) CHANGE[k](e.target.value, e.target); });
+
+// ------------------------------------------------------------ taps, holds and drags
+
+let hold = null, suppressClick = false;
+document.addEventListener("click", (e) => {
+  if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+  if (S.menu && !e.target.closest(".menu")) { closeMenu(); if (!e.target.closest("[data-act]")) return; }
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  if (el.matches("input[type=checkbox][data-act], input[type=radio][data-act]")) { A[el.dataset.act]?.(el, e); return; }
+  if (el.tagName === "LABEL") return;
+  const fn = A[el.dataset.act];
+  if (fn) { if (el.tagName === "A") return; e.preventDefault(); fn(el, e); }
+});
+
+// press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
+document.addEventListener("pointerdown", (e) => {
+  const handle = e.target.closest("[data-drag]");
+  if (handle) { startDeckDrag(e, handle); return; }
+  const pocket = e.target.closest(".pocket");
+  const holdEl = e.target.closest("[data-hold]");
+  if (!pocket && !holdEl) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  hold = { el: holdEl, pocket, x0, y0, t: setTimeout(() => {
+    hold.fired = true;
+    navigator.vibrate?.(20);
+    if (pocket && pocket.querySelector("[data-act]")) startBinderDrag(e, pocket);
+    else if (holdEl) A[holdEl.dataset.hold]?.(holdEl);
+    suppressClick = true;
+  }, 500) };
+});
+document.addEventListener("pointermove", (e) => { if (hold && !hold.fired && Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) > 10) { clearTimeout(hold.t); hold = null; } });
+document.addEventListener("pointerup", () => { if (hold) { clearTimeout(hold.t); if (!hold.fired) suppressClick = false; hold = null; } });
+document.addEventListener("pointercancel", () => { if (hold) { clearTimeout(hold.t); hold = null; } });
+document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket")) e.preventDefault(); });
+
+function startBinderDrag(e, pocket) {
+  const b = S.user.binders.find((x) => x.id === S.view.id);
+  const cells = layoutSlots(b.slots, b.sort, S.db);
+  const from = Number(pocket.dataset.cell);
+  const ghost = document.createElement("div");
+  ghost.className = "ghost"; ghost.innerHTML = pocket.querySelector(".cimg").outerHTML;
+  ghost.firstElementChild.classList.add("ready");
+  document.body.appendChild(ghost);
+  pocket.classList.add("dragging");
+  $("#pager").style.overflowX = "hidden";
+  let over = null;
+  const move = (ev) => {
+    ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
+    const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".pocket");
+    if (over && over !== t) over.classList.remove("drop");
+    over = t; over?.classList.add("drop");
+    ev.preventDefault();
+  };
+  const end = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    ghost.remove(); pocket.classList.remove("dragging"); over?.classList.remove("drop");
+    const pg = $("#pager"); if (pg) pg.style.overflowX = "";
+    if (!over) return;
+    const to = Number(over.dataset.cell);
+    if (to === from) return;
+    // pocket index -> card index (empty pockets don't count)
+    const idx = (cell) => Math.min(cells.slice(0, cell).filter(Boolean).length, b.slots.length - 1);
+    S.view.page = Math.floor(to / 9);
+    commit({ ...S.user, binders: S.user.binders.map((x) => (x.id === b.id ? { ...x, sort: "MANUAL", slots: moveSlot(x.slots, idx(from), idx(to)) } : x)) });
+  };
+  move(e);
+  addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+}
+
+function startDeckDrag(e, handle) {
+  e.preventDefault();
+  const item = handle.closest(".list-item");
+  const list = $("#decklist");
+  const order = S.user.decks.map((d) => d.id);
+  const id = Number(handle.dataset.drag);
+  item.classList.add("lifted");
+  let y0 = e.clientY, dy = 0;
+  const step = item.offsetHeight + 10;
+  const move = (ev) => {
+    dy = ev.clientY - y0;
+    item.style.transform = `translateY(${dy}px)`;
+    const i = order.indexOf(id);
+    if (dy > step / 2 && i < order.length - 1) { order.splice(i, 1); order.splice(i + 1, 0, id); y0 += step; list.insertBefore(item.nextElementSibling, item); dy -= step; item.style.transform = `translateY(${dy}px)`; }
+    else if (dy < -step / 2 && i > 0) { order.splice(i, 1); order.splice(i - 1, 0, id); y0 -= step; list.insertBefore(item, item.previousElementSibling); dy += step; item.style.transform = `translateY(${dy}px)`; }
+  };
+  const end = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    item.classList.remove("lifted"); item.style.transform = "";
+    const pos = new Map(order.map((x, i) => [x, i]));
+    suppressClick = true; setTimeout(() => (suppressClick = false), 50);
+    commit({ ...S.user, decks: [...S.user.decks].sort((a, b) => pos.get(a.id) - pos.get(b.id)) });
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+}
+
+// binder page dots follow the scroll position
+document.addEventListener("scroll", (e) => {
+  if (e.target.id !== "pager" || !S.view || S.view.type !== "binder") return;
+  const pg = e.target, p = Math.round(pg.scrollLeft / pg.clientWidth);
+  if (p !== S.view.page) { S.view.page = p; document.querySelectorAll(".pdots i").forEach((d, i) => d.classList.toggle("on", i === p)); }
+}, true);
+
+// ------------------------------------------------------------ start
+
+async function fetchJson(path) {
+  const r = await fetch(path, { cache: "no-cache" });
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.json();
+}
+
+async function start() {
+  try {
+    const [cards, products, prices, decks] = await Promise.all(["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"].map(fetchJson));
+    S.db = new CardDb(cards, products, prices);
+    S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
+  } catch (e) {
+    $("#loading").textContent = "Couldn't load the card data. Check your connection and reload. (" + e.message + ")";
+    return;
+  }
+  let loaded;
+  try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
+  try {
+    S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
+    S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
+    S.prefs.target = (await store.getPref("target")) ?? null;
+  } catch { /* preferences are optional */ }
+  if (loaded.user) {
+    // re-apply each binder's sort, so a changed sort rule takes effect on saved binders
+    S.user = { ...loaded.user, binders: loaded.user.binders.map(resort) };
+    const snaps = await store.listSnapshots().catch(() => []);
+    if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshot(S.user, "daily");
+  } else S.needsSetup = true;
+  if (loaded.notice) S.modal = { kind: "info", title: "Holocron", html: `<p>${esc(loaded.notice)}</p>` };
+  store.askPersistent();
+  render();
+}
+
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+start();

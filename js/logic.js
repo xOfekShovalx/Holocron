@@ -1,0 +1,396 @@
+// Holocron core logic: a faithful port of the Android app's Logic.kt / Data.kt.
+// Pure functions only (no DOM), so they run in tests under Node too.
+
+export const ASPECTS = ["Vigilance", "Command", "Aggression", "Cunning", "Heroism", "Villainy"];
+const COLORS = ["Vigilance", "Command", "Aggression", "Cunning"];
+export const COLOR_NAMES = { Vigilance: "Blue", Command: "Green", Aggression: "Red", Cunning: "Yellow", Heroism: "White", Villainy: "Black" };
+
+// Known mistakes in the SWU-DB data, checked against the printed cards.
+const ASPECT_FIXES = { "vigilant defense": ["Vigilance", "Vigilance"] };
+
+/** One printing of a card (each variant has its own set + number). */
+export function makeCard(c) {
+  const card = {
+    set: c.s, number: c.n, name: c.nm, subtitle: c.sub || null, type: c.t || "Unit",
+    aspects: c.a || [], cost: c.c ?? null, power: c.p ?? null, hp: c.h ?? null,
+    arenas: c.ar || [], traits: c.tr || [], keywords: c.kw || [], text: c.tx || null,
+    rarity: c.r || "", variant: c.v || "Normal", unique: !!c.u, doubleSided: !!c.ds,
+    usd: c.usd ?? null, usdFoil: c.usdF ?? null,
+  };
+  card.id = `${card.set}_${card.number}`;
+  card.fullName = card.subtitle ? `${card.name}, ${card.subtitle}` : card.name;
+  card.identity = card.fullName.toLowerCase();
+  card.foil = card.variant.includes("Foil") || card.variant === "Showcase" || card.variant.includes("Serialized");
+  card.landscape = card.type === "Leader" || card.type === "Base";
+  card.image = `https://cdn.swu-db.com/images/cards/${card.set}/${card.number}.png`;
+  card.usdPrice = card.usd ?? card.usdFoil;
+  if (ASPECT_FIXES[card.identity]) card.aspects = ASPECT_FIXES[card.identity];
+  return card;
+}
+
+const numOrBig = (n) => { const v = parseInt(n, 10); return Number.isNaN(v) ? 99999 : v; };
+
+/** Everything known about cards and prices. */
+export class CardDb {
+  constructor(cardsJson, productsJson, pricesJson) {
+    this.sets = cardsJson.sets.map((s) => [s.id, s.name]);
+    this.setOrder = this.sets.map((s) => s[0]);
+    this.cards = cardsJson.cards.map(makeCard);
+    this.byId = new Map(this.cards.map((c) => [c.id, c]));
+    this.byIdentity = new Map();
+    for (const c of this.cards) {
+      if (!this.byIdentity.has(c.identity)) this.byIdentity.set(c.identity, []);
+      this.byIdentity.get(c.identity).push(c);
+    }
+    const setIdx = (s) => { const i = this.setOrder.indexOf(s); return i < 0 ? 999 : i; };
+    this.order = (a, b) => setIdx(a.set) - setIdx(b.set) || numOrBig(a.number) - numOrBig(b.number);
+    for (const l of this.byIdentity.values()) l.sort(this.order);
+    /** One entry per card: its Normal printing, or the first printing if there is no Normal. */
+    this.uniqueCards = [...this.byIdentity.values()].map((l) => l.find((c) => c.variant === "Normal") || l[0]).sort(this.order);
+    const products = parseProducts(productsJson);
+    const { date, prices } = parsePrices(pricesJson);
+    this.prices = prices;
+    this.pricesDate = date;
+    this.cm = cmMatch(this.cards, products);
+  }
+  printings(c) { return this.byIdentity.get(c.identity) || [c]; }
+  eur(c) { return cmEur(c, this.cm.get(c.id), this.prices); }
+  eurExact(c) { return this.cm.get(c.id)?.exact === true; }
+}
+
+export function parseProducts(o) {
+  return (o.products || []).map((x) => Array.isArray(x)
+    ? { id: x[0], name: x[1], expansion: x[2], added: x[3] || "" }
+    : { id: x.idProduct, name: x.name, expansion: x.idExpansion, added: x.dateAdded || "" });
+}
+
+export function parsePrices(o) {
+  const prices = new Map();
+  const pos = (v) => (typeof v === "number" && v > 0 ? v : null);
+  for (const x of o.p || []) prices.set(x[0], { trend: pos(x[1]), low: pos(x[2]), trendFoil: pos(x[3]), lowFoil: pos(x[4]) });
+  for (const x of o.priceGuides || []) prices.set(x.idProduct, { trend: pos(x.trend), low: pos(x.low), trendFoil: pos(x["trend-foil"]), lowFoil: pos(x["low-foil"]) });
+  return { date: o.createdAt || "", prices };
+}
+
+const FAMILY = { Hyperspace: "H", "Hyperspace Foil": "H", Showcase: "S", Prestige: "P", "Prestige Foil": "P" };
+
+/**
+ * Matches SWU-DB printings to Cardmarket products (Cardmarket has no collector numbers):
+ * each set has a main expansion (Normal + Foil) and a later one with Hyperspace/Showcase/Prestige;
+ * expansions match sets by card-name overlap, earliest added = main. One product with the card's
+ * name = exact; several = lowest id, marked approximate.
+ */
+export function cmMatch(cards, products) {
+  const normalNames = new Map();
+  for (const c of cards) if (c.variant === "Normal") {
+    if (!normalNames.has(c.set)) normalNames.set(c.set, new Set());
+    normalNames.get(c.set).add(c.identity);
+  }
+  const byExp = new Map();
+  for (const p of products) { if (!byExp.has(p.expansion)) byExp.set(p.expansion, []); byExp.get(p.expansion).push(p); }
+  const setExp = new Map();
+  for (const [exp, ps] of byExp) {
+    const names = new Set(ps.map((p) => p.name.toLowerCase()));
+    let best = null, bestN = -1;
+    for (const [set, n] of normalNames) { let k = 0; for (const x of n) if (names.has(x)) k++; if (k > bestN) { bestN = k; best = set; } }
+    if (best && bestN >= Math.floor(normalNames.get(best).size / 2)) { if (!setExp.has(best)) setExp.set(best, []); setExp.get(best).push(exp); }
+  }
+  const firstAdded = new Map([...byExp].map(([e, ps]) => [e, ps.reduce((m, p) => (p.added < m ? p.added : m), ps[0].added)]));
+  const index = new Map();
+  for (const p of products) {
+    const k = `${p.expansion}|${p.name.toLowerCase()}`;
+    if (!index.has(k)) index.set(k, []);
+    index.get(k).push(p);
+  }
+  for (const l of index.values()) l.sort((a, b) => a.id - b.id);
+  const out = new Map();
+  for (const [set, exps] of setExp) {
+    const sorted = [...exps].sort((a, b) => (firstAdded.get(a) < firstAdded.get(b) ? -1 : firstAdded.get(a) > firstAdded.get(b) ? 1 : 0));
+    const main = sorted[0], second = sorted[1];
+    const setCards = cards.filter((c) => c.set === set);
+    for (const c of setCards) {
+      let ps = null;
+      if (c.variant === "Normal" || c.variant === "Foil") ps = index.get(`${main}|${c.identity}`);
+      else if ((c.variant === "Hyperspace" || c.variant === "Hyperspace Foil") && second != null) ps = index.get(`${second}|${c.identity}`);
+      if (ps) out.set(c.id, { productId: ps[0].id, exact: ps.length === 1 });
+    }
+    if (second != null) {
+      const groups = new Map();
+      for (const c of setCards) if (FAMILY[c.variant] && /^\d+$/.test(c.number)) {
+        if (!groups.has(c.identity)) groups.set(c.identity, []);
+        groups.get(c.identity).push(c);
+      }
+      for (const [ident, prints] of groups) {
+        const famMin = new Map();
+        for (const p of prints) { const f = FAMILY[p.variant], n = parseInt(p.number, 10); if (!famMin.has(f) || n < famMin.get(f)) famMin.set(f, n); }
+        const fams = [...famMin].sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+        const ps = index.get(`${second}|${ident}`);
+        if (!ps || ps.length !== fams.length || fams.length <= 1) continue;
+        fams.forEach((fam, i) => { for (const p of prints) if (FAMILY[p.variant] === fam && !out.has(p.id)) out.set(p.id, { productId: ps[i].id, exact: false }); });
+      }
+    }
+  }
+  return out;
+}
+
+/** EUR price: foil finishes use the product's foil trend. */
+export function cmEur(card, m, prices) {
+  if (!m) return null;
+  const p = prices.get(m.productId);
+  if (!p) return null;
+  const v = card.foil ? (p.trendFoil ?? p.lowFoil) : (p.trend ?? p.low);
+  return v && v > 0 ? v : null;
+}
+
+// ---------------------------------------------------------------- rules
+
+/** Cost in a deck: +2 per aspect icon the leader (2 icons) and base (1 icon) don't cover; duplicates count. */
+export function realCost(card, leader, base) {
+  if (card.cost == null) return null;
+  const pool = {};
+  for (const a of [...(leader?.aspects || []), ...(base?.aspects || [])]) pool[a] = (pool[a] || 0) + 1;
+  let penalty = 0;
+  for (const a of card.aspects) { if (pool[a] > 0) pool[a]--; else penalty += 2; }
+  return card.cost + penalty;
+}
+
+/** Premier rules: 50+ cards, at most 3 copies (deck + sideboard), sideboard at most 10. */
+export function deckIssues(deck, byId) {
+  const issues = [];
+  if (!deck.leader) issues.push("No leader");
+  if (!deck.base) issues.push("No base");
+  const main = sum(deck.cards);
+  if (main < 50) issues.push(`Deck has ${main} cards (needs at least 50)`);
+  const sb = sum(deck.side);
+  if (sb > 10) issues.push(`Sideboard has ${sb} cards (max 10)`);
+  const copies = new Map();
+  for (const [id, n] of [...Object.entries(deck.cards), ...Object.entries(deck.side)]) {
+    const c = byId.get(id); if (!c) continue;
+    copies.set(c.identity, (copies.get(c.identity) || 0) + n);
+  }
+  for (const [k, n] of copies) if (n > 3) {
+    const name = [...byId.values()].find((c) => c.identity === k)?.fullName || k;
+    issues.push(`${n} copies of ${name} (max 3)`);
+  }
+  return issues;
+}
+
+/** Cost curve 0..6 and 7+ with real costs. */
+export function curve(cards, byId, leader, base) {
+  const b = new Array(8).fill(0);
+  for (const [id, n] of Object.entries(cards)) {
+    const c = byId.get(id); if (!c) continue;
+    const cost = realCost(c, leader, base); if (cost == null) continue;
+    b[Math.min(7, Math.max(0, cost))] += n;
+  }
+  return b;
+}
+
+export const sum = (m) => Object.values(m).reduce((a, b) => a + b, 0);
+
+/** Main deck + sideboard as one count map (same id in both is summed). */
+export function merged(a, b) {
+  const m = { ...a };
+  for (const [k, v] of Object.entries(b)) m[k] = (m[k] || 0) + v;
+  return m;
+}
+
+// ---------------------------------------------------------------- binders
+
+export const SORT_MODES = { SET: "By set and number", ASPECT: "By aspect", COST: "By cost", MANUAL: "Manual (drag)" };
+
+/** Exact aspect combination in binder order: per color alone, + white, + black, double; then white, black, neutral. */
+export function aspectGroup(c) {
+  const colors = c.aspects.filter((a) => COLORS.includes(a));
+  const morals = c.aspects.filter((a) => a === "Heroism" || a === "Villainy");
+  if (colors.length) {
+    const ci = Math.min(...colors.map((a) => COLORS.indexOf(a)));
+    let sub = 4;
+    if (colors.length === 1 && !morals.length) sub = 0;
+    else if (colors.length === 1 && morals.length === 1 && morals[0] === "Heroism") sub = 1;
+    else if (colors.length === 1 && morals.length === 1 && morals[0] === "Villainy") sub = 2;
+    else if (colors.length === 2 && colors[0] === colors[1] && !morals.length) sub = 3;
+    return ci * 10 + sub;
+  }
+  if (morals.length === 1) return morals[0] === "Heroism" ? 40 : 41;
+  return morals.length ? 45 : 50;
+}
+
+export const aspectLabel = (c) => (c.aspects.length ? c.aspects.map((a) => COLOR_NAMES[a]).join(" + ") : "Neutral");
+/** Better versions first: serialized, showcase, prestige, hyperspace foil, foil, hyperspace, normal. */
+export function variantRank(v) {
+  if (!v) return 9;
+  if (v.includes("Serialized")) return 0;
+  if (v.includes("Showcase")) return 1;
+  if (v === "Prestige Foil") return 2;
+  if (v.includes("Prestige")) return 3;
+  return { "Hyperspace Foil": 4, Foil: 5, Hyperspace: 6, Normal: 7 }[v] ?? 8;
+}
+const typeRank = (c) => (c?.type === "Leader" ? 0 : c?.type === "Base" ? 1 : 2);
+
+export function sortSlots(slots, mode, db) {
+  const card = (s) => db.byId.get(s.id);
+  const setIdx = (s) => { const i = db.setOrder.indexOf(card(s)?.set); return i < 0 ? 999 : i; };
+  const bySet = (a, b) => setIdx(a) - setIdx(b) || numOrBig(card(a)?.number) - numOrBig(card(b)?.number);
+  // all versions of one card sit together, where its earliest printing would go, best version first
+  const anchor = (s) => { const c = card(s); if (!c) return Infinity; const p = db.printings(c)[0]; const i = db.setOrder.indexOf(p.set); return (i < 0 ? 999 : i) * 100000 + numOrBig(p.number); };
+  const together = (a, b) => anchor(a) - anchor(b) || variantRank(card(a)?.variant) - variantRank(card(b)?.variant);
+  let sorted;
+  if (mode === "MANUAL") sorted = [...slots].sort((a, b) => a.pos - b.pos);
+  else if (mode === "ASPECT") sorted = [...slots].sort((a, b) =>
+    (card(a) ? aspectGroup(card(a)) : 99) - (card(b) ? aspectGroup(card(b)) : 99) || typeRank(card(a)) - typeRank(card(b)) || together(a, b) || bySet(a, b));
+  else if (mode === "COST") sorted = [...slots].sort((a, b) => (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
+  else sorted = [...slots].sort(bySet);
+  return mode === "MANUAL" ? sorted : sorted.map((s, i) => ({ ...s, pos: i }));
+}
+
+/** Pockets as shown: in aspect order each group starts on a new 9-pocket page (null = empty pocket). */
+export function layoutSlots(slots, mode, db) {
+  const ordered = [...slots].sort((a, b) => a.pos - b.pos);
+  if (mode !== "ASPECT") return ordered;
+  const out = [];
+  let last = null;
+  for (const s of ordered) {
+    const c = db.byId.get(s.id);
+    const g = c ? aspectGroup(c) : 99;
+    if (last !== null && g !== last) while (out.length % 9) out.push(null);
+    out.push(s); last = g;
+  }
+  return out;
+}
+
+/** Moves the slot at `from` to `to` (manual layout). */
+export function moveSlot(slots, from, to) {
+  const list = [...slots].sort((a, b) => a.pos - b.pos);
+  if (from < 0 || from >= list.length) return slots;
+  const [s] = list.splice(from, 1);
+  list.splice(Math.max(0, Math.min(to, list.length)), 0, s);
+  return list.map((x, i) => ({ ...x, pos: i }));
+}
+
+// ---------------------------------------------------------------- shopping
+
+export function ownedMap(user) {
+  const m = {};
+  for (const b of user.binders) for (const s of b.slots) m[s.id] = (m[s.id] || 0) + s.qty;
+  return m;
+}
+
+function haveByIdentity(owned, byId) {
+  const have = new Map();
+  for (const [id, n] of Object.entries(owned)) { const c = byId.get(id); if (c) have.set(c.identity, (have.get(c.identity) || 0) + n); }
+  return have;
+}
+
+/** Cards needed to build all given decks at once, against copies owned in any printing. */
+export function missingFor(deckMaps, owned, byId) {
+  const need = new Map(), sample = new Map();
+  for (const d of deckMaps) for (const [id, n] of Object.entries(d)) {
+    const c = byId.get(id); if (!c) continue;
+    need.set(c.identity, (need.get(c.identity) || 0) + n);
+    if (!sample.has(c.identity)) sample.set(c.identity, c);
+  }
+  const have = haveByIdentity(owned, byId);
+  return [...need].map(([k, n]) => ({ identity: k, sample: sample.get(k), needed: n, owned: have.get(k) || 0, missing: Math.max(0, n - (have.get(k) || 0)) }))
+    .filter((x) => x.missing > 0).sort((a, b) => a.sample.fullName.localeCompare(b.sample.fullName));
+}
+
+/** Exact printings to add so a deck is fully owned: the deck's own (bling) printings first. */
+export function toAdd(deck, owned, byId) {
+  const have = haveByIdentity(owned, byId);
+  const groups = new Map();
+  for (const [id, n] of Object.entries(deck)) {
+    const c = byId.get(id); if (!c) continue;
+    if (!groups.has(c.identity)) groups.set(c.identity, []);
+    groups.get(c.identity).push([id, n]);
+  }
+  const out = {};
+  for (const [ident, es] of groups) {
+    let missing = es.reduce((a, e) => a + e[1], 0) - (have.get(ident) || 0);
+    for (const [id, n] of es) {
+      const gap = Math.min(Math.max(0, n - (owned[id] || 0)), missing);
+      if (gap > 0) { out[id] = (out[id] || 0) + gap; missing -= gap; }
+    }
+    if (missing > 0) out[es[0][0]] = (out[es[0][0]] || 0) + missing;
+  }
+  return out;
+}
+
+/** Deck cards as shown: the printings you own replace the listed ones; returns id -> {count, missing}. */
+export function shownCards(part, owned, db) {
+  const out = new Map();
+  const add = (id, n, miss) => { const o = out.get(id) || { count: 0, missing: 0 }; out.set(id, { count: o.count + n, missing: o.missing + miss }); };
+  const groups = new Map();
+  for (const [id, n] of Object.entries(part)) {
+    const c = db.byId.get(id); if (!c) continue;
+    if (!groups.has(c.identity)) groups.set(c.identity, []);
+    groups.get(c.identity).push([id, n]);
+  }
+  for (const es of groups.values()) {
+    let left = es.reduce((a, e) => a + e[1], 0);
+    const avail = new Map();
+    for (const p of db.printings(db.byId.get(es[0][0]))) if ((owned[p.id] || 0) > 0) avail.set(p.id, owned[p.id]);
+    const taken = {};
+    for (const [id, n] of es) {
+      const k = Math.min(n, avail.get(id) || 0, left);
+      if (k > 0) { add(id, k, 0); avail.set(id, avail.get(id) - k); taken[id] = k; left -= k; }
+    }
+    for (const [id, a] of avail) { const k = Math.min(a, left); if (k > 0) { add(id, k, 0); left -= k; } }
+    for (const [id, n] of es) { const k = Math.min(n - (taken[id] || 0), left); if (k > 0) { add(id, k, k); left -= k; } }
+  }
+  return out;
+}
+
+/** Cardmarket "Add Deck List" format. */
+export const wantsList = (needs) => needs.map((n) => `${n.missing} ${n.sample.fullName}`).join("\n");
+
+// ---------------------------------------------------------------- user data (same JSON as Android)
+
+const toCounts = (arr) => {
+  const m = {};
+  for (const x of arr || []) { const n = Math.max(0, Math.min(99, parseInt(x.count, 10) || 0)); if (typeof x.id === "string" && n > 0) m[x.id] = (m[x.id] || 0) + n; }
+  return m;
+};
+const countsJson = (m) => Object.entries(m).map(([id, count]) => ({ id, count }));
+const clip = (s, n) => String(s ?? "").slice(0, n);
+
+export function encodeUser(u) {
+  return JSON.stringify({
+    version: 2,
+    binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
+    decks: u.decks.map((d) => ({ id: d.id, name: d.name, leader: d.leader || "", base: d.base || "", cards: countsJson(d.cards), side: countsJson(d.side), check: [...d.check], starter: d.starter })),
+  });
+}
+
+export function decodeUser(text) {
+  const o = JSON.parse(text);
+  if (!Array.isArray(o.binders) || !Array.isArray(o.decks)) throw new Error("Not Holocron data");
+  const binders = o.binders.map((b) => ({
+    id: Number(b.id), name: clip(b.name, 60), trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "SET",
+    slots: (b.slots || []).filter((s) => typeof s.id === "string").map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
+  }));
+  let decks = o.decks.map((d) => ({
+    id: Number(d.id), name: clip(d.name, 60), leader: d.leader || null, base: d.base || null,
+    cards: toCounts(d.cards), side: toCounts(d.side), check: new Set((d.check || []).filter((x) => typeof x === "string")), starter: !!d.starter,
+  }));
+  if ((o.version || 1) < 2) decks = decks.reverse(); // version 1 kept decks oldest-first
+  return { binders, decks };
+}
+
+/** SWUDB / Karabast deck JSON. */
+export function deckExport(d) {
+  const o = { metadata: { name: d.name, author: "Holocron" } };
+  if (d.leader) o.leader = { id: d.leader, count: 1 };
+  if (d.base) o.base = { id: d.base, count: 1 };
+  o.deck = countsJson(d.cards);
+  o.sideboard = countsJson(d.side);
+  return JSON.stringify(o, null, 2);
+}
+
+export function deckImport(text, id) {
+  const o = JSON.parse(String(text).trim());
+  return {
+    id, name: clip(o.metadata?.name || "Imported deck", 60), leader: o.leader?.id || null, base: o.base?.id || null,
+    cards: toCounts(o.deck), side: toCounts(o.sideboard), check: new Set(), starter: false,
+  };
+}

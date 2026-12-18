@@ -1,0 +1,99 @@
+// Run with: node --test tests/
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import {
+  CardDb, makeCard, realCost, deckIssues, sortSlots, layoutSlots, aspectGroup, aspectLabel, shownCards, toAdd, merged,
+  missingFor, encodeUser, decodeUser, deckExport, deckImport, variantRank,
+} from "../js/logic.js";
+import { writeBackup, openBackup, readBackup, checkBackup, WrongPassword } from "../js/store.js";
+
+const read = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
+const db = new CardDb(read("cards.json"), read("cm_products.json"), read("cm_prices.json"));
+
+test("card data loads and prices match", () => {
+  assert.ok(db.cards.length > 5000);
+  const priced = db.cards.filter((c) => c.variant === "Normal" && db.eur(c) != null).length;
+  const normals = db.cards.filter((c) => c.variant === "Normal").length;
+  assert.ok(priced / normals > 0.85, `only ${priced}/${normals} normals priced`);
+});
+
+test("aspect penalty counts duplicate icons (Vigilant Defense costs 6 in Ahsoka)", () => {
+  const leader = db.byId.get("LOF_003"), base = db.byId.get("LOF_024");
+  assert.deepEqual(base.aspects, ["Command"]);
+  const vd = db.cards.find((c) => c.name === "Vigilant Defense" && c.variant === "Normal");
+  assert.deepEqual(vd.aspects, ["Vigilance", "Vigilance"]);
+  assert.equal(realCost(vd, leader, base), 6);
+});
+
+test("starter decks are complete and legal", () => {
+  for (const o of read("decks.json")) {
+    const d = deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), 1);
+    for (const id of [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)]) assert.ok(db.byId.has(id), `${o.name}: unknown ${id}`);
+    assert.deepEqual(deckIssues(d, db.byId), [], o.name);
+  }
+});
+
+const C = (s, n, nm, extra = {}) => makeCard({ s, n, nm, t: "Unit", a: [], c: 2, ...extra });
+const tiny = (cards) => ({ byId: new Map(cards.map((c) => [c.id, c])), setOrder: ["SOR", "LOF"], printings: (c) => cards.filter((x) => x.identity === c.identity).sort((a, b) => ["SOR", "LOF"].indexOf(a.set) - ["SOR", "LOF"].indexOf(b.set)) });
+
+test("aspect sort: exact groups, leaders/bases first, new page per group, versions together", () => {
+  const blue = C("SOR", "10", "Guardian", { a: ["Vigilance"] });
+  const blueHf = C("LOF", "798", "Guardian", { a: ["Vigilance"], v: "Hyperspace Foil" });
+  const bb = C("SOR", "11", "Death Trooper", { a: ["Vigilance", "Villainy"] });
+  const bw = C("SOR", "12", "Obi-Wan", { a: ["Vigilance", "Heroism"] });
+  const base = C("SOR", "20", "Remnant", { t: "Base", a: ["Vigilance"] });
+  const lead = C("SOR", "5", "Iden", { t: "Leader", a: ["Vigilance", "Villainy"] });
+  const neutral = C("SOR", "40", "Thing");
+  const all = [neutral, bb, blueHf, blue, bw, base, lead];
+  const d = tiny(all);
+  const sorted = sortSlots(all.map((c, i) => ({ id: c.id, qty: 1, pos: i })), "ASPECT", d);
+  assert.deepEqual(sorted.map((s) => s.id), [base.id, blueHf.id, blue.id, bw.id, lead.id, bb.id, neutral.id]);
+  const cells = layoutSlots(sorted, "ASPECT", d);
+  const starts = cells.map((s, i) => (s && (i === 0 || !cells[i - 1]) ? i : -1)).filter((i) => i >= 0);
+  assert.deepEqual(starts, [0, 9, 18, 27]);
+  assert.equal(aspectLabel(bb), "Blue + Black");
+  assert.ok(aspectGroup(blue) < aspectGroup(bw) && aspectGroup(bw) < aspectGroup(bb));
+  assert.ok(variantRank("Hyperspace Foil") < variantRank("Normal"));
+});
+
+test("deck shows owned versions; add-missing prefers the deck's bling", () => {
+  const n = C("LOF", "233", "Scimitar"), f = C("LOF", "735", "Scimitar", { v: "Foil" });
+  const d = tiny([n, f]);
+  assert.deepEqual([...shownCards({ [n.id]: 2 }, { [f.id]: 1 }, d)], [[f.id, { count: 1, missing: 0 }], [n.id, { count: 1, missing: 1 }]]);
+  assert.deepEqual(toAdd({ [n.id]: 1, [f.id]: 2 }, { [n.id]: 1 }, d.byId), { [f.id]: 2 });
+  assert.deepEqual(merged({ a: 2 }, { a: 1 }), { a: 3 });
+  assert.equal(missingFor([{ [n.id]: 3 }], { [f.id]: 1 }, d.byId)[0].missing, 2);
+});
+
+test("user data and deck JSON round-trip in the Android format", () => {
+  const u = { binders: [{ id: 1, name: "Main", trade: false, sort: "ASPECT", slots: [{ id: "LOF_003", qty: 2, pos: 0 }] }],
+    decks: [{ id: 2, name: "Ahsoka", leader: "LOF_003", base: "LOF_024", cards: { LOF_057: 3 }, side: {}, check: new Set(), starter: false }] };
+  assert.deepEqual(decodeUser(encodeUser(u)), u);
+  const v1 = JSON.stringify({ version: 1, binders: [], decks: [{ id: 1, name: "Old" }, { id: 2, name: "New" }] });
+  assert.deepEqual(decodeUser(v1).decks.map((d) => d.name), ["New", "Old"]);
+  const back = deckImport(deckExport(u.decks[0]), 2);
+  assert.deepEqual({ ...back, name: "Ahsoka" }, u.decks[0]);
+});
+
+const sample = { binders: [{ id: 7, name: "My binder", trade: false, sort: "SET", slots: [{ id: "LOF_003", qty: 4, pos: 0 }] }], decks: [] };
+
+test("backup: plain and encrypted, wrong password and tampering detected", async () => {
+  const plain = await writeBackup(sample, null);
+  assert.deepEqual(await readBackup(openBackup(plain), null), sample);
+  await assert.rejects(readBackup(openBackup(plain.replace("My binder", "My bindex")), null), /damaged/);
+  const enc = await writeBackup(sample, "correct horse");
+  assert.ok(!enc.includes("My binder"));
+  assert.deepEqual(await readBackup(openBackup(enc), "correct horse"), sample);
+  await assert.rejects(readBackup(openBackup(enc), "wrong pass"), WrongPassword);
+  assert.throws(() => openBackup("hello"), /isn't a Holocron backup/);
+  assert.deepEqual(checkBackup(sample, db.byId), { binders: 1, cards: 4, decks: 0, unknown: 0 });
+  // for the Android cross-check: a file the Android app must be able to read
+  writeFileSync("/tmp/holocron-web-backup.json", enc);
+});
+
+test("backup written by the Android app opens here", { skip: !existsSync("/tmp/holocron-android-backup.json") }, async () => {
+  const u = await readBackup(openBackup(readFileSync("/tmp/holocron-android-backup.json", "utf8")), "correct horse");
+  assert.equal(u.binders[0].name, "From Android");
+  assert.equal(u.binders[0].slots[0].qty, 3);
+});
