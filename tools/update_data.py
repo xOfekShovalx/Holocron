@@ -57,6 +57,9 @@ def intval(v):
         return None
 
 
+FOIL_ONLY_SETS = {"G25"}  # Gift Box 2025: foil-only promos
+
+
 def compact_card(c: dict) -> dict:
     out = {"s": c["Set"], "n": c["Number"], "nm": c["Name"]}
     if c.get("Subtitle"):
@@ -75,6 +78,8 @@ def compact_card(c: dict) -> dict:
         out["tx"] = c["FrontText"]
     out["r"] = c.get("Rarity") or ""
     out["v"] = c.get("VariantType") or "Normal"
+    if out["s"] in FOIL_ONLY_SETS and "Foil" not in out["v"]:
+        out["v"] += " Foil"  # these promos only exist as foils; SWU-DB doesn't say so
     if c.get("Unique"):
         out["u"] = True
     if c.get("DoubleSided"):

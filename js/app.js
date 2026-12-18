@@ -1010,6 +1010,19 @@ async function start() {
   render();
 }
 
+// Android back button and back gesture: step back inside the app (menu, dialog, page, then the Cards tab)
+// instead of leaving it; Back on the Cards tab leaves as usual
+history.replaceState({ app: 0 }, "");
+history.pushState({ app: 1 }, "");
+window.addEventListener("popstate", () => {
+  if (S.menu) closeMenu();
+  else if (S.modal) closeModal();
+  else if (S.view) A.back();
+  else if (S.tab !== "cards") { S.tab = "cards"; render(); }
+  else { history.back(); return; }
+  history.pushState({ app: 1 }, "");
+});
+
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
