@@ -73,6 +73,7 @@ jobs:
 
   deploy:
     needs: build
+    if: always() && needs.build.result == 'success' # a skipped data update must not skip the deploy
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
