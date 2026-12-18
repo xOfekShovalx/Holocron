@@ -24,7 +24,7 @@ MAX_BYTES = 30_000_000
 CM = "https://downloads.s3.cardmarket.com/productCatalog"
 
 
-def get(url: str) -> bytes:
+def get(url: str, limit: int | None = None) -> bytes:
     host = url.split("/")[2]
     if not url.startswith("https://") or host not in ALLOWED:
         raise ValueError(f"blocked host: {host}")
@@ -35,8 +35,9 @@ def get(url: str) -> bytes:
             with urllib.request.urlopen(req, timeout=90) as r:
                 if r.status != 200:
                     raise IOError(f"HTTP {r.status} for {url}")
-                data = r.read(MAX_BYTES + 1)
-                if len(data) > MAX_BYTES:
+                cap = limit or MAX_BYTES
+                data = r.read(cap + 1)
+                if len(data) > cap:
                     raise IOError(f"response too large: {url}")
                 return data
         except Exception as e:  # retry transient errors
@@ -132,9 +133,9 @@ IMG_HOST = "https://cdn.svc.asmodee.net/"
 def official_printings() -> list:
     """Every printing in the official card database (starwarsunlimited.com), all pages of leaders, bases and others."""
     docs, page = [], 1
-    while page <= 60:
-        q = urllib.parse.urlencode({"locale": "en", "page": page, "limit": 500, "sort": "-set._order", "filters[printingType]": "all"})
-        body = json.loads(get(f"{OFFICIAL}?{q}"))
+    while page <= 300:
+        q = urllib.parse.urlencode({"locale": "en", "page": page, "limit": 100, "sort": "-set._order", "filters[printingType]": "all"})
+        body = json.loads(get(f"{OFFICIAL}?{q}", limit=150_000_000))  # each printing carries a lot of detail
         more = False
         for k in ("leaders", "bases", "other"):
             part = body.get(k) or {}
