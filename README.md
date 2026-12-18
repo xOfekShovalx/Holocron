@@ -2,7 +2,7 @@
 
 Unofficial, fan-made collection, binder and deck tracker for **Star Wars: Unlimited**. It's the
 web version of the Holocron Android app and runs on iPad, iPhone and computers.
-**Open it:** https://xofekshovalx.github.io/holocron/
+**Open it:** https://xofekshovalx.github.io/Holocron/
 
 On an iPad or iPhone, open it in Safari and choose **Share → Add to Home Screen**. It then opens like
 an app, works offline, and Safari keeps your data.
