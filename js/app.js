@@ -182,10 +182,16 @@ function modalDetail(m) {
   const target = binders.find((b) => b.id === m.binderId) || targetBinder();
   const prints = S.db.printings(c);
   const stats = [c.type, c.cost != null ? `Cost ${c.cost}` : null, c.power != null ? `${c.power}/${c.hp}` : c.hp != null ? `HP ${c.hp}` : null, c.arenas.join(", ") || null].filter(Boolean).join(" · ");
-  return `<div class="detail-img">${cardImg(c, { play: true })}</div>
+  const back = !!(m.back && c.backImage);
+  const img = back
+    ? `<div class="cimg ${c.foil ? "foil" : ""} play"><img decoding="async" src="${esc(c.backImage)}" alt="${esc(c.fullName)} (other side)"><span class="alt">${esc(c.fullName)}</span></div>`
+    : cardImg(c, { play: true });
+  const sideName = c.type === "Leader" ? ["leader side", "unit side"] : ["front", "back"];
+  return `<div class="detail-img ${back ? "portrait" : ""}" ${c.backImage ? `data-act="flipCard"` : ""}>${img}</div>
+    ${c.backImage ? `<div class="row"><span class="muted grow">Showing the ${sideName[back ? 1 : 0]}</span><button class="btn sec" data-act="flipCard">↻ Flip to ${sideName[back ? 0 : 1]}</button></div>` : ""}
     <div class="row">${dots(c.aspects)}<span>${esc(stats)}</span></div>
     ${c.traits.length ? `<p class="warn my6">${esc(c.traits.join(", "))}</p>` : ""}
-    ${c.text ? `<p>${esc(c.text)}</p>` : ""}
+    ${back ? (c.backText ? `<p>${esc(c.backText)}</p>` : "") : c.text ? `<p>${esc(c.text)}</p>` : ""}
     <h3>Versions in your collection</h3>
     <p class="muted">These buttons change what you own. Decks show the versions you own.</p>
     ${prints.map((p) => { const eur = S.db.eur(p); return `<div class="ver ${p.id === c.id ? "on" : ""}">
@@ -528,6 +534,7 @@ const A = {
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
   menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
+  flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
   syncAskNever: () => { closeModal(); store.setPref("noAccount", true); toast("You can sign in any time from ⋮ → Account & sync"); },

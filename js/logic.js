@@ -22,6 +22,9 @@ export function makeCard(c) {
   card.identity = card.fullName.toLowerCase();
   card.foil = card.variant.includes("Foil") || card.variant === "Showcase" || card.variant.includes("Serialized");
   card.landscape = card.type === "Leader" || card.type === "Base";
+  // the other side of a double-sided card (a leader's deployed unit side), portrait
+  card.backImage = card.doubleSided ? `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/F$/, "")}-b.png` : null;
+  card.backText = c.btx || null;
   // foil versions ("059F") use the picture of the same card without the F; the app draws the foil on top
   card.image = c.img && c.img.startsWith("https://cdn.svc.asmodee.net/") ? c.img // printings only the official database has
     : `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/F$/, "")}.png`;

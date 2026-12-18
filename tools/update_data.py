@@ -89,6 +89,8 @@ def compact_card(c: dict) -> dict:
         out["u"] = True
     if c.get("DoubleSided"):
         out["ds"] = True
+        if c.get("BackText"):
+            out["btx"] = c["BackText"]  # rules text of the other side (a leader's deployed unit side)
     for k, src in (("usd", "MarketPrice"), ("usdF", "FoilPrice")):
         v = num(c.get(src))
         if v is not None:

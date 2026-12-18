@@ -200,3 +200,5 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
 .prow .fname{width:56px;flex:none;font-size:13px}
 .prow .step{flex:none}
 .center{text-align:center}
+.detail-img.portrait{max-width:270px}
+.detail-img[data-act]{cursor:pointer}
