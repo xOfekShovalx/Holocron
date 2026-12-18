@@ -21,7 +21,7 @@ jobs:
   update-data:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write # only to commit the refreshed data files
     steps:

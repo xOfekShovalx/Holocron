@@ -9,6 +9,7 @@ Same formats as the Android app's bundled data. Nothing is written unless every 
 complete, so a bad day upstream keeps yesterday's data.
 Standard library only.
 """
+import concurrent.futures
 import html
 import json
 import re
@@ -131,19 +132,20 @@ IMG_HOST = "https://cdn.svc.asmodee.net/"
 
 
 def official_printings() -> list:
-    """Every printing in the official card database (starwarsunlimited.com), all pages of leaders, bases and others."""
-    docs, page = [], 1
-    while page <= 300:
+    """Every printing in the official card database (starwarsunlimited.com): page 1 tells how many pages each
+    group (leaders, bases, others) has; the rest are fetched 6 at a time."""
+    def fetch(page: int) -> dict:
         q = urllib.parse.urlencode({"locale": "en", "page": page, "limit": 100, "sort": "-set._order", "filters[printingType]": "all"})
-        body = json.loads(get(f"{OFFICIAL}?{q}", limit=150_000_000))  # each printing carries a lot of detail
-        more = False
-        for k in ("leaders", "bases", "other"):
-            part = body.get(k) or {}
-            docs += part.get("docs") or []
-            more = more or bool(part.get("hasNextPage"))
-        if not more:
-            break
-        page += 1
+        return json.loads(get(f"{OFFICIAL}?{q}", limit=150_000_000))  # each printing carries a lot of detail
+    first = fetch(1)
+    pages = max((first.get(k) or {}).get("totalPages") or 1 for k in ("leaders", "bases", "other"))
+    if pages > 400:
+        raise IOError(f"unexpected page count {pages}")
+    bodies = [first]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        bodies += list(pool.map(fetch, range(2, pages + 1)))
+    docs = [d for b in bodies for k in ("leaders", "bases", "other") for d in ((b.get(k) or {}).get("docs") or [])]
+    print(f"official card database: {pages} pages read", flush=True)
     return docs
 
 
@@ -186,14 +188,18 @@ def official_card(d: dict, width: int) -> dict | None:
     return out
 
 
-def add_official(cards: list, sets: list) -> int:
+def add_official(cards: list, sets: list, previous: list) -> int:
     """Adds printings that only the official database has (newer promos and gift boxes). SWU-DB stays the base:
     a printing counts as present when the same card has the same number and finish anywhere."""
     try:
         docs = official_printings()
     except Exception as e:  # noqa: BLE001 - the official site is a bonus source
-        print(f"official card database unavailable ({e}); skipped", file=sys.stderr)
-        return 0
+        # keep yesterday's official-only printings, so they don't vanish when the site is down
+        have = {(c["s"], c["n"]) for c in cards}
+        kept = [c for c in previous if c.get("img") and (c["s"], c["n"]) not in have]
+        cards += kept
+        print(f"official card database unavailable ({e}); kept {len(kept)} printings from the last update", file=sys.stderr, flush=True)
+        return len(kept)
     foil = lambda v: "Foil" in v or v == "Showcase" or "Serialized" in v
     def key(nm, sub, n, v):
         m = re.match(r"\d+", str(n))
@@ -235,9 +241,11 @@ def main() -> int:
             continue
         kept.append(s)
         cards += [compact_card(c) for c in rows]
-        print(f"{s['id']}: {len(rows)} cards")
+        print(f"{s['id']}: {len(rows)} cards", flush=True)
     sets = kept
-    add_official(cards, sets)
+    with open(os.path.join(ROOT, "cards.json"), encoding="utf-8") as f:
+        previous = json.load(f)["cards"]
+    add_official(cards, sets, previous)
     if len(cards) < 5000:
         raise IOError(f"card data looks incomplete ({len(cards)} cards)")
 
