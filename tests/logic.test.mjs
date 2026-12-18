@@ -138,3 +138,11 @@ test("collection import: JSON and text lists", () => {
   assert.equal(t.lines, 5); assert.deepEqual(t.unmatched, [{ label: "Not A Card", count: 1 }]);
   assert.throws(() => importSwuCollection("{bad", db));
 });
+
+test("duplicate ids: the first card wins", () => {
+  const raw = JSON.parse(readFileSync(new URL("../data/cards.json", import.meta.url)));
+  const first = raw.cards[0];
+  const db2 = new CardDb({ sets: raw.sets, cards: [first, { ...first, nm: "Impostor", img: "https://cdn.svc.asmodee.net/x.png" }] }, { products: [] }, { p: [] });
+  assert.equal(db2.cards.length, 1); assert.equal(db2.byId.get(`${first.s}_${first.n}`).name, first.nm);
+  const ids = raw.cards.map((c) => `${c.s}_${c.n}`); assert.equal(new Set(ids).size, ids.length, "no duplicate ids in the data");
+});

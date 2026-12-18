@@ -260,6 +260,14 @@ def main() -> int:
     with open(os.path.join(ROOT, "cards.json"), encoding="utf-8") as f:
         previous = json.load(f)["cards"]
     add_official(cards, sets, previous)
+    seen, unique = set(), []
+    for c in cards:  # never two printings with the same set and number: the first (SWU-DB) one stays
+        if (c["s"], c["n"]) not in seen:
+            seen.add((c["s"], c["n"]))
+            unique.append(c)
+    if len(unique) < len(cards):
+        print(f"dropped {len(cards) - len(unique)} duplicate set/number entries", file=sys.stderr, flush=True)
+    cards = unique
     if len(cards) < 5000:
         raise IOError(f"card data looks incomplete ({len(cards)} cards)")
 

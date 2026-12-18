@@ -37,7 +37,10 @@ export class CardDb {
   constructor(cardsJson, productsJson, pricesJson) {
     this.sets = cardsJson.sets.map((s) => [s.id, s.name]);
     this.setOrder = this.sets.map((s) => s[0]);
-    this.cards = cardsJson.cards.map(makeCard);
+    // one card per id: if a data update ever lists the same set and number twice, the first (SWU-DB) one wins,
+    // so tapping a card can never open a different one
+    const seen = new Set();
+    this.cards = cardsJson.cards.map(makeCard).filter((c) => !seen.has(c.id) && seen.add(c.id));
     this.byId = new Map(this.cards.map((c) => [c.id, c]));
     this.byIdentity = new Map();
     for (const c of this.cards) {
