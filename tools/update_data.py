@@ -9,14 +9,17 @@ Same formats as the Android app's bundled data. Nothing is written unless every 
 complete, so a bad day upstream keeps yesterday's data.
 Standard library only.
 """
+import html
 import json
+import re
+import urllib.parse
 import os
 import sys
 import time
 import urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
-ALLOWED = {"api.swu-db.com", "downloads.s3.cardmarket.com"}
+ALLOWED = {"back.starwarsunlimited.com", "api.swu-db.com", "downloads.s3.cardmarket.com"}
 MAX_BYTES = 30_000_000
 CM = "https://downloads.s3.cardmarket.com/productCatalog"
 
@@ -122,6 +125,99 @@ def all_sets(known: list) -> list:
     return out
 
 
+OFFICIAL = "https://back.starwarsunlimited.com/api/card-database/cards"
+IMG_HOST = "https://cdn.svc.asmodee.net/"
+
+
+def official_printings() -> list:
+    """Every printing in the official card database (starwarsunlimited.com), all pages of leaders, bases and others."""
+    docs, page = [], 1
+    while page <= 60:
+        q = urllib.parse.urlencode({"locale": "en", "page": page, "limit": 500, "sort": "-set._order", "filters[printingType]": "all"})
+        body = json.loads(get(f"{OFFICIAL}?{q}"))
+        more = False
+        for k in ("leaders", "bases", "other"):
+            part = body.get(k) or {}
+            docs += part.get("docs") or []
+            more = more or bool(part.get("hasNextPage"))
+        if not more:
+            break
+        page += 1
+    return docs
+
+
+def strip_html(h: str) -> str:
+    h = re.sub(r"<br\s*/?>|</p>\s*<p[^>]*>", "\n", h or "")
+    return html.unescape(re.sub(r"<[^>]+>", "", h)).strip()
+
+
+def official_card(d: dict, width: int) -> dict | None:
+    """One official printing in the app's format, or None when it lacks what the app needs."""
+    c, s = d.get("card") or {}, d.get("set") or {}
+    code, number = s.get("code"), d.get("cardNumber")
+    if not code or number is None or not c.get("title"):
+        return None
+    names = lambda key: [x.get("name") for x in (c.get(key) or []) if x.get("name")]
+    out = {"s": code, "n": str(number).zfill(width), "nm": c["title"]}
+    if c.get("subtitle"):
+        out["sub"] = c["subtitle"]
+    out["t"] = (names("types") or ["Unit"])[0]
+    out["a"] = names("aspects")
+    for k in ("cost", "power", "hp"):
+        if isinstance(c.get(k), int):
+            out[{"cost": "c", "power": "p", "hp": "h"}[k]] = c[k]
+    out["ar"], out["tr"] = names("arenas"), [t.upper() for t in names("traits")]
+    if names("keywords"):
+        out["kw"] = names("keywords")
+    if strip_html(c.get("abilityText_html")):
+        out["tx"] = strip_html(c["abilityText_html"])
+    out["r"] = (d.get("rarity") or {}).get("name") or ""
+    v = (d.get("variantType") or {}).get("name") or "Normal"
+    v = "Normal" if v == "Standard" else v
+    if d.get("hasFoil") and "Foil" not in v and v != "Showcase":
+        v = "Foil" if v == "Normal" else v + " Foil"
+    out["v"] = v
+    if c.get("unique"):
+        out["u"] = True
+    url = ((d.get("cardImage") or {}).get("url") or "").replace(" ", "%20")
+    if url.startswith(IMG_HOST):
+        out["img"] = url
+    return out
+
+
+def add_official(cards: list, sets: list) -> int:
+    """Adds printings that only the official database has (newer promos and gift boxes). SWU-DB stays the base:
+    a printing counts as present when the same card has the same number and finish anywhere."""
+    try:
+        docs = official_printings()
+    except Exception as e:  # noqa: BLE001 - the official site is a bonus source
+        print(f"official card database unavailable ({e}); skipped", file=sys.stderr)
+        return 0
+    foil = lambda v: "Foil" in v or v == "Showcase" or "Serialized" in v
+    def key(nm, sub, n, v):
+        m = re.match(r"\d+", str(n))
+        return (nm.lower(), (sub or "").lower(), int(m.group()) if m else str(n), foil(v))
+    have = {key(c["nm"], c.get("sub"), c["n"], c["v"]) for c in cards}
+    width = {}
+    for c in cards:
+        width[c["s"]] = max(width.get(c["s"], 0), len(c["n"].rstrip("F")) if c["n"][:1].isdigit() and c["n"].rstrip("F").isdigit() else 0)
+    known = {s["id"] for s in sets}
+    added = 0
+    for d in docs:
+        code = (d.get("set") or {}).get("code")
+        o = official_card(d, width.get(code, 0))
+        if not o or key(o["nm"], o.get("sub"), o["n"], o["v"]) in have:
+            continue
+        have.add(key(o["nm"], o.get("sub"), o["n"], o["v"]))
+        cards.append(o)
+        added += 1
+        if code not in known:
+            sets.append({"id": code, "name": (d.get("set") or {}).get("name") or code, "promo": True})
+            known.add(code)
+    print(f"official card database: {len(docs)} printings, {added} added")
+    return added
+
+
 def main() -> int:
     with open(os.path.join(ROOT, "cards.json"), encoding="utf-8") as f:
         known = json.load(f)["sets"]
@@ -140,6 +236,7 @@ def main() -> int:
         cards += [compact_card(c) for c in rows]
         print(f"{s['id']}: {len(rows)} cards")
     sets = kept
+    add_official(cards, sets)
     if len(cards) < 5000:
         raise IOError(f"card data looks incomplete ({len(cards)} cards)")
 
