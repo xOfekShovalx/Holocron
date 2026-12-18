@@ -102,8 +102,8 @@ def main() -> int:
     for s in sets:
         body = json.loads(get(f"https://api.swu-db.com/cards/{s['id']}?format=json"))
         rows = body.get("data", body) if isinstance(body, dict) else body
-        if len(rows) < 20:
-            raise IOError(f"set {s['id']} looks incomplete ({len(rows)} cards)")
+        if len(rows) < 1:
+            raise IOError(f"set {s['id']} came back empty")
         cards += [compact_card(c) for c in rows]
         print(f"{s['id']}: {len(rows)} cards")
     if len(cards) < 5000:

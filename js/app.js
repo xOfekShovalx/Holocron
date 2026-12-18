@@ -1,7 +1,7 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
   CardDb, deckNeeds, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
-  aspectLabel, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
+  aspectLabel, importSwuCsv, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
 
@@ -460,6 +460,21 @@ const MODALS = {
         <div class="muted">Adds to ${esc(targetBinder()?.name || "My collection (new)")}</div></div></div>` : m.num ? `<p class="bad">No card ${esc(m.set)} ${esc(m.num)}.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="qaAdd" ${c ? "" : "disabled"}>Add 1</button></div>`;
   },
+  csv: (m) => {
+    const r = m.result;
+    const bs = S.user.binders, target = m.target ?? "new";
+    return `<h2>Import collection (CSV)</h2>
+      <p class="muted">A Star Wars: Unlimited collection export with Set, CardNumber, Count and IsFoil columns, for example from HoloScan. Cards are added to a binder; your current data is kept as an earlier version first.</p>
+      <label class="btn sec u-if">Choose CSV file<input type="file" accept=".csv,text/csv,text/plain" hidden data-change="csvFile"></label>
+      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+      ${r ? `<div class="panel"><b>${r.lines} lines · ${r.cards} cards</b><br><span class="ok">${sum(r.add)} cards matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
+          ${r.unmatched.length ? `<div class="small mt6">Not found (skipped): ${r.unmatched.map((u) => `${esc(u.set)} ${esc(u.number)}${u.count > 1 ? ` ×${u.count}` : ""}`).join(", ")}</div>` : ""}</div>
+        <p><b>Add to:</b></p>
+        <label class="switch"><input type="radio" name="csvb" data-act="csvTarget" data-id="new" ${target === "new" ? "checked" : ""}> A new binder "Imported collection"</label>
+        ${bs.map((b) => `<label class="switch"><input type="radio" name="csvb" data-act="csvTarget" data-id="${b.id}" ${String(b.id) === String(target) ? "checked" : ""}> ${esc(b.name)}</label>`).join("")}
+        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="csvGo" ${sum(r.add) ? "" : "disabled"}>Import ${sum(r.add)} cards</button></div>`
+      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+  },
   backupPreview: (m) => `<h2>Replace your data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
     <p class="muted">Now you have ${S.user.binders.length} binders and ${S.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
     ${m.s.unknown ? `<p class="warn">${m.s.unknown} card ids aren't in the card data yet; they'll show once the data has them.</p>` : ""}
@@ -492,7 +507,22 @@ const A = {
   back: () => { S.view = null; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => openMenu(el, [["Backup & restore", "openBackup"], ["About and data", "about"]]),
+  menu: (el) => openMenu(el, [["Backup & restore", "openBackup"], ["Import collection (CSV)", "csvImport"], ["About and data", "about"]]),
+  csvImport: () => { closeMenu(); S.modal = { kind: "csv" }; renderModal(); },
+  csvTarget: (el) => { S.modal.target = el.dataset.id; },
+  csvGo: async () => {
+    const m = S.modal, r = m.result;
+    let user = S.user, bid;
+    const target = m.target ?? "new";
+    if (target === "new" || !user.binders.some((b) => String(b.id) === String(target))) {
+      const b = { id: newId(), name: m.name || "Imported collection", trade: false, sort: "SET", slots: [] };
+      user = { ...user, binders: [...user.binders, b] }; bid = b.id;
+    } else bid = Number(target);
+    for (const [id, n] of Object.entries(r.add)) user = addToBinder(bid, id, n, user);
+    closeModal();
+    await commit(user, "import collection");
+    toast(`Imported ${sum(r.add)} cards`);
+  },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
   about: () => { closeMenu(); S.modal = { kind: "info", title: "About Holocron", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
     <p class="muted">${S.db.cards.length} printings in ${S.db.sets.length} sets. Card data and images: SWU-DB. Cardmarket prices from ${esc((S.db.pricesDate || "").slice(0, 10))}; TCGplayer prices via SWU-DB. Data refreshes daily.</p>
@@ -703,6 +733,14 @@ const CHANGE = {
   binderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
   qaSet: (v) => { S.modal.set = v; renderModal(); },
   deckFile: async (_v, el) => { const f = el.files[0]; if (!f || f.size > 2e6) return; S.modal.text = await f.text(); renderModal(); },
+  csvFile: async (_v, el) => {
+    const f = el.files[0]; el.value = "";
+    if (!f) return;
+    if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
+    try { S.modal.result = importSwuCsv(await f.text(), S.db.byId); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  },
   backupFile: async (_v, el) => {
     const f = el.files[0]; el.value = "";
     if (!f) return;

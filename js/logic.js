@@ -402,3 +402,53 @@ export function deckImport(text, id) {
     cards: toCounts(o.deck), side: toCounts(o.sideboard), check: new Set(), starter: false,
   };
 }
+
+// ---------------------------------------------------------------- collection CSV import (HoloScan and similar)
+
+/** Minimal CSV parser (quoted fields, commas, CRLF). Returns rows of strings. */
+export function parseCsv(text) {
+  const rows = [];
+  let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += ch;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+
+/**
+ * Star Wars: Unlimited collection CSV (HoloScan: Set,CardNumber,Count,IsFoil,Variant).
+ * Foils of older sets live under the same number with an "F" suffix in our data.
+ * Returns {add: {cardId: count}, lines, cards, unmatched: [{set, number, count}]}.
+ */
+export function importSwuCsv(text, byId) {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ""));
+  if (!rows.length) throw new Error("The file is empty");
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (...names) => head.findIndex((h) => names.includes(h));
+  const iSet = col("set", "set code", "setcode"), iNum = col("cardnumber", "card number", "number", "collector number");
+  const iCount = col("count", "quantity", "qty"), iFoil = col("isfoil", "foil");
+  if (iSet < 0 || iNum < 0) throw new Error("This CSV has no Set and CardNumber columns");
+  const add = {}, unmatched = [];
+  let lines = 0, cards = 0;
+  for (const r of rows.slice(1)) {
+    const set = (r[iSet] || "").trim().toUpperCase(), num = (r[iNum] || "").trim();
+    if (!set || !num) continue;
+    const count = Math.max(0, Math.min(999, parseInt(r[iCount] ?? "1", 10) || (iCount < 0 ? 1 : 0)));
+    if (!count) continue;
+    const foil = /^(true|yes|1|foil)$/i.test((r[iFoil] || "").trim());
+    lines++; cards += count;
+    const candidates = [`${set}_${num}`, `${set}_${num.padStart(3, "0")}`];
+    let card = candidates.map((k) => byId.get(k)).find(Boolean);
+    if (card && foil && !card.foil && byId.get(card.id + "F")) card = byId.get(card.id + "F");
+    if (!card) { unmatched.push({ set, number: num, count }); continue; }
+    add[card.id] = (add[card.id] || 0) + count;
+  }
+  return { add, lines, cards, unmatched };
+}

@@ -1,0 +1,8 @@
+Set,CardNumber,Count,IsFoil,Variant
+LOF,8,3,False,
+LOF,1,1,False,
+TWI,381,1,True,
+SOR,248,1,True,
+LOF,829,1,True,
+G25,2,1,False,
+XYZ,5,2,False,
