@@ -208,8 +208,8 @@ export function encodeMtg(u) {
 }
 export function decodeMtg(text) {
   const o = JSON.parse(text);
-  if (o?.format !== "holocron-mtg" || !Array.isArray(o.binders)) throw new Error("Not Holocron Magic data");
-  if (o.version > 1) throw new Error("This data is from a newer version of Holocron");
+  if (o?.format !== "holocron-mtg" || !Array.isArray(o.binders)) throw new Error("Not Magic data from The Collector");
+  if (o.version > 1) throw new Error("This data is from a newer version of The Collector");
   return {
     binders: o.binders.map((b, i) => ({
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] || b.sort === "MANUAL" ? b.sort : "COLOR",
@@ -275,7 +275,7 @@ export function importMtgCollection(text, db, parseCsv) {
     let o;
     try { o = JSON.parse(text); } catch { throw new Error("That isn't valid JSON"); }
     const list = Array.isArray(o) ? o : Array.isArray(o.cards) ? o.cards : Array.isArray(o.data) ? o.data : null;
-    if (!list) throw new Error("This JSON has no cards in a format Holocron knows");
+    if (!list) throw new Error("This JSON has no cards in a format The Collector knows");
     const items = list.filter((x) => x && typeof x === "object").map((x) => {
       const num = x.collector_number ?? x.collectorNumber ?? x.number ?? x.cn;
       return { name: x.name ?? x.card?.name, set: x.set ?? x.set_code ?? x.setCode ?? x.card?.set, num: num ?? x.card?.collector_number, count: n(x.quantity ?? x.count ?? x.qty),

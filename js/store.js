@@ -43,7 +43,7 @@ export async function loadUser() {
       try {
         const u = decodeUser(snap.data);
         await saveUser(u);
-        return { user: u, notice: `Your saved data couldn't be read, so Holocron restored the version from ${fmtTime(snap.time)}. The damaged copy was kept.` };
+        return { user: u, notice: `Your saved data couldn't be read, so The Collector restored the version from ${fmtTime(snap.time)}. The damaged copy was kept.` };
       } catch { /* try the next one */ }
     }
     return { user: null, notice: "Your saved data couldn't be read and no earlier version was found. The damaged copy was kept; you can import a backup." };
@@ -119,13 +119,13 @@ export async function writeBackupText(payload, password, format, now = Date.now(
 }
 
 export function openBackup(text, format = "holocron-backup") {
-  if (text.length > MAX_BACKUP) throw new Error("That file is too big to be a Holocron backup");
+  if (text.length > MAX_BACKUP) throw new Error("That file is too big to be a backup from The Collector");
   let o;
-  try { o = JSON.parse(text); } catch { throw new Error("That isn't a Holocron backup file"); }
+  try { o = JSON.parse(text); } catch { throw new Error("That isn't a backup file from The Collector"); }
   if (o?.format === "holocron-mtg-backup" && format !== o.format) throw new Error("That's a Magic backup. Switch to MTG at the top to import it.");
   if (o?.format === "holocron-backup" && format !== o.format) throw new Error("That's a Star Wars backup. Switch to SWU at the top to import it.");
-  if (o?.format !== format) throw new Error("That isn't a Holocron backup file");
-  if (o.version !== 1) throw new Error("This backup is from a newer version of Holocron");
+  if (o?.format !== format) throw new Error("That isn't a backup file from The Collector");
+  if (o.version !== 1) throw new Error("This backup is from a newer version of The Collector");
   return { created: o.created || 0, encrypted: !!o.encrypted, raw: o };
 }
 

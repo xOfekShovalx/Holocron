@@ -86,7 +86,7 @@ test("backup: plain and encrypted, wrong password and tampering detected", async
   assert.ok(!enc.includes("My binder"));
   assert.deepEqual(await readBackup(openBackup(enc), "correct horse"), sample);
   await assert.rejects(readBackup(openBackup(enc), "wrong pass"), WrongPassword);
-  assert.throws(() => openBackup("hello"), /isn't a Holocron backup/);
+  assert.throws(() => openBackup("hello"), /isn't a backup file from The Collector/);
   assert.deepEqual(checkBackup(sample, db.byId), { binders: 1, cards: 4, decks: 0, unknown: 0 });
   // for the Android cross-check: a file the Android app must be able to read
   writeFileSync("/tmp/holocron-web-backup.json", enc);

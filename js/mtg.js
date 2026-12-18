@@ -25,7 +25,7 @@ export function install(x) {
     } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and reload. (" + e.message + ")"; M.loading = false; render(); return; }
     M.user = await loadUser().catch((e) => { M.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     M.loading = false;
-    if (M.notice) S.modal = { kind: "info", title: "Holocron", html: `<p>${esc(M.notice)}</p>` };
+    if (M.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(M.notice)}</p>` };
     if (S.game === GAME) render();
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOR", slots: [] }], decks: [] });
@@ -40,7 +40,7 @@ export function install(x) {
     } catch {
       await store.keepBroken(text);
       for (const snap of await store.listSnapshots(GAME)) {
-        try { const u = decodeMtg(snap.data); await store.saveText(KEY, snap.data); M.notice = `Your Magic data couldn't be read, so Holocron restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
+        try { const u = decodeMtg(snap.data); await store.saveText(KEY, snap.data); M.notice = `Your Magic data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
       }
       M.notice = "Your Magic data couldn't be read and no earlier version was found. The damaged copy was kept; you can import a backup.";
       return fresh();
@@ -268,7 +268,7 @@ export function install(x) {
       <div class="panel"><h3 class="mt0">Earlier versions</h3>
         <p class="muted">Kept automatically once a day and before deleting, importing or adding many cards. The last 10 are kept.</p>
         <div id="snaps"><p class="muted">Loading…</p></div></div>
-      <p class="small">Your data stays in this browser on this device. Add Holocron to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
+      <p class="small">Your data stays in this browser on this device. Add The Collector to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
   }
   async function fillSnapshots() {
     const el = $("#snaps"); if (!el) return;
@@ -383,7 +383,7 @@ export function install(x) {
     mOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     mAbout: () => {
       closeMenu();
-      S.modal = { kind: "info", title: "About Holocron (Magic)", html: `<p>${esc(FAN_NOTICE)}</p>
+      S.modal = { kind: "info", title: "About The Collector (Magic)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${M.db.cards.length.toLocaleString()} cards, ${M.db.keyCard.size.toLocaleString()} paper printings in ${M.db.sets.length} sets. Card data, images and prices come from Scryfall (prices are from TCGplayer and Cardmarket via Scryfall, updated daily, and may be a day old). Digital-only cards and tokens are left out.</p>
         <p class="muted">Your Magic binders are stored only in this browser on this device, separately from your Star Wars data. Nothing is sent anywhere.</p>` };
       renderModal();
@@ -395,7 +395,7 @@ export function install(x) {
       try {
         const text = await store.writeBackupText(encodeMtg(M.user), p1 || null, BACKUP);
         $("#pw1").value = ""; $("#pw2").value = "";
-        download(`holocron-mtg-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
+        download(`the-collector-mtg-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
       } catch (e) { toast("Couldn't export: " + e.message); }
       $("#expbtn").disabled = false; $("#expbtn").textContent = "Export backup";
     },
@@ -435,7 +435,7 @@ export function install(x) {
     mBackupFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
-      if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a Holocron backup"); return; }
+      if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a backup from The Collector"); return; }
       try {
         const o = store.openBackup(await f.text(), BACKUP);
         if (o.encrypted) { S.view.opened = o; render(); $("#bkpw")?.focus(); } else previewBackup(await store.readBackupText(o, null));

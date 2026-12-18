@@ -1,4 +1,4 @@
-# Holocron (web)
+# The Collector (web)
 
 Unofficial, fan-made collection, binder and deck tracker for **Star Wars: Unlimited**. It's the
 web version of the Holocron Android app and runs on iPad, iPhone and computers.

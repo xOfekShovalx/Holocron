@@ -372,7 +372,7 @@ export function encodeUser(u) {
 
 export function decodeUser(text) {
   const o = JSON.parse(text);
-  if (!Array.isArray(o.binders) || !Array.isArray(o.decks)) throw new Error("Not Holocron data");
+  if (!Array.isArray(o.binders) || !Array.isArray(o.decks)) throw new Error("Not data from The Collector");
   const binders = o.binders.map((b) => ({
     id: Number(b.id), name: clip(b.name, 60), trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "SET",
     slots: (b.slots || []).filter((s) => typeof s.id === "string").map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
@@ -387,7 +387,7 @@ export function decodeUser(text) {
 
 /** SWUDB / Karabast deck JSON. */
 export function deckExport(d) {
-  const o = { metadata: { name: d.name, author: "Holocron" } };
+  const o = { metadata: { name: d.name, author: "The Collector" } };
   if (d.leader) o.leader = { id: d.leader, count: 1 };
   if (d.base) o.base = { id: d.base, count: 1 };
   o.deck = countsJson(d.cards);
@@ -456,7 +456,7 @@ export function importSwuCsv(text, byId) {
 /**
  * A collection in any of the formats people export: CSV (HoloScan and similar), JSON (SWUDB/Karabast deck,
  * or a list of {id|set+number, count, foil}), or a text list. Text lines look like "3 Luke Skywalker, Faithful Friend",
- * "3x SOR 5", "SOR_005 x2" or Holocron's own "2x Name (SOR 5, Hyperspace)". Names without a set use the Normal version.
+ * "3x SOR 5", "SOR_005 x2" or The Collector's own "2x Name (SOR 5, Hyperspace)". Names without a set use the Normal version.
  */
 export function importSwuCollection(text, db) {
   text = text.replace(/^\uFEFF/, "").trim();
@@ -508,7 +508,7 @@ function swuJson(text, db) {
   if (list) list.forEach((x) => one(x));
   else {
     // SWUDB / Karabast deck JSON: leader, base, deck and sideboard all count as cards you have
-    if (!o.deck && !o.leader) throw new Error("This JSON has no cards in a format Holocron knows");
+    if (!o.deck && !o.leader) throw new Error("This JSON has no cards in a format The Collector knows");
     one(o.leader); one(o.base);
     (o.deck || []).forEach((x) => one(x)); (o.sideboard || []).forEach((x) => one(x));
   }

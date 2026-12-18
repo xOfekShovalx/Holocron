@@ -111,7 +111,7 @@ function viewWelcome() {
   const decks = S.starterDecks;
   const w = S.welcome ||= { chosen: new Set(), owned: false };
   return `<div class="welcome">
-    <h2>Welcome to Holocron</h2>
+    <h2>Welcome to The Collector</h2>
     <p>Track your Star Wars: Unlimited collection, binders and decks. Start empty, or add some ready-made decks to begin with.</p>
     <h3>Ready-made decks</h3>
     ${decks.map((d) => { const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base); return `
@@ -121,7 +121,7 @@ function viewWelcome() {
     <label class="switch"><input type="checkbox" data-act="welcomeOwned" ${w.owned && w.chosen.size ? "checked" : ""} ${w.chosen.size ? "" : "disabled"}>
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
     <button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
-    <p class="muted">You can add, import and delete decks any time. Already use Holocron on Android? Start empty, then import its backup file from the ⋮ menu.</p>
+    <p class="muted">You can add, import and delete decks any time. Already use the Android app? Start empty, then import its backup file from the ⋮ menu.</p>
     <p class="small">Unofficial fan-made app. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games. Card data and images: SWU-DB. Prices: Cardmarket and TCGplayer.</p>
   </div>`;
 }
@@ -394,7 +394,7 @@ function viewBackup() {
     <div class="panel"><h3 class="mt0">Earlier versions</h3>
       <p class="muted">Kept automatically once a day and before deleting, importing or adding many cards. The last 10 are kept.</p>
       <div id="snaps"><p class="muted">Loading…</p></div></div>
-    <p class="small">Your data stays in this browser on this device. Add Holocron to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
+    <p class="small">Your data stays in this browser on this device. Add The Collector to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
 }
 
 async function fillSnapshots() {
@@ -457,7 +457,7 @@ const MODALS = {
       <p><b>Add to binder:</b></p>${bs.length ? bs.map((b) => `<label class="switch"><input type="radio" name="tb" data-act="addMissingTarget" data-id="${b.id}" ${b.id === target ? "checked" : ""}> ${esc(b.name)}${b.trade ? " (trade)" : ""}</label>`).join("") : `<p class="muted">A new binder "My collection" will be made.</p>`}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="addMissingGo" ${total ? "" : "disabled"}>Add</button></div>`;
   },
-  importDeck: (m) => `<h2>Import deck JSON</h2><p class="muted">Paste a deck exported from SWUDB, Karabast or Holocron, or choose a .json file.</p>
+  importDeck: (m) => `<h2>Import deck JSON</h2><p class="muted">Paste a deck exported from SWUDB, Karabast or The Collector, or choose a .json file.</p>
     <textarea id="deckJson" placeholder='{"metadata":{"name":"…"},"leader":{"id":"LOF_003"},…}'>${esc(m.text || "")}</textarea>
     <label class="btn sec u-if mt8">Choose file<input type="file" accept=".json,application/json,text/plain" hidden data-change="deckFile"></label>
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="importDeckGo">Import</button></div>`,
@@ -550,7 +550,7 @@ const A = {
     toast(`Imported ${sum(r.add)} cards`);
   },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
-  about: () => { closeMenu(); S.modal = { kind: "info", title: "About Holocron", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
+  about: () => { closeMenu(); S.modal = { kind: "info", title: "About The Collector", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
     <p class="muted">${S.db.cards.length} printings in ${S.db.sets.length} sets. Card data and images: SWU-DB. Cardmarket prices from ${esc((S.db.pricesDate || "").slice(0, 10))}; TCGplayer prices via SWU-DB. Data refreshes daily.</p>
     <p class="muted">Your binders and decks are stored only in this browser on this device. Nothing is sent anywhere.</p>` }; renderModal(); },
 
@@ -673,7 +673,7 @@ const A = {
     try {
       const text = await store.writeBackup(S.user, p1 || null);
       $("#pw1").value = ""; $("#pw2").value = "";
-      download(`holocron-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
+      download(`the-collector-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
     } catch (e) { toast("Couldn't export: " + e.message); }
     $("#expbtn").disabled = false; $("#expbtn").textContent = "Export backup";
   },
@@ -769,7 +769,7 @@ const CHANGE = {
   backupFile: async (_v, el) => {
     const f = el.files[0]; el.value = "";
     if (!f) return;
-    if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a Holocron backup"); return; }
+    if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a backup from The Collector"); return; }
     try {
       const o = store.openBackup(await f.text());
       if (o.encrypted) { S.view.opened = o; render(); $("#bkpw")?.focus(); } else previewBackup(await store.readBackup(o, null));
@@ -935,7 +935,7 @@ async function start() {
     const snaps = await store.listSnapshots().catch(() => []);
     if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshot(S.user, "daily");
   } else S.needsSetup = true;
-  if (loaded.notice) S.modal = { kind: "info", title: "Holocron", html: `<p>${esc(loaded.notice)}</p>` };
+  if (loaded.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(loaded.notice)}</p>` };
   store.askPersistent();
   render();
 }
