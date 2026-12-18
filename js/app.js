@@ -528,6 +528,9 @@ const A = {
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
   menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
+  syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
+  syncAskLater: () => closeModal(),
+  syncAskNever: () => { closeModal(); store.setPref("noAccount", true); toast("You can sign in any time from ⋮ → Account & sync"); },
   openSync: () => { closeMenu(); S.view = { type: "sync" }; render(); },
   syncIn: async (el) => {
     const email = $("#syEmail").value.trim(), pw = $("#syPw").value;
@@ -728,6 +731,10 @@ const PROMPT = {
   renameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
+MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
+  <p>Sign in to keep your Star Wars and Magic collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
+  <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
+  <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
   syncOutGo: async () => { await SY.signOut(); render(); },
   deleteBinderGo: async () => { const id = S.view.id; S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
@@ -997,8 +1004,10 @@ async function start() {
   } else S.needsSetup = true;
   if (loaded.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(loaded.notice)}</p>` };
   store.askPersistent();
+  await SY.start();
+  // not signed in: offer sign-in when the app opens (unless they chose to use it without an account)
+  if (!SY.st.session && !S.modal && !(await store.getPref("noAccount").catch(() => false))) S.modal = { kind: "syncAsk" };
   render();
-  SY.start();
 }
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
