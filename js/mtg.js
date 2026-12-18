@@ -51,8 +51,10 @@ export function install(x) {
     if (reason) await store.snapshotText(encodeMtg(M.user), reason, GAME);
     M.user = user;
     render();
-    try { await store.saveText(KEY, encodeMtg(user)); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodeMtg(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
+  /** Data that arrived from another device (sync). */
+  function reload(text) { if (M.db) { M.user = resortAll(decodeMtg(text)); render(); } else M.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, M.db) })) });
 
   /** Loads set files for these slot ids in the background, then redraws. Returns true when all are ready. */
@@ -610,7 +612,7 @@ export function install(x) {
       m.num = ""; renderModal(); $("#mqNum")?.focus();
     },
 
-    mMenu: (el) => openMenu(el, [["Backup & restore", "mOpenBackup"], ["About and data", "mAbout"]]),
+    mMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "mOpenBackup"], ["About and data", "mAbout"]]),
     mOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     mAbout: () => {
       closeMenu();
@@ -684,5 +686,5 @@ export function install(x) {
     },
   };
 
-  return { main, modals, actions, prompts, confirms, inputs, changes, load, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

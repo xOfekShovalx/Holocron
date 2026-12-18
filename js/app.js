@@ -5,6 +5,7 @@ import {
 } from "./logic.js";
 import * as store from "./store.js";
 import { install as installMtg } from "./mtg.js";
+import { install as installSync } from "./sync.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,7 +31,7 @@ async function commit(user, snapReason) {
   if (snapReason) await store.snapshot(S.user, snapReason);
   S.user = user;
   render();
-  try { await store.saveUser(user); } catch (e) { toast("Couldn't save: " + e.message); }
+  try { await store.saveUser(user); SY.changed("swu"); } catch (e) { toast("Couldn't save: " + e.message); }
 }
 const resort = (b) => (b.sort === "MANUAL" ? b : { ...b, slots: sortSlots(b.slots, b.sort, S.db) });
 const editBinder = (id, fn) => commit({ ...S.user, binders: S.user.binders.map((b) => (b.id === id ? resort(fn(b)) : b)) });
@@ -92,6 +93,7 @@ function render() {
   });
   if (!mtg && !S.db) return;
   const scroll = main.scrollTop;
+  if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); return renderModal(); }
   const key = mtg ? "m:" + M.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
   main.innerHTML = mtg ? M.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
   if (main.dataset.key === key) main.scrollTop = scroll; else main.scrollTop = 0;
@@ -121,6 +123,7 @@ function viewWelcome() {
     <label class="switch"><input type="checkbox" data-act="welcomeOwned" ${w.owned && w.chosen.size ? "checked" : ""} ${w.chosen.size ? "" : "disabled"}>
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
     <button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
+    <button class="btn sec mt8" data-act="openSync">I have an account: sign in and sync</button>
     <p class="muted">You can add, import and delete decks any time. Already use the Android app? Start empty, then import its backup file from the ⋮ menu.</p>
     <p class="small">Unofficial fan-made app. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games. Card data and images: SWU-DB. Prices: Cardmarket and TCGplayer.</p>
   </div>`;
@@ -524,7 +527,28 @@ const A = {
   back: () => { S.view = null; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Backup & restore", "openBackup"], ["About and data", "about"]])),
+  menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
+  openSync: () => { closeMenu(); S.view = { type: "sync" }; render(); },
+  syncIn: async (el) => {
+    const email = $("#syEmail").value.trim(), pw = $("#syPw").value;
+    if (!email || pw.length < 8) { S.syncMsg = "Enter your email and a password of at least 8 characters."; render(); return; }
+    el.disabled = true;
+    try {
+      if (el.dataset.mode === "up") { const r = await SY.signUp(email, pw); S.syncMsg = r === "confirm" ? "Account created. Open the confirmation email, tap the link, then come back and sign in." : null; }
+      else { await SY.signIn(email, pw); S.syncMsg = null; }
+    } catch (e) { S.syncMsg = e.message; }
+    render();
+  },
+  syncPass: async (el) => {
+    const p1 = $("#syP1").value, p2 = $("#syP2")?.value;
+    if (p1.length < 10) { S.syncMsg = "Use a sync passphrase of at least 10 characters."; render(); return; }
+    if (p2 !== undefined && p1 !== p2) { S.syncMsg = "The two passphrases don't match."; render(); return; }
+    el.disabled = true; el.textContent = "Working…";
+    try { await SY.setPassphrase(p1); S.syncMsg = null; toast("Sync is on"); } catch (e) { S.syncMsg = e.message; }
+    render();
+  },
+  syncNow: async () => { await SY.syncAll(); toast(SY.st.error ? "Sync failed: " + SY.st.error : "Synced"); render(); },
+  syncOut: () => { S.modal = { kind: "confirm", title: "Sign out of sync?", text: "Your data stays on this device. It just stops syncing until you sign in again.", yes: "Sign out", then: "syncOutGo" }; renderModal(); },
   game: (el) => {
     const g = el.dataset.g;
     if (g === S.game) return;
@@ -705,6 +729,7 @@ const PROMPT = {
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
 const CONFIRM = {
+  syncOutGo: async () => { await SY.signOut(); render(); },
   deleteBinderGo: async () => { const id = S.view.id; S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
   deleteDeckGo: async (m) => { if (S.view?.id === m.id) S.view = null; await commit({ ...S.user, decks: S.user.decks.filter((d) => d.id !== m.id) }, "delete deck"); },
   restoreGo: async (m) => { try { const u = resortAll(decodeUser(m.snap.data)); await commit(u, "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
@@ -897,9 +922,43 @@ document.addEventListener("scroll", (e) => {
   if (p !== S.view.page) { S.view.page = p; document.querySelectorAll(".pdots i").forEach((d, i) => d.classList.toggle("on", i === p)); }
 }, true);
 
+// ------------------------------------------------------------ accounts and sync
+
+function viewSync() {
+  const st = SY.st, s = st.session;
+  const head = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Account &amp; sync</h2></div>`;
+  const msg = S.syncMsg ? `<p class="warn">${esc(S.syncMsg)}</p>` : "";
+  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars and Magic collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
+      <input type="email" id="syEmail" placeholder="Email" autocomplete="username">
+      <input type="password" id="syPw" placeholder="Password (at least 8 characters)" autocomplete="current-password" class="mt6">
+      ${msg}<div class="row mt8"><button class="btn" data-act="syncIn" data-mode="in">Sign in</button><button class="btn sec" data-act="syncIn" data-mode="up">Create account</button></div></div>
+    <p class="small">Your cards are encrypted on this device with a sync passphrase before they're uploaded, so the server only stores data it can't read.</p>`;
+  if (!st.key) {
+    const first = st.hasRemote === false;
+    return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>.</p>
+      <p>${first ? "Choose a sync passphrase. It encrypts your data before upload, and you'll type the same passphrase on your other devices. <b>If you lose it, synced data can't be recovered</b> (your device copies and backup files are unaffected)." : "Enter your sync passphrase (the one you chose on your first device)."}</p>
+      <input type="password" id="syP1" placeholder="Sync passphrase" autocomplete="new-password">
+      ${first ? `<input type="password" id="syP2" placeholder="Passphrase again" autocomplete="new-password" class="mt6">` : ""}
+      ${msg}<div class="row mt8"><button class="btn" data-act="syncPass">Turn on sync</button><button class="txt" data-act="syncOut">Sign out</button></div></div>`;
+  }
+  return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>. Sync is on.</p>
+      <p class="muted">${st.busy ? "Syncing…" : st.error ? `<span class="bad">Last sync failed: ${esc(st.error)}</span>` : st.last ? `Last synced ${esc(store.fmtTime(st.last))}` : "Not synced yet"}</p>
+      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"}</p>
+      ${msg}<div class="row mt8"><button class="btn" data-act="syncNow">Sync now</button><button class="txt" data-act="syncOut">Sign out</button></div></div>
+    <p class="small">Changes sync a few seconds after you make them, and when you open the app. If two devices change the same binder or deck while apart, the one syncing last keeps its version, and the other is kept under Backup &amp; restore → Earlier versions.</p>`;
+}
+
+const SY = installSync({
+  store, toast, render: () => render(),
+  onRemote: async (game, text) => {
+    if (game === "swu") { if (S.db) { S.user = resortAll(decodeUser(text)); S.needsSetup = false; render(); } }
+    else M.reload(text);
+  },
+});
+
 // ------------------------------------------------------------ Magic side
 
-const M = installMtg({ S, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
@@ -939,6 +998,7 @@ async function start() {
   if (loaded.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(loaded.notice)}</p>` };
   store.askPersistent();
   render();
+  SY.start();
 }
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {

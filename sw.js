@@ -2,7 +2,7 @@
 // daily price update arrives), falling back to the cached copy offline. Card images are left to
 // the browser's normal HTTP cache (caching cross-site images here would use a lot of storage).
 const VERSION = "holocron-v1";
-const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/sync.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 
