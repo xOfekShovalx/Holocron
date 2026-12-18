@@ -133,7 +133,17 @@ export function install(x) {
   function modalDetail(m) {
     const c = M.db.cards[m.c];
     const keys = M.db.printingKeys(c);
-    const shown = m.all ? keys : keys.slice(0, 12);
+    const pq = (m.pq || "").trim().toLowerCase(), own0 = ownedMap(M.user);
+    const match = (k) => {
+      const pk = parseSlot(k), set = M.db.set.get(pk.set), q = M.db.printing(k);
+      if (m.pown && !["n", "f", "e"].some((f) => own0[slotId(k, f)])) return false;
+      if (!pq) return true;
+      return [pk.set, `${pk.set} ${pk.num}`, pk.num, set?.name, set?.date?.slice(0, 4), q?.version, q?.artist].some((x) => x && String(x).toLowerCase().includes(pq));
+    };
+    if (pq) need(keys); // styles and artists are in the set files: load them all while searching
+    const filtered = keys.filter(match);
+    const lim = m.lim || (pq || m.pown ? 60 : 12);
+    const shown = filtered.slice(0, lim);
     const sel = m.key || (keys.includes(c.def) ? c.def : keys[0]);
     need([sel, ...shown]);
     const p = M.db.printing(sel);
@@ -148,18 +158,22 @@ export function install(x) {
       <p><b>Commander:</b> <span class="${cmd === "Legal" ? "ok" : cmd === "Banned" ? "bad" : "warn"}">${cmd}</span>${isCommander(c) && cmd === "Legal" ? ` · <span class="ok">can be your commander</span>` : ""}${c.gc ? ` · <span class="warn">Game Changer</span>` : ""}</p>
       <details><summary class="muted">All formats</summary><div class="legal mt6">${M.db.formats.map((k) => { const v = M.db.legality(c, k); return `<span>${esc(FORMAT_NAMES[k] || k)}: <b class="${{ Legal: "l", Banned: "b", Restricted: "r" }[v] || "n"}">${v}</b></span>`; }).join("")}</div></details>
       <h3>Printings (${keys.length})</h3>
-      <p class="muted">Tap a printing to see it. + and − change what you own, per finish.</p>
-      ${shown.map((k) => {
+      ${keys.length > 6 ? `<input type="search" id="mPrintQ" placeholder="Search set, number, artist or style (e.g. borderless)" value="${esc(m.pq || "")}" data-input="mPrintQ" autocomplete="off">
+        <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="mPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
+      <div class="prints">${shown.map((k) => {
         const q = M.db.printing(k);
-        if (!q) return `<div class="ver"><span class="muted">${esc(k.replace(":", " "))} · loading…</span></div>`;
-        return `<div class="ver ${k === sel ? "on" : ""}">
-          <div class="grow"><div data-act="mPrint" data-k="${esc(k)}"><b>${esc(q.setName)}</b> <span class="set">${esc(q.set.toUpperCase())} ${esc(q.num)}</span>
-            <div class="muted">${esc(RARITY[q.rarity] || q.rarity)}${q.version ? " · " + esc(q.version) : ""}${q.artist ? " · " + esc(q.artist) : ""}</div></div>
-            ${[...q.finishes].map((f) => { const id = slotId(k, f); const [e, u] = M.db.price(id); return `<div class="fin"><span class="w110">${FINISH_NAMES[f]}</span><span class="small">${money(e, "EUR")} · ${money(u, "USD")}</span>
+        const pk = parseSlot(k), set = M.db.set.get(pk.set);
+        if (!q) return `<div class="prow"><div class="pthumb"></div><div><b>${esc(set?.name || pk.set)}</b><div class="set">${esc(pk.set.toUpperCase())} #${esc(pk.num)} · loading…</div></div></div>`;
+        return `<div class="prow ${k === sel ? "on" : ""}">
+          <div class="pthumb" data-act="mPrint" data-k="${esc(k)}">${img(q.img, q.card.name)}</div>
+          <div class="pinfo"><div data-act="mPrint" data-k="${esc(k)}"><b>${esc(q.setName)}</b>
+            <div class="set">${esc(q.set.toUpperCase())} #${esc(q.num)} · ${esc(RARITY[q.rarity] || q.rarity)}${set?.date ? " · " + esc(set.date.slice(0, 4)) : ""}</div>
+            ${q.version ? `<div class="small">${esc(q.version)}</div>` : ""}</div>
+            ${[...q.finishes].map((f) => { const id = slotId(k, f); const [e, u] = M.db.price(id); return `<div class="fin"><span class="fname">${FINISH_NAMES[f]}</span><span class="small grow">${money(e, "EUR")} · ${money(u, "USD")}</span>
               <span class="step"><button data-act="mOwn" data-id="${esc(id)}" data-d="-1" aria-label="Remove one">−</button><b>${o[id] || 0}</b><button data-act="mOwn" data-id="${esc(id)}" data-d="1" aria-label="Add one">+</button></span></div>`; }).join("")}
           </div></div>`;
-      }).join("")}
-      ${keys.length > shown.length ? `<button class="btn sec" data-act="mAll">Show all ${keys.length} printings</button>` : ""}
+      }).join("") || `<p class="muted">No printings match.</p>`}</div>
+      ${filtered.length > shown.length ? `<button class="btn sec" data-act="mAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
       ${m.deckKey ? (() => {
         const d = deck(), isCmd = d?.commanders.includes(m.deckKey);
         return d ? `<div class="panel"><b>In this deck</b><div class="row wrap mt6">
@@ -539,7 +553,8 @@ export function install(x) {
     },
     mPrint: (el) => { S.modal.key = el.dataset.k; S.modal.back = false; S.modal.finish = "n"; renderModal(); },
     mFlip: () => { S.modal.back = !S.modal.back; renderModal(); },
-    mAll: () => { S.modal.all = true; renderModal(); },
+    mAll: () => { S.modal.lim = (S.modal.lim || 12) + 60; renderModal(); },
+    mPrintOwned: () => { S.modal.pown = !S.modal.pown; renderModal(); },
     mOwn: async (el) => {
       ensureBinder();
       const m = S.modal;
@@ -635,6 +650,7 @@ export function install(x) {
   };
   const inputs = {
     mPickQ: (v) => { S.modal.q = v; renderModal(); },
+    mPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     mCardsQ: (v) => { M.cards.q = v; M.cards.limit = 60; x.rerenderKeepFocus(); },
     mBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
     mqSet: (v) => { S.modal.set = v.trim().toLowerCase().slice(0, 8); renderModal(); },

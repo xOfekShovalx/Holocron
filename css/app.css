@@ -189,3 +189,13 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
 .mimg.mfx.play.ready::before{animation:sweep 3s cubic-bezier(.45,.05,.3,1) both}
 .mimg.mfx.metch::after{background:linear-gradient(135deg,#f4f4f4,#8a8f99,#ffffff,#7d828c,#e2e2e2)}
 .mimg .ftag{z-index:3}
+/* Magic printings list */
+.prints{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.prow{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--s1)}
+.prow.on{border-color:var(--pri)}
+.pthumb{width:64px;cursor:pointer}
+.pinfo{min-width:0}
+.pinfo b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .fin{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:nowrap}
+.prow .fname{width:56px;flex:none;font-size:13px}
+.prow .step{flex:none}

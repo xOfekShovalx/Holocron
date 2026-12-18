@@ -22,7 +22,8 @@ export function makeCard(c) {
   card.identity = card.fullName.toLowerCase();
   card.foil = card.variant.includes("Foil") || card.variant === "Showcase" || card.variant.includes("Serialized");
   card.landscape = card.type === "Leader" || card.type === "Base";
-  card.image = `https://cdn.swu-db.com/images/cards/${card.set}/${card.number}.png`;
+  // foil versions ("059F") use the picture of the same card without the F; the app draws the foil on top
+  card.image = `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/F$/, "")}.png`;
   card.usdPrice = card.usd ?? card.usdFoil;
   if (ASPECT_FIXES[card.identity]) card.aspects = ASPECT_FIXES[card.identity];
   return card;
