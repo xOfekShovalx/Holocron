@@ -1,31 +1,67 @@
-// Offline support. The app shell is cached on install; data files are network-first (so the
-// daily price update arrives), falling back to the cached copy offline. Card images are left to
-// the browser's normal HTTP cache (caching cross-site images here would use a lot of storage).
+// Offline support.
+// - The app itself (shell) is cached per version and replaced when a new version is published.
+// - Card data (data/ and mtg/) is network-first, so the daily update arrives, with the saved copy used
+//   offline. It lives in its own cache that survives app updates.
+// - Card pictures (SWU-DB, Scryfall, official site) are kept once seen and shown from the saved copy, so
+//   binders and decks still have their pictures without a connection. Up to MAX_IMAGES, oldest dropped first.
 const VERSION = "holocron-v1";
+const DATA_CACHE = "collector-data-v1";
+const IMG_CACHE = "collector-img-v1";
+const MAX_IMAGES = 3000;
+const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmodee.net"]);
 const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/sync.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
+const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE]);
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll([...SHELL, ...DATA])).then(() => self.skipWaiting()));
+  e.waitUntil(Promise.all([
+    caches.open(VERSION).then((c) => c.addAll(SHELL)),
+    caches.open(DATA_CACHE).then((c) => c.addAll(DATA)),
+  ]).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  // only old app versions go; saved card data and pictures stay
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+let trimming = false;
+async function trimImages() {
+  if (trimming) return;
+  trimming = true;
+  try {
+    const c = await caches.open(IMG_CACHE), keys = await c.keys();
+    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_IMAGES))) await c.delete(k);
+  } catch { /* trimming is best effort */ }
+  trimming = false;
+}
+
 self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return; // only our own files
-  // data/ and mtg/ (Magic cards and set files, cached as you open them) are network-first
+  if (IMG_HOSTS.has(url.hostname)) {
+    // pictures: saved copy first, otherwise download and save it
+    e.respondWith(caches.open(IMG_CACHE).then(async (c) => {
+      const hit = await c.match(e.request, { ignoreVary: true });
+      if (hit) return hit;
+      const r = await fetch(e.request);
+      if (r.ok || r.type === "opaque") {
+        c.put(e.request, r.clone()).then(() => { if (Math.random() < 0.05) trimImages(); }).catch(() => trimImages());
+      }
+      return r;
+    }));
+    return;
+  }
+  if (url.origin !== self.location.origin) return; // other sites (sync) go straight to the network
   const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/");
   if (isData) {
     e.respondWith(fetch(e.request).then((r) => {
-      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
+      if (r.ok) { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(e.request, copy)); }
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true })));
   } else {
-    // shell: cache first, refresh in the background
+    // app files: cache first, refresh in the background
     e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => {
       const net = fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); } return r; });
       return hit || net;
