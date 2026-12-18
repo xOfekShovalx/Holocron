@@ -1,6 +1,6 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
-  CardDb, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
+  CardDb, deckNeeds, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
   aspectLabel, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
@@ -219,7 +219,14 @@ function viewBinder() {
       <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
     <div class="row my8"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>
-    <p class="muted m4">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
+    <input type="search" class="my8" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">`;
+  const q = (S.view.q || "").trim().toLowerCase();
+  if (q) {
+    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
+    const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
+    return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
+  }
+  html += `<p class="muted m4">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
     <div class="pager" id="pager">`;
   for (let p = 0; p < pages; p++) {
     const pc = cells.slice(p * 9, p * 9 + 9);
@@ -239,11 +246,15 @@ function viewBinder() {
 // ------------------------------------------------------------ decks
 
 function deckStats(d, o) {
-  const m = merged(d.cards, d.side);
+  const m = deckNeeds(d);
   const need = missingFor([m], o, S.db.byId);
   const total = sum(m);
   const miss = need.reduce((a, n) => a + n.missing, 0);
   return { main: sum(d.cards), side: sum(d.side), owned: total - miss, missing: miss, need };
+}
+/** Re-applies every binder's sort (after an import or restore, whose order may come from an older app version). */
+function resortAll(u) {
+  return { ...u, binders: u.binders.map(resort) };
 }
 
 function tabDecks() {
@@ -340,7 +351,7 @@ function viewDeck() {
 function tabShop() {
   if (!S.shop) S.shop = new Set(S.user.decks.filter((d) => !d.starter).map((d) => d.id));
   const decks = S.user.decks.filter((d) => S.shop.has(d.id));
-  const needs = missingFor(decks.map((d) => merged(d.cards, d.side)), owned(), S.db.byId);
+  const needs = missingFor(decks.map(deckNeeds), owned(), S.db.byId);
   const eurOf = (n) => { for (const p of S.db.printings(n.sample)) if (p.variant === "Normal") { const v = S.db.eur(p); if (v != null) return v; } return null; };
   const tEur = needs.reduce((a, n) => a + (eurOf(n) || 0) * n.missing, 0), tUsd = needs.reduce((a, n) => a + (n.sample.usdPrice || 0) * n.missing, 0);
   return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time.</p>
@@ -430,7 +441,7 @@ const MODALS = {
   },
   addMissing: (m) => {
     const d = S.user.decks.find((x) => x.id === m.deckId);
-    const add = toAdd(merged(d.cards, d.side), owned(), S.db.byId);
+    const add = toAdd(deckNeeds(d), owned(), S.db.byId);
     const total = sum(add), bs = S.user.binders, target = m.target ?? targetBinder()?.id;
     return `<h2>Add ${total} missing cards</h2>${Object.entries(add).map(([id, n]) => { const c = S.db.byId.get(id); return `<div class="small">${n} × ${esc(c.fullName)} · ${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " " + esc(c.variant) : ""}</div>`; }).join("")}
       <p><b>Add to binder:</b></p>${bs.length ? bs.map((b) => `<label class="switch"><input type="radio" name="tb" data-act="addMissingTarget" data-id="${b.id}" ${b.id === target ? "checked" : ""}> ${esc(b.name)}${b.trade ? " (trade)" : ""}</label>`).join("") : `<p class="muted">A new binder "My collection" will be made.</p>`}
@@ -564,7 +575,7 @@ const A = {
   addMissingTarget: (el) => { S.modal.target = Number(el.dataset.id); },
   addMissingGo: async () => {
     const d = S.user.decks.find((x) => x.id === S.modal.deckId);
-    const add = toAdd(merged(d.cards, d.side), owned(), S.db.byId);
+    const add = toAdd(deckNeeds(d), owned(), S.db.byId);
     let user = S.user;
     if (!user.binders.length) { ensureBinder(); user = S.user; }
     const bid = S.modal.target && user.binders.some((b) => b.id === S.modal.target) ? S.modal.target : targetBinder().id;
@@ -578,7 +589,7 @@ const A = {
   shopDeck: (el) => { const id = Number(el.dataset.id); S.shop.has(id) ? S.shop.delete(id) : S.shop.add(id); render(); },
   copyWants: () => {
     const decks = S.user.decks.filter((d) => S.shop.has(d.id));
-    copy(wantsList(missingFor(decks.map((d) => merged(d.cards, d.side)), owned(), S.db.byId)), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
+    copy(wantsList(missingFor(decks.map(deckNeeds), owned(), S.db.byId)), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
   },
 
   // quick add
@@ -615,7 +626,7 @@ const A = {
     catch (e) { toast(e.message); }
   },
   cancelOpen: () => { S.view.opened = null; render(); },
-  backupReplace: async () => { const u = S.modal.user; closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+  backupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
   restoreSnap: (el) => { const s = S.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "restoreGo", snap: s }; renderModal(); },
 };
 
@@ -639,7 +650,7 @@ const PROMPT = {
 const CONFIRM = {
   deleteBinderGo: async () => { const id = S.view.id; S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
   deleteDeckGo: async (m) => { if (S.view?.id === m.id) S.view = null; await commit({ ...S.user, decks: S.user.decks.filter((d) => d.id !== m.id) }, "delete deck"); },
-  restoreGo: async (m) => { try { const u = decodeUser(m.snap.data); await commit(u, "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+  restoreGo: async (m) => { try { const u = resortAll(decodeUser(m.snap.data)); await commit(u, "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
 };
 
 function changeDeckCount(id, side, delta) {
@@ -675,6 +686,7 @@ function download(name, text) {
 const INPUT = {
   cardsQ: (v) => { S.cards.q = v; S.cards.limit = 60; rerenderKeepFocus(); },
   decksQ: (v) => { S.decks.q = v; rerenderKeepFocus(); },
+  binderQ: (v) => { S.view.q = v; rerenderKeepFocus(); },
   pickQ: (v) => { S.modal.q = v; renderModal(); },
   qaNum: (v) => { S.modal.num = v.replace(/\D/g, "").slice(0, 4); renderModal(); },
   pw: () => {
@@ -839,7 +851,7 @@ async function start() {
   } catch { /* preferences are optional */ }
   if (loaded.user) {
     // re-apply each binder's sort, so a changed sort rule takes effect on saved binders
-    S.user = { ...loaded.user, binders: loaded.user.binders.map(resort) };
+    S.user = resortAll(loaded.user);
     const snaps = await store.listSnapshots().catch(() => []);
     if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshot(S.user, "daily");
   } else S.needsSetup = true;
@@ -848,5 +860,11 @@ async function start() {
   render();
 }
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  // a new site version installs in the background; switch to it right away (only if no dialog is open)
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded && !S.modal) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
+}
 start();

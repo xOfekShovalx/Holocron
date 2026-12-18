@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import {
   CardDb, makeCard, realCost, deckIssues, sortSlots, layoutSlots, aspectGroup, aspectLabel, shownCards, toAdd, merged,
-  missingFor, encodeUser, decodeUser, deckExport, deckImport, variantRank,
+  missingFor, deckNeeds, encodeUser, decodeUser, deckExport, deckImport, variantRank,
 } from "../js/logic.js";
 import { writeBackup, openBackup, readBackup, checkBackup, WrongPassword } from "../js/store.js";
 
@@ -96,4 +96,11 @@ test("backup written by the Android app opens here", { skip: !existsSync("/tmp/h
   const u = await readBackup(openBackup(readFileSync("/tmp/holocron-android-backup.json", "utf8")), "correct horse");
   assert.equal(u.binders[0].name, "From Android");
   assert.equal(u.binders[0].slots[0].qty, 3);
+});
+
+test("missing cards and add-missing include the deck's leader and base", () => {
+  const d = { leader: "LOF_003", base: "LOF_024", cards: { LOF_057: 2 }, side: {} };
+  assert.deepEqual(deckNeeds(d), { LOF_057: 2, LOF_003: 1, LOF_024: 1 });
+  assert.deepEqual(toAdd(deckNeeds(d), { LOF_057: 2 }, db.byId), { LOF_003: 1, LOF_024: 1 });
+  assert.equal(missingFor([deckNeeds(d)], {}, db.byId).reduce((a, n) => a + n.missing, 0), 4);
 });

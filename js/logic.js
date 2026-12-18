@@ -188,6 +188,13 @@ export function curve(cards, byId, leader, base) {
 
 export const sum = (m) => Object.values(m).reduce((a, b) => a + b, 0);
 
+/** Everything a deck needs to be built: main deck + sideboard + its leader and base (one each). */
+export function deckNeeds(d) {
+  const m = merged(d.cards, d.side);
+  for (const id of [d.leader, d.base]) if (id) m[id] = (m[id] || 0) + 1;
+  return m;
+}
+
 /** Main deck + sideboard as one count map (same id in both is summed). */
 export function merged(a, b) {
   const m = { ...a };

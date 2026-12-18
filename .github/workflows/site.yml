@@ -59,6 +59,8 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html sw.js manifest.webmanifest .nojekyll css js data icons _site/
+          # a new cache name per deploy, so phones and iPads switch to the new version right away
+          sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
