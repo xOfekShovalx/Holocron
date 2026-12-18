@@ -178,10 +178,16 @@ export function install(x) {
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="mAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
       ${m.deckKey ? (() => {
         const d = deck(), isCmd = d?.commanders.includes(m.deckKey);
-        return d ? `<div class="panel"><b>In this deck</b><div class="row wrap mt6">
-          ${sel !== m.deckKey && !isCmd ? `<button class="btn sec" data-act="mDeckUsePrint" data-k="${esc(sel)}">Use this printing in the deck</button>` : ""}
+        if (!d) return "";
+        const cur = parseSlot(m.deckKey);
+        // one button per finish of the printing shown: the deck can use any printing in any finish
+        const uses = p ? [...p.finishes].filter((f) => !(p.key === cur.key && f === cur.finish)).map((f) =>
+          `<button class="btn sec" data-act="mDeckUsePrint" data-k="${esc(slotId(p.key, f))}">Use ${esc(p.setName)} ${FINISH_NAMES[f]}</button>`).join("") : "";
+        return `<div class="panel"><b>In this deck${isCmd ? " (commander)" : ""}:</b> ${esc(M.db.set.get(cur.set)?.name || cur.set)} #${esc(cur.num)} · ${FINISH_NAMES[cur.finish]}
+          <div class="row wrap mt6">${uses}
           ${!isCmd && isCommander(c) ? `<button class="btn sec" data-act="mMakeCommander">Make commander</button>` : ""}
-          <button class="btn sec" data-act="mDeckRemove">${isCmd ? "Remove as commander" : "Remove from deck"}</button></div></div>` : "";
+          <button class="btn sec" data-act="mDeckRemove">${isCmd ? "Remove as commander" : "Remove from deck"}</button></div>
+          <p class="small m4">Tap another printing above to pick it, then "Use …".</p></div>`;
       })() : ""}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="mDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
@@ -354,6 +360,33 @@ export function install(x) {
       : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
   }
 
+  /** [slot id, copies] to add for a deck: every card, or only what you don't own yet (same version and finish as the deck). */
+  function addDeckList(d, only) {
+    const own = ownedByCard(M.user, M.db), out = [];
+    const all = [...d.commanders.map((k) => [k, 1]), ...Object.entries(d.cards)];
+    const left = new Map();
+    for (const [k, n] of all) {
+      const c = M.db.cardOf(k); if (!c) continue;
+      if (only === "all") { out.push([k, n]); continue; }
+      if (!left.has(c.i)) left.set(c.i, own.get(c.i) || 0);
+      const have = left.get(c.i), take = Math.max(0, n - have);
+      left.set(c.i, Math.max(0, have - n));
+      if (take) out.push([k, take]);
+    }
+    return out;
+  }
+  function modalAddDeck(m) {
+    const d = M.user.decks.find((x) => x.id === m.deckId);
+    const n = addDeckList(d, m.only).reduce((a, [, x]) => a + x, 0);
+    return `<h2>Add ${esc(d.name)} to your collection</h2>
+      <p class="muted">Adds the cards in the versions and finishes the deck uses. Your current data is kept as an earlier version first.</p>
+      <div class="seg"><button class="${m.only === "missing" ? "on" : ""}" data-act="mAddDeckOnly" data-v="missing">Only missing cards</button><button class="${m.only === "all" ? "on" : ""}" data-act="mAddDeckOnly" data-v="all">All cards</button></div>
+      <p class="mt8"><b>${plural(n, "card")}</b> will be added${m.only === "missing" ? " (cards you already own in any version are skipped)" : ""}.</p>
+      <label class="muted">Add to</label>
+      <select data-change="mAddDeckBinder"><option value="new" ${m.binderId === "new" ? "selected" : ""}>A new binder "${esc(d.name)}"</option>${M.user.binders.map((b) => `<option value="${b.id}" ${String(b.id) === String(m.binderId) ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="mAddDeckGo" ${n ? "" : "disabled"}>Add ${n} cards</button></div>`;
+  }
+
   function modalMissing(m) {
     const d = M.user.decks.find((x) => x.id === m.deckId);
     const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
@@ -458,6 +491,7 @@ export function install(x) {
     mPick: modalPick,
     mDeckImport: modalDeckImport,
     mMissing: modalMissing,
+    mAddDeck: modalAddDeck,
     mImport: (m) => importModal(m, "Magic", "mImportFile", "mImportPaste", "mImportTarget", "mImportGo", M.user.binders,
       "CSV (ManaBox, Deckbox, Moxfield and similar: Name, Set code, Collector number, Quantity, Foil), JSON (a list of name, set, collector_number, quantity, foil), or a text list like \"1 Sol Ring\" or \"1 Sol Ring (C21) 263 *F*\"."),
     mDetail: modalDetail,
@@ -493,7 +527,8 @@ export function install(x) {
     mOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     mOpenDeckCard: (el) => {
       const k = el.dataset.k, c = M.db.cardOf(k); if (!c) return;
-      S.modal = { kind: "mDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal();
+      const ps = parseSlot(k);
+      S.modal = { kind: "mDetail", c: c.i, key: ps.key, finish: ps.finish, deckKey: k, binderId: target()?.id }; renderModal();
     },
     mPickCommander: () => { S.modal = { kind: "mPick", mode: "commander", q: "", deckId: S.view.id }; renderModal(); $("#mPickQ")?.focus(); },
     mPickPartner: () => { S.modal = { kind: "mPick", mode: "partner", q: "", deckId: S.view.id }; renderModal(); },
@@ -521,12 +556,12 @@ export function install(x) {
     },
     mDeckUsePrint: (el) => {
       const from = S.modal.deckKey, to = el.dataset.k;
-      S.modal.deckKey = to;
+      S.modal.deckKey = to; S.modal.key = parseSlot(to).key; S.modal.finish = parseSlot(to).finish;
       editDeck(S.view.id, (x) => {
         if (x.commanders.includes(from)) return { ...x, commanders: x.commanders.map((k) => (k === from ? to : k)) };
         const cards = { ...x.cards }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...x, cards };
       });
-      toast("The deck now uses this printing");
+      toast("The deck now uses this version"); renderModal();
     },
     mMakeCommander: () => {
       const k = S.modal.deckKey; closeModal();
@@ -550,13 +585,27 @@ export function install(x) {
       copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
     },
     mDeckVisual: (el) => { S.prefs.mVisual = el.dataset.v === "1"; store.setPref("mVisual", S.prefs.mVisual); render(); },
+    mAddDeckOpen: () => { closeMenu(); S.modal = { kind: "mAddDeck", deckId: S.view.id, only: "missing", binderId: target()?.id ?? "new" }; renderModal(); },
+    mAddDeckOnly: (el) => { S.modal.only = el.dataset.v; renderModal(); },
+    mAddDeckGo: async () => {
+      const m = S.modal, d = M.user.decks.find((x) => x.id === m.deckId), list = addDeckList(d, m.only);
+      let user = M.user, bid = Number(m.binderId);
+      if (m.binderId === "new" || !user.binders.some((b) => b.id === bid)) {
+        const b = { id: newId(), name: d.name, trade: false, sort: "COLOR", slots: [] };
+        user = { ...user, binders: [...user.binders, b] }; bid = b.id;
+      }
+      for (const [id, n] of list) user = addToBinder(user, bid, id, n, M.db);
+      closeModal();
+      await commit(user, "add deck to collection");
+      toast(`Added ${list.reduce((a, [, n]) => a + n, 0)} cards`);
+    },
     mShowMissing: () => { S.modal = { kind: "mMissing", deckId: S.view.id }; renderModal(); },
     mCopyMissing: () => {
       const d = M.user.decks.find((x) => x.id === S.modal.deckId);
       const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing);
       copy(list.map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: Wants > Add Deck List, then paste.");
     },
-    mDeckMenu: (el) => openMenu(el, [["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download deck list (.txt)", "mDeckDownload"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
+    mDeckMenu: (el) => openMenu(el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download deck list (.txt)", "mDeckDownload"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
     mDeckCopy: () => { closeMenu(); copy(deckText(deck(), M.db), "Deck list copied"); },
     mDeckDownload: () => {
       closeMenu(); const d = deck();
@@ -683,6 +732,7 @@ export function install(x) {
     mqNum: (v) => { S.modal.num = v.trim().slice(0, 8); renderModal(); },
   };
   const changes = {
+    mAddDeckBinder: (v) => { S.modal.binderId = v; },
     mDeckFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;

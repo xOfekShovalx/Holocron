@@ -112,7 +112,7 @@ test("deck list import and export", { skip: !have }, () => {
   const moxfield = "Commander\n1 Atraxa, Praetors' Voice (C16) 28\n\nDeck\n1 Sol Ring (C21) 263 *F*\n10 Forest\n1 Made Up\n\nSideboard\n1 Lightning Bolt";
   const r = importMtgDeck(moxfield, db, parseCsv);
   assert.deepEqual(r.commanders, ["c16:28"]);
-  assert.equal(r.cards["c21:263"], 1);
+  assert.equal(r.cards["c21:263:f"], 1, "*F* stays foil in the deck");
   assert.equal(Object.values(r.cards).reduce((a, n) => a + n, 0), 11);
   assert.deepEqual(r.unmatched, [{ label: "Made Up", count: 1 }]);
   const arch = importMtgDeck("1x Tymna the Weaver (cm2) 6 [Commander{top}]\n1x Sol Ring (c21) 263 [Ramp]", db, parseCsv);
@@ -128,6 +128,7 @@ test("deck list import and export", { skip: !have }, () => {
   assert.equal(db.cardOf(firstLine.commanders[0]).name, "Atraxa, Praetors' Voice", "100-card list, commander first");
   const noCmd = importMtgDeck("1 Sol Ring\n10 Forest", db, parseCsv);
   assert.deepEqual(noCmd.commanders, [], "nothing guessed in a short list");
+  assert.match(deckText({ commanders: r.commanders, cards: r.cards }, db), /Sol Ring \(C21\) 263 \*F\*/, "export keeps *F*");
   const mox = importMtgDeck("// COMMANDER\n1 Alania, Divergent Storm (BLB) 327 *F*\n\n1 Abrade (LCI) 131 *F*\n1 Arcane Signet (NCC) 360\n\n// MAYBEBOARD\n1 Sol Ring", db, parseCsv);
   assert.equal(db.cardOf(mox.commanders[0]).name, "Alania, Divergent Storm", "Moxfield // COMMANDER heading");
   assert.equal(Object.values(mox.cards).reduce((a, n) => a + n, 0), 2, "maybeboard left out");

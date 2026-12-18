@@ -405,7 +405,7 @@ export const DECK_GROUPS = [...TYPE_ORDER, "Other"];
 
 /** A deck list: "Commander" section then "Deck", one "1 Name (SET) 123" line per card. Moxfield and Archidekt read it. */
 export function deckText(d, db) {
-  const ln = (k, n) => { const c = db.cardOf(k), p = parseSlot(k); return c ? `${n} ${c.name} (${p.set.toUpperCase()}) ${p.num}` : null; };
+  const ln = (k, n) => { const c = db.cardOf(k), p = parseSlot(k); return c ? `${n} ${c.name} (${p.set.toUpperCase()}) ${p.num}${p.finish === "f" ? " *F*" : p.finish === "e" ? " *E*" : ""}` : null; };
   return ["Commander", ...d.commanders.map((k) => ln(k, 1)), "", "Deck", ...Object.entries(d.cards).map(([k, n]) => ln(k, n))].filter((x) => x !== null).join("\n");
 }
 
@@ -459,9 +459,9 @@ export function importMtgDeck(text, db, parseCsv) {
   return finishDeck(read(cmdText), read(mainText));
 }
 function finishDeck(a, b) {
-  const strip = (add) => { const o = {}; for (const [id, n] of Object.entries(add)) { const k = parseSlot(id).key; o[k] = (o[k] || 0) + n; } return o; };
-  const cmd = Object.keys(strip(a.add));
-  const cards = strip(b.add);
+  // deck entries keep their finish ("set:num:f" for foil), so a foil commander shows as foil
+  const cmd = Object.keys(a.add);
+  const cards = { ...b.add };
   if (!cmd.length && !Object.keys(cards).length) throw new Error("No cards found in this list");
   return { commanders: cmd.slice(0, 2), cards, unmatched: [...a.unmatched, ...b.unmatched], lines: a.lines + b.lines };
 }
