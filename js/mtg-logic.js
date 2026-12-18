@@ -428,12 +428,14 @@ export function importMtgDeck(text, db, parseCsv) {
   let section = "main";
   const side = [], blocks = [[]];
   for (const raw of text.split(/\r?\n/)) {
-    const l = raw.trim();
+    // Moxfield writes section headings as comments: "// COMMANDER", "// MAINBOARD", "// SIDEBOARD"
+    const l = raw.trim().replace(/^\/\/\s*([A-Za-z][A-Za-z ]*?)\s*(\(\d+\))?\s*:?$/, "$1");
     if (!l) { if (section === "cmd") section = "main"; if (blocks.at(-1).length) blocks.push([]); continue; }
     if (/^commanders?:?$/i.test(l)) { section = "cmd"; continue; }
+    if (/^\/\//.test(l)) continue; // other comments
     if (/^(deck|main ?deck|mainboard|creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|other)( \(\d+\))?:?$/i.test(l)) { section = "main"; continue; }
     if (/^sideboard( \(\d+\))?:?$/i.test(l)) { section = "side"; continue; }
-    if (/^(maybeboard|considering|tokens?)( \(\d+\))?:?$/i.test(l)) { section = "skip"; continue; }
+    if (/^(maybeboard|considering|tokens?|attractions?|stickers?)( \(\d+\))?:?$/i.test(l)) { section = "skip"; continue; }
     if (section === "skip") continue;
     const tagged = /\[[^\]]*commander[^\]]*\]|\*CMDR\*/i.test(l);
     const clean = l.replace(/\s*\[[^\]]*\]\s*/g, " ").replace(/\s*\*CMDR\*\s*/i, " ").replace(/\s*\^[^^]*\^\s*/g, " ").trim();

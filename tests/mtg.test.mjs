@@ -128,6 +128,9 @@ test("deck list import and export", { skip: !have }, () => {
   assert.equal(db.cardOf(firstLine.commanders[0]).name, "Atraxa, Praetors' Voice", "100-card list, commander first");
   const noCmd = importMtgDeck("1 Sol Ring\n10 Forest", db, parseCsv);
   assert.deepEqual(noCmd.commanders, [], "nothing guessed in a short list");
+  const mox = importMtgDeck("// COMMANDER\n1 Alania, Divergent Storm (BLB) 327 *F*\n\n1 Abrade (LCI) 131 *F*\n1 Arcane Signet (NCC) 360\n\n// MAYBEBOARD\n1 Sol Ring", db, parseCsv);
+  assert.equal(db.cardOf(mox.commanders[0]).name, "Alania, Divergent Storm", "Moxfield // COMMANDER heading");
+  assert.equal(Object.values(mox.cards).reduce((a, n) => a + n, 0), 2, "maybeboard left out");
   const wrongNumber = importMtgDeck("Commander\n1 Tymna the Weaver (CM2) 6\n\nDeck\n1 Sol Ring", db, parseCsv);
   assert.equal(db.cardOf(wrongNumber.commanders[0]).name, "Tymna the Weaver", "the name wins over a wrong number");
 });
