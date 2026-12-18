@@ -28,3 +28,9 @@ No build step. Serve the folder (`python3 -m http.server`) and open it. Tests: `
 
 Star Wars: Unlimited and all related names and images are trademarks or copyrights of Lucasfilm Ltd.
 and Fantasy Flight Games. This project is not affiliated with or endorsed by them.
+
+## Magic: The Gathering
+
+Switch with SWU / MTG at the top. Magic card data, images and prices come from Scryfall's daily bulk file, built at deploy time by `tools/build_mtg.py` into `mtg/` (not committed). Magic binders, earlier versions and backups are kept separately from the Star Wars data.
+
+Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.

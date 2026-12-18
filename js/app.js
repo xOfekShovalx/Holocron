@@ -4,6 +4,7 @@ import {
   aspectLabel, importSwuCsv, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
+import { install as installMtg } from "./mtg.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -16,8 +17,10 @@ const S = {
   tab: "cards", view: null, modal: null, menu: null,
   cards: { q: "", set: "", aspect: "", type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
-  shop: null, prefs: { deckVisual: false, tipHidden: false, target: null },
+  shop: null, prefs: { deckVisual: false, tipHidden: false, target: null, mtarget: null, mset: "" },
+  game: "swu",
 };
+const isMtg = () => S.game === "mtg";
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
 
@@ -78,12 +81,17 @@ document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.ta
 
 function render() {
   const main = $("#main");
-  $("#nav").hidden = S.needsSetup || !S.db;
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab && !S.view));
-  if (!S.db) return;
+  const mtg = isMtg();
+  document.querySelectorAll("#top .gsw button").forEach((b) => b.classList.toggle("on", b.dataset.g === S.game));
+  $("#nav").hidden = mtg ? !S.m.db : S.needsSetup || !S.db;
+  document.querySelectorAll("#nav button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
+    b.hidden = mtg && (b.dataset.tab === "decks" || b.dataset.tab === "shop"); // Magic decks come in the next step
+  });
+  if (!mtg && !S.db) return;
   const scroll = main.scrollTop;
-  const key = S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
-  main.innerHTML = S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
+  const key = mtg ? "m:" + M.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
+  main.innerHTML = mtg ? M.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
   if (main.dataset.key === key) main.scrollTop = scroll; else main.scrollTop = 0;
   main.dataset.key = key;
   applySizes(main);
@@ -507,7 +515,15 @@ const A = {
   back: () => { S.view = null; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => openMenu(el, [["Backup & restore", "openBackup"], ["Import collection (CSV)", "csvImport"], ["About and data", "about"]]),
+  menu: (el) => (isMtg() ? A.mMenu(el) : openMenu(el, [["Backup & restore", "openBackup"], ["Import collection (CSV)", "csvImport"], ["About and data", "about"]])),
+  game: (el) => {
+    const g = el.dataset.g;
+    if (g === S.game) return;
+    S.game = g; S.view = null; S.modal = null; closeMenu();
+    if (!(g === "mtg" ? ["cards", "binders"] : Object.keys(TABS)).includes(S.tab)) S.tab = "cards";
+    store.setPref("game", g);
+    render();
+  },
   csvImport: () => { closeMenu(); S.modal = { kind: "csv" }; renderModal(); },
   csvTarget: (el) => { S.modal.target = el.dataset.id; },
   csvGo: async () => {
@@ -623,7 +639,7 @@ const A = {
   },
 
   // quick add
-  quickAdd: () => { if (!S.db || S.needsSetup) return; S.modal = { kind: "quickAdd", set: S.modal?.set || S.db.setOrder.at(-1), num: "" }; renderModal(); $("#qaNum")?.focus(); },
+  quickAdd: () => { if (isMtg()) { if (S.m.db && S.m.user) A.mQuick(); return; } if (!S.db || S.needsSetup) return; S.modal = { kind: "quickAdd", set: S.modal?.set || S.db.setOrder.at(-1), num: "" }; renderModal(); $("#qaNum")?.focus(); },
   qaAdd: async () => {
     const m = S.modal;
     const id = `${m.set}_${String(m.num).padStart(3, "0")}`;
@@ -777,6 +793,7 @@ document.addEventListener("click", (e) => {
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
 document.addEventListener("pointerdown", (e) => {
+  if (isMtg()) return;
   const handle = e.target.closest("[data-drag]");
   if (handle) { startDeckDrag(e, handle); return; }
   const pocket = e.target.closest(".pocket");
@@ -863,6 +880,12 @@ document.addEventListener("scroll", (e) => {
   if (p !== S.view.page) { S.view.page = p; document.querySelectorAll(".pdots i").forEach((d, i) => d.classList.toggle("on", i === p)); }
 }, true);
 
+// ------------------------------------------------------------ Magic side
+
+const M = installMtg({ S, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
+Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
+
 // ------------------------------------------------------------ start
 
 async function fetchJson(path) {
@@ -886,6 +909,8 @@ async function start() {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
+    S.prefs.mset = (await store.getPref("mset")) || "";
+    if ((await store.getPref("game")) === "mtg") S.game = "mtg";
   } catch { /* preferences are optional */ }
   if (loaded.user) {
     // re-apply each binder's sort, so a changed sort rule takes effect on saved binders

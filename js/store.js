@@ -55,18 +55,28 @@ export const saveUser = (u) => tx("kv", "readwrite", (s) => s.put(encodeUser(u),
 export const getPref = (k) => tx("kv", "readonly", (s) => s.get(`pref:${k}`));
 export const setPref = (k, v) => tx("kv", "readwrite", (s) => s.put(v, `pref:${k}`));
 
-export async function listSnapshots() {
+/** Earlier versions of one game's data (Star Wars entries from before MTG have no game field). */
+export async function listSnapshots(game = "swu") {
   const all = await tx("snaps", "readonly", (s) => s.getAll());
-  return (all || []).sort((a, b) => b.time - a.time);
+  return (all || []).filter((x) => (x.game || "swu") === game).sort((a, b) => b.time - a.time);
 }
 
-export async function snapshot(u, reason) {
+export const snapshot = (u, reason) => snapshotText(encodeUser(u), reason, "swu");
+export async function snapshotText(data, reason, game) {
   try {
-    await tx("snaps", "readwrite", (s) => s.put({ time: Date.now(), reason, data: encodeUser(u) }));
-    const all = await listSnapshots();
+    let time = Date.now();
+    const taken = new Set((await tx("snaps", "readonly", (s) => s.getAllKeys())) || []);
+    while (taken.has(time)) time++;
+    await tx("snaps", "readwrite", (s) => s.put(game === "swu" ? { time, reason, data } : { time, reason, data, game }));
+    const all = await listSnapshots(game);
     if (all.length > KEEP) await tx("snaps", "readwrite", (s) => all.slice(KEEP).forEach((x) => s.delete(x.time)));
   } catch { /* a snapshot must never block the change itself */ }
 }
+
+/** Magic data lives under its own key, so the Star Wars save is never touched by it. */
+export const loadText = (key) => tx("kv", "readonly", (s) => s.get(key));
+export const saveText = (key, text) => tx("kv", "readwrite", (s) => s.put(text, key));
+export const keepBroken = (text) => tx("kv", "readwrite", (s) => s.put(text, `broken-${Date.now()}`));
 
 /** Asks the browser to keep this site's data (Safari honours it for Home Screen apps). */
 export async function askPersistent() {
@@ -82,7 +92,8 @@ export const fmtTime = (t) => new Date(t).toLocaleString(undefined, { dateStyle:
 
 export const MAX_BACKUP = 20 * 1024 * 1024;
 const ITER = 310000;
-const AAD = new TextEncoder().encode("com.ofek.holocron/backup/v1");
+const AADS = { "holocron-backup": "com.ofek.holocron/backup/v1", "holocron-mtg-backup": "com.ofek.holocron/mtg-backup/v1" };
+const aad = (format) => new TextEncoder().encode(AADS[format]);
 const te = new TextEncoder(), td = new TextDecoder();
 const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -93,9 +104,10 @@ async function key(password, salt, iterations) {
   return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-export async function writeBackup(u, password, now = Date.now()) {
-  const payload = encodeUser(u);
-  const o = { format: "holocron-backup", version: 1, created: now };
+export const writeBackup = (u, password, now = Date.now()) => writeBackupText(encodeUser(u), password, "holocron-backup", now);
+export async function writeBackupText(payload, password, format, now = Date.now()) {
+  const AAD = aad(format);
+  const o = { format, version: 1, created: now };
   if (password) {
     const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD, tagLength: 128 }, await key(password, salt, ITER), te.encode(payload));
@@ -106,19 +118,22 @@ export async function writeBackup(u, password, now = Date.now()) {
   return JSON.stringify(o);
 }
 
-export function openBackup(text) {
+export function openBackup(text, format = "holocron-backup") {
   if (text.length > MAX_BACKUP) throw new Error("That file is too big to be a Holocron backup");
   let o;
   try { o = JSON.parse(text); } catch { throw new Error("That isn't a Holocron backup file"); }
-  if (o?.format !== "holocron-backup") throw new Error("That isn't a Holocron backup file");
+  if (o?.format === "holocron-mtg-backup" && format !== o.format) throw new Error("That's a Magic backup. Switch to MTG at the top to import it.");
+  if (o?.format === "holocron-backup" && format !== o.format) throw new Error("That's a Star Wars backup. Switch to SWU at the top to import it.");
+  if (o?.format !== format) throw new Error("That isn't a Holocron backup file");
   if (o.version !== 1) throw new Error("This backup is from a newer version of Holocron");
   return { created: o.created || 0, encrypted: !!o.encrypted, raw: o };
 }
 
 export class WrongPassword extends Error { constructor() { super("Wrong password, or the file is damaged."); } }
 
-export async function readBackup(opened, password) {
-  const o = opened.raw;
+export const readBackup = async (opened, password) => decodeUser(await readBackupText(opened, password));
+export async function readBackupText(opened, password) {
+  const o = opened.raw, AAD = aad(o.format);
   let text;
   if (opened.encrypted) {
     if (!password) throw new Error("Password needed");
@@ -132,7 +147,7 @@ export async function readBackup(opened, password) {
     text = String(o.data);
     if (hex(await crypto.subtle.digest("SHA-256", te.encode(text))) !== o.sha256) throw new Error("The backup file is damaged");
   }
-  return decodeUser(text);
+  return text;
 }
 
 /** Sanity limits and a summary for the confirm screen. */
