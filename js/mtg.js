@@ -3,9 +3,9 @@
 import {
   MtgDb, IMG, FORMAT_NAMES, FINISH_NAMES, RARITY, SORT_MODES, GROUPS, groupLabel, colorGroup, slotId, parseSlot,
   sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
-  commanderIssues, canPair, wantsPartner, deckSize, deckIdentity, deckNeedsMtg, mainType, DECK_GROUPS, deckText, importMtgDeck, copiesAllowed,
+  shopNeeds, commanderIssues, canPair, wantsPartner, deckSize, deckIdentity, deckNeedsMtg, mainType, DECK_GROUPS, deckText, importMtgDeck, copiesAllowed,
 } from "./mtg-logic.js";
-import { parseCsv } from "./logic.js";
+import { parseCsv, moveSlot } from "./logic.js";
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
 const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle", "Legendary"];
@@ -239,7 +239,7 @@ export function install(x) {
       html += `<div class="page">${b.sort === "COLOR" && first ? `<div class="group-label">${esc(groupLabel(colorGroup(M.db.cardOf(first.id))))}</div>` : ""}<div class="pocket-grid">`;
       for (let i = 0; i < 9; i++) {
         const s = pc[i];
-        html += `<div class="pocket">${s ? `<div data-act="mOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}</div>` : ""}</div>`;
+        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="mOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}</div>` : ""}</div>`;
       }
       html += `</div></div>`;
     }
@@ -363,6 +363,26 @@ export function install(x) {
       <div class="actions"><button class="btn sec" data-act="mCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
+
+  // ---------------------------------------------------------- shop
+
+  function tabShop() {
+    if (!M.shop) M.shop = new Set(M.user.decks.map((d) => d.id));
+    const decks = M.user.decks.filter((d) => M.shop.has(d.id));
+    const needs = shopNeeds(decks, M.db, ownedByCard(M.user, M.db));
+    need(needs.map((x) => x.key));
+    const price = (x) => M.db.price(x.key);
+    const tEur = needs.reduce((a, x) => a + (price(x)[0] || 0) * x.missing, 0), tUsd = needs.reduce((a, x) => a + (price(x)[1] || 0) * x.missing, 0);
+    return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
+      ${M.user.decks.length ? `<div class="chips">${M.user.decks.map((d) => `<button class="chip ${M.shop.has(d.id) ? "on" : ""}" data-act="mShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
+      <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
+        <div class="small">Prices of the printing each deck uses (Scryfall: Cardmarket and TCGplayer). Shipping not included.</div>
+        <div class="row mt10"><button class="btn grow" data-act="mCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/Magic/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+      ${needs.map((x) => { const [e, u] = price(x); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="mOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}<br><span class="set">own ${x.owned} of ${x.n}</span></span>
+        <span class="p"><b>${money(e, "EUR")}</b><div class="small">${money(u, "USD")}</div></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+  }
+
   // ---------------------------------------------------------- quick add
 
   function modalQuick(m) {
@@ -426,7 +446,7 @@ export function install(x) {
     if (M.err) return `<p class="loading">${esc(M.err)}</p>`;
     if (!M.db || !M.user) { load(); return `<p class="loading">Loading Magic cards…</p>`; }
     if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
   function readImport(text) {
@@ -524,6 +544,11 @@ export function install(x) {
         if (x.commanders.includes(k)) return { ...x, commanders: x.commanders.filter((y) => y !== k) };
         const cards = { ...x.cards }; delete cards[k]; return { ...x, cards };
       });
+    },
+    mShopDeck: (el) => { const id = Number(el.dataset.id); M.shop.has(id) ? M.shop.delete(id) : M.shop.add(id); render(); },
+    mCopyWants: () => {
+      const needs = shopNeeds(M.user.decks.filter((d) => M.shop.has(d.id)), M.db, ownedByCard(M.user, M.db));
+      copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
     },
     mDeckVisual: (el) => { S.prefs.mVisual = el.dataset.v === "1"; store.setPref("mVisual", S.prefs.mVisual); render(); },
     mShowMissing: () => { S.modal = { kind: "mMissing", deckId: S.view.id }; renderModal(); },
@@ -686,5 +711,13 @@ export function install(x) {
     },
   };
 
-  return { main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** For dragging cards between pockets (app.js runs the gesture). */
+  function dragCtx() {
+    const b = M.user.binders.find((x) => x.id === S.view?.id);
+    if (!b) return null;
+    return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, M.db),
+      apply: (from, to) => commit({ ...M.user, binders: M.user.binders.map((x) => (x.id === b.id ? { ...x, sort: "MANUAL", slots: moveSlot(x.slots, from, to) } : x)) }) };
+  }
+
+  return { dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

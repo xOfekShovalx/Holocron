@@ -22,7 +22,7 @@ export function groupLabel(g) {
   return { M: "Multicolour (3+)", C: "Colourless", L: "Lands" }[g];
 }
 
-export const SORT_MODES = { COLOR: "Colour (each colour on new pages)", SET: "Set and number", NAME: "Name", VALUE: "Price, high first" };
+export const SORT_MODES = { COLOR: "Colour (each colour on new pages)", SET: "Set and number", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
 
 /** Slot ids: "set:number" for a normal card, "set:number:f" for foil, "set:number:e" for etched. */
 export function slotId(key, finish = "n") { return finish === "n" ? key : `${key}:${finish}`; }
@@ -471,4 +471,15 @@ export function cleanDecks(list) {
     commanders: (Array.isArray(d.commanders) ? d.commanders : []).filter((k) => typeof k === "string" && k.length < 30).slice(0, 2),
     cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 30 && Number.isFinite(Number(n)) && n > 0).slice(0, 500).map(([k, n]) => [k, Math.min(99, Math.floor(Number(n)))])),
   }));
+}
+
+/** Cards missing to build all the given decks at the same time (each deck needs its own copies). */
+export function shopNeeds(decks, db, ownedCards) {
+  const need = new Map();
+  for (const d of decks) for (const x of deckNeedsMtg(d, db, new Map())) {
+    const e = need.get(x.c.i) || { c: x.c, key: x.key, n: 0 };
+    e.n += x.n; need.set(x.c.i, e);
+  }
+  return [...need.values()].map((e) => ({ ...e, owned: Math.min(e.n, ownedCards.get(e.c.i) || 0), missing: Math.max(0, e.n - (ownedCards.get(e.c.i) || 0)) }))
+    .filter((e) => e.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
 }

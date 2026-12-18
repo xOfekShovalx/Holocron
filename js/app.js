@@ -89,7 +89,7 @@ function render() {
   $("#nav").hidden = mtg ? !S.m.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
-    b.hidden = mtg && b.dataset.tab === "shop"; // a Magic shopping list comes later
+    b.hidden = false;
   });
   if (!mtg && !S.db) return;
   const scroll = main.scrollTop;
@@ -556,7 +556,7 @@ const A = {
     const g = el.dataset.g;
     if (g === S.game) return;
     S.game = g; S.view = null; S.modal = null; closeMenu();
-    if (!(g === "mtg" ? ["cards", "binders", "decks"] : Object.keys(TABS)).includes(S.tab)) S.tab = "cards";
+    if (!Object.keys(TABS).includes(S.tab)) S.tab = "cards";
     store.setPref("game", g);
     render();
   },
@@ -842,7 +842,7 @@ document.addEventListener("click", (e) => {
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
 document.addEventListener("pointerdown", (e) => {
-  if (isMtg()) return;
+  if (isMtg() && !e.target.closest(".pocket")) return; // Magic: only binder pockets can be dragged
   const handle = e.target.closest("[data-drag]");
   if (handle) { startDeckDrag(e, handle); return; }
   const pocket = e.target.closest(".pocket");
@@ -863,11 +863,17 @@ document.addEventListener("pointercancel", () => { if (hold) { clearTimeout(hold
 document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket")) e.preventDefault(); });
 
 function startBinderDrag(e, pocket) {
-  const b = S.user.binders.find((x) => x.id === S.view.id);
-  const cells = layoutSlots(b.slots, b.sort, S.db);
+  // both games: the binder's cards, its pocket layout, and how to save a move
+  const ctx = isMtg() ? M.dragCtx() : (() => {
+    const b = S.user.binders.find((x) => x.id === S.view.id);
+    return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, S.db),
+      apply: (f, t) => commit({ ...S.user, binders: S.user.binders.map((x) => (x.id === b.id ? { ...x, sort: "MANUAL", slots: moveSlot(x.slots, f, t) } : x)) }) };
+  })();
+  if (!ctx) return;
+  const cells = ctx.cells;
   const from = Number(pocket.dataset.cell);
   const ghost = document.createElement("div");
-  ghost.className = "ghost"; ghost.innerHTML = pocket.querySelector(".cimg").outerHTML;
+  ghost.className = "ghost"; ghost.innerHTML = pocket.querySelector(".cimg, .mimg").outerHTML;
   ghost.firstElementChild.classList.add("ready");
   document.body.appendChild(ghost);
   pocket.classList.add("dragging");
@@ -883,14 +889,15 @@ function startBinderDrag(e, pocket) {
   const end = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
     ghost.remove(); pocket.classList.remove("dragging"); over?.classList.remove("drop");
+    setTimeout(() => (suppressClick = false), 50); // the drag's own release may not produce a click; don't eat the next tap
     const pg = $("#pager"); if (pg) pg.style.overflowX = "";
     if (!over) return;
     const to = Number(over.dataset.cell);
     if (to === from) return;
     // pocket index -> card index (empty pockets don't count)
-    const idx = (cell) => Math.min(cells.slice(0, cell).filter(Boolean).length, b.slots.length - 1);
+    const idx = (cell) => Math.min(cells.slice(0, cell).filter(Boolean).length, ctx.slots.length - 1);
     S.view.page = Math.floor(to / 9);
-    commit({ ...S.user, binders: S.user.binders.map((x) => (x.id === b.id ? { ...x, sort: "MANUAL", slots: moveSlot(x.slots, idx(from), idx(to)) } : x)) });
+    ctx.apply(idx(from), idx(to));
   };
   move(e);
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
