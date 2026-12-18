@@ -88,7 +88,7 @@ function render() {
   $("#nav").hidden = mtg ? !S.m.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
-    b.hidden = mtg && (b.dataset.tab === "decks" || b.dataset.tab === "shop"); // Magic decks come in the next step
+    b.hidden = mtg && b.dataset.tab === "shop"; // a Magic shopping list comes later
   });
   if (!mtg && !S.db) return;
   const scroll = main.scrollTop;
@@ -529,7 +529,7 @@ const A = {
     const g = el.dataset.g;
     if (g === S.game) return;
     S.game = g; S.view = null; S.modal = null; closeMenu();
-    if (!(g === "mtg" ? ["cards", "binders"] : Object.keys(TABS)).includes(S.tab)) S.tab = "cards";
+    if (!(g === "mtg" ? ["cards", "binders", "decks"] : Object.keys(TABS)).includes(S.tab)) S.tab = "cards";
     store.setPref("game", g);
     render();
   },

@@ -203,7 +203,7 @@ export function encodeMtg(u) {
   return JSON.stringify({
     format: "holocron-mtg", version: 1,
     binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
-    decks: u.decks || [],
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: "commander", commanders: d.commanders, cards: d.cards })),
   });
 }
 export function decodeMtg(text) {
@@ -215,7 +215,7 @@ export function decodeMtg(text) {
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] || b.sort === "MANUAL" ? b.sort : "COLOR",
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 40).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
     })),
-    decks: Array.isArray(o.decks) ? o.decks : [],
+    decks: cleanDecks(o.decks),
   };
 }
 export function checkMtg(u, db) {
@@ -244,10 +244,15 @@ const finishOf = (v) => { v = String(v ?? "").trim().toLowerCase(); return /etch
 
 function mtgFind(db, { name, set, num }) {
   set = String(set || "").trim().toLowerCase(); num = String(num || "").trim();
+  const want = name ? String(name).trim().toLowerCase() : "";
   if (set && num) {
-    for (const n of [num, num.replace(/^0+(?=\d)/, "")]) { const k = `${set}:${n}`; if (db.keyCard.has(k)) return k; }
+    for (const n of [num, num.replace(/^0+(?=\d)/, "")]) {
+      const k = `${set}:${n}`, c = db.keyCard.get(k);
+      // trust the set and number only when they point at the named card (lists often carry a wrong number)
+      if (c && (!want || c.lname === want || c.lname.split(" // ")[0] === want)) return k;
+    }
   }
-  const c = name ? nameIndex(db).get(String(name).trim().toLowerCase()) : null;
+  const c = want ? nameIndex(db).get(want) : null;
   if (!c) return null;
   if (set) { const k = c.keys.find((x) => x.startsWith(set + ":")); if (k) return k; }
   return c.def || c.keys[0];
@@ -267,8 +272,9 @@ function mtgCollect(items, db) {
   return { add, lines, cards, unmatched };
 }
 
-export function importMtgCollection(text, db, parseCsv) {
+export function importMtgCollection(text, db, parseCsv, allowEmpty = false) {
   text = text.replace(/^\uFEFF/, "").trim();
+  if (!text && allowEmpty) return { add: {}, lines: 0, cards: 0, unmatched: [] };
   if (!text) throw new Error("The file is empty");
   const n = (v, d = 1) => Math.max(0, Math.min(999, parseInt(v ?? d, 10) || 0));
   if (/^[[{]/.test(text)) {
@@ -312,6 +318,140 @@ export function importMtgCollection(text, db, parseCsv) {
     if ((m = /\s+[([]([A-Za-z0-9]{2,6})[)\]](?:\s+([^\s]+))?\s*$/.exec(line))) { set = m[1]; num = m[2] || ""; line = line.slice(0, m.index); }
     items.push({ name: line, set, num, count, finish, label: line + (set ? ` (${set.toUpperCase()})${num ? " " + num : ""}` : "") });
   }
-  if (!items.length) throw new Error("No cards found in this list");
+  if (!items.length && !allowEmpty) throw new Error("No cards found in this list");
   return mtgCollect(items, db);
+}
+
+// ---------------------------------------------------------------- Commander decks
+// deck: {id, name, format: "commander", commanders: [printing key], cards: {printing key: count}}
+
+const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+/** Copies of a card allowed in a Commander deck. */
+export function copiesAllowed(c) {
+  if (/\bBasic\b/.test(c.type.split(" // ")[0]) && /\bLand\b/.test(c.type)) return Infinity;
+  if (/a deck can have any number of cards named/i.test(c.text)) return Infinity;
+  const m = /a deck can have up to (\w+) cards named/i.exec(c.text);
+  if (m) return NUM_WORDS[m[1].toLowerCase()] || Number(m[1]) || 1;
+  return 1;
+}
+
+const line = (c, re) => c.text.split("\n").some((l) => re.test(l.trim()));
+const front = (c) => c.type.split(" // ")[0];
+/** Whether two cards can lead a deck together (Partner, Partner with, Friends forever, Background, Doctor's companion). */
+export function canPair(a, b) {
+  if (!a || !b || a.i === b.i) return false;
+  const plain = (c) => line(c, /^Partner(\s*\(|$)/);
+  const withName = (c) => { const m = /^Partner with ([^(\n]+?)\s*(\(|$)/m.exec(c.text); return m ? m[1].trim().toLowerCase() : null; };
+  if (plain(a) && plain(b)) return true;
+  if (withName(a) === b.lname && withName(b) === a.lname) return true;
+  if (line(a, /^Friends forever/) && line(b, /^Friends forever/)) return true;
+  const bg = (x, y) => /Choose a Background/.test(x.text) && /\bBackground\b/.test(front(y));
+  if (bg(a, b) || bg(b, a)) return true;
+  const doc = (x, y) => /Doctor's companion/.test(x.text) && /Time Lord Doctor/.test(front(y));
+  return doc(a, b) || doc(b, a);
+}
+/** Can take a second commander at all (shows "Add partner"). */
+export function wantsPartner(c) {
+  return line(c, /^Partner/) || line(c, /^Friends forever/) || /Choose a Background/.test(c.text) || /Doctor's companion/.test(c.text) || /\bTime Lord Doctor\b/.test(front(c)) || /\bBackground\b/.test(front(c));
+}
+
+export function deckSize(d) { return d.commanders.length + Object.values(d.cards).reduce((a, n) => a + n, 0); }
+export function deckIdentity(d, db) { const s = new Set(); for (const k of d.commanders) for (const x of db.cardOf(k)?.ci || "") s.add(x); return s; }
+
+/** Rule problems, as sentences. */
+export function commanderIssues(d, db) {
+  const out = [];
+  const cmd = d.commanders.map((k) => db.cardOf(k)).filter(Boolean);
+  if (!cmd.length) out.push("Choose a commander.");
+  for (const c of cmd) {
+    if (!isCommander(c) && !(cmd.length === 2 && /\bBackground\b/.test(front(c)))) out.push(`${c.name} can't be a commander.`);
+    if (db.legality(c, "commander") === "Banned") out.push(`${c.name} is banned in Commander.`);
+  }
+  if (cmd.length === 2 && !canPair(cmd[0], cmd[1])) out.push(`${cmd[0].name} and ${cmd[1].name} can't be commanders together.`);
+  if (cmd.length > 2) out.push("A deck has at most two commanders.");
+  const size = deckSize(d);
+  if (size !== 100) out.push(`The deck has ${size} card${size === 1 ? "" : "s"}; Commander needs exactly 100 (${size < 100 ? `${100 - size} more` : `${size - 100} too many`}).`);
+  const ci = deckIdentity(d, db);
+  const byName = new Map();
+  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (c) byName.set(c.i, (byName.get(c.i) || 0) + n); }
+  for (const c of cmd) byName.set(c.i, (byName.get(c.i) || 0) + 1);
+  for (const [i, n] of byName) {
+    const c = db.cards[i];
+    const max = copiesAllowed(c);
+    if (n > max) out.push(max === 1 ? `${c.name}: ${n} copies (only one allowed).` : `${c.name}: ${n} copies (up to ${max} allowed).`);
+    if (cmd.length && [...c.ci].some((x) => !ci.has(x))) out.push(`${c.name} is outside the commander's colours.`);
+    const lg = db.legality(c, "commander");
+    if (lg === "Banned" && !cmd.includes(c)) out.push(`${c.name} is banned in Commander.`);
+    else if (lg === "Not legal") out.push(`${c.name} isn't legal in Commander.`);
+  }
+  const unknown = Object.keys(d.cards).filter((k) => !db.cardOf(k)).length;
+  if (unknown) out.push(`${unknown} cards aren't in the card data.`);
+  return out;
+}
+
+/** Copies the deck needs per card, against copies owned in any printing and finish. */
+export function deckNeedsMtg(d, db, ownedCards) {
+  const need = new Map();
+  const add = (k, n) => { const c = db.cardOf(k); if (c) need.set(c.i, { c, key: need.get(c.i)?.key || k, n: (need.get(c.i)?.n || 0) + n }); };
+  d.commanders.forEach((k) => add(k, 1));
+  Object.entries(d.cards).forEach(([k, n]) => add(k, n));
+  return [...need.values()].map((x) => ({ ...x, owned: Math.min(x.n, ownedCards.get(x.c.i) || 0), missing: Math.max(0, x.n - (ownedCards.get(x.c.i) || 0)) }));
+}
+
+const TYPE_ORDER = ["Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Artifact", "Enchantment", "Land"];
+/** Main type for deck grouping (a creature land counts as a creature, an artifact creature as a creature). */
+export function mainType(c) { const t = front(c); return TYPE_ORDER.find((x) => new RegExp(`\\b${x}\\b`).test(t)) || "Other"; }
+export const DECK_GROUPS = [...TYPE_ORDER, "Other"];
+
+/** A deck list: "Commander" section then "Deck", one "1 Name (SET) 123" line per card. Moxfield and Archidekt read it. */
+export function deckText(d, db) {
+  const ln = (k, n) => { const c = db.cardOf(k), p = parseSlot(k); return c ? `${n} ${c.name} (${p.set.toUpperCase()}) ${p.num}` : null; };
+  return ["Commander", ...d.commanders.map((k) => ln(k, 1)), "", "Deck", ...Object.entries(d.cards).map(([k, n]) => ln(k, n))].filter((x) => x !== null).join("\n");
+}
+
+/**
+ * Reads a deck list: text (Moxfield, Archidekt, MTGO/Arena style, with a "Commander" section or a [Commander] / *CMDR* tag),
+ * or JSON ({commanders:[…], cards:[…]} or a list with commander:true). Returns {commanders, cards, unmatched, lines}.
+ */
+export function importMtgDeck(text, db, parseCsv) {
+  text = text.replace(/^\uFEFF/, "").trim();
+  if (!text) throw new Error("The list is empty");
+  let cmdText = [], mainText = [];
+  if (/^[[{]/.test(text)) {
+    let o;
+    try { o = JSON.parse(text); } catch { throw new Error("That isn't valid JSON"); }
+    const isCmd = (x) => x.commander === true || /^commanders?$/i.test(String(x.board ?? x.section ?? ""));
+    const list = Array.isArray(o) ? o : [...(o.commanders || []).map((x) => ({ ...x, commander: true })), ...(o.cards || o.mainboard || [])];
+    const a = importMtgCollection(JSON.stringify(list.filter(isCmd)), db, parseCsv), b = importMtgCollection(JSON.stringify(list.filter((x) => !isCmd(x))), db, parseCsv);
+    return finishDeck(a, b);
+  }
+  let section = "main";
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l) { if (section === "cmd") section = "main"; continue; }
+    if (/^commanders?:?$/i.test(l)) { section = "cmd"; continue; }
+    if (/^(deck|main ?deck|mainboard|creatures?|lands?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|battles?|other)( \(\d+\))?:?$/i.test(l)) { section = "main"; continue; }
+    if (/^(sideboard|maybeboard|considering|tokens?)( \(\d+\))?:?$/i.test(l)) { section = "skip"; continue; }
+    if (section === "skip") continue;
+    const tagged = /\[[^\]]*commander[^\]]*\]|\*CMDR\*/i.test(l);
+    const clean = l.replace(/\s*\[[^\]]*\]\s*/g, " ").replace(/\s*\*CMDR\*\s*/i, " ").replace(/\s*\^[^^]*\^\s*/g, " ").trim();
+    (tagged || section === "cmd" ? cmdText : mainText).push(clean);
+  }
+  return finishDeck(importMtgCollection(cmdText.join("\n") || "\n", db, parseCsv, true), importMtgCollection(mainText.join("\n") || "\n", db, parseCsv, true));
+}
+function finishDeck(a, b) {
+  const strip = (add) => { const o = {}; for (const [id, n] of Object.entries(add)) { const k = parseSlot(id).key; o[k] = (o[k] || 0) + n; } return o; };
+  const cmd = Object.keys(strip(a.add));
+  const cards = strip(b.add);
+  if (!cmd.length && !Object.keys(cards).length) throw new Error("No cards found in this list");
+  return { commanders: cmd.slice(0, 2), cards, unmatched: [...a.unmatched, ...b.unmatched], lines: a.lines + b.lines };
+}
+
+export function cleanDecks(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((d) => d && typeof d === "object").slice(0, 2000).map((d, i) => ({
+    id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: "commander",
+    commanders: (Array.isArray(d.commanders) ? d.commanders : []).filter((k) => typeof k === "string" && k.length < 30).slice(0, 2),
+    cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 30 && Number.isFinite(Number(n)) && n > 0).slice(0, 500).map(([k, n]) => [k, Math.min(99, Math.floor(Number(n)))])),
+  }));
 }

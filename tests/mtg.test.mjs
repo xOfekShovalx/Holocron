@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { parseCsv } from "../js/logic.js";
-import { MtgDb, parseSlot, slotId, colorGroup, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, isCommander, encodeMtg, decodeMtg, GROUPS, IMG, importMtgCollection } from "../js/mtg-logic.js";
+import { MtgDb, parseSlot, slotId, colorGroup, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, isCommander, encodeMtg, decodeMtg, GROUPS, IMG, importMtgCollection, commanderIssues, canPair, wantsPartner, copiesAllowed, importMtgDeck, deckText, deckSize } from "../js/mtg-logic.js";
 
 const dir = new URL("../mtg/", import.meta.url);
 const have = existsSync(new URL("cards.json", dir));
@@ -79,4 +79,47 @@ test("collection import: text, CSV, JSON", { skip: !have }, () => {
   assert.ok(Object.keys(c.add).some((k) => db.cardOf(k).name === "Atraxa, Praetors' Voice"));
   const j = importMtgCollection(JSON.stringify([{ name: "Sol Ring", set: "c21", collector_number: "263", quantity: 1, finish: "etched" }]), db, parseCsv);
   assert.deepEqual(j.add, { "c21:263:e": 1 });
+});
+
+test("Commander rules", { skip: !have }, () => {
+  const db = new MtgDb(read("cards.json"), read("sets.json"));
+  const by = (n) => db.cards.find((c) => c.name === n);
+  const k = (n) => by(n).def;
+  assert.equal(copiesAllowed(by("Forest")), Infinity);
+  assert.equal(copiesAllowed(by("Relentless Rats")), Infinity);
+  assert.equal(copiesAllowed(by("Seven Dwarves")), 7);
+  assert.equal(copiesAllowed(by("Sol Ring")), 1);
+  assert.ok(canPair(by("Thrasios, Triton Hero"), by("Tymna the Weaver")), "plain partners");
+  assert.ok(canPair(by("Pir, Imaginative Rascal"), by("Toothy, Imaginary Friend")), "partner with");
+  assert.ok(!canPair(by("Pir, Imaginative Rascal"), by("Tymna the Weaver")));
+  assert.ok(canPair(by("Wilson, Refined Grizzly"), by("Raised by Giants")), "background");
+  assert.ok(!canPair(by("Atraxa, Praetors' Voice"), by("Tymna the Weaver")));
+  assert.ok(wantsPartner(by("Tymna the Weaver")) && !wantsPartner(by("Atraxa, Praetors' Voice")));
+  const deck = { commanders: [k("Atraxa, Praetors' Voice")], cards: { [k("Sol Ring")]: 2, [k("Lightning Bolt")]: 1, [k("Forest")]: 30, [k("Relentless Rats")]: 5, [k("Black Lotus")]: 1 } };
+  const issues = commanderIssues(deck, db).join(" | ");
+  assert.match(issues, /Sol Ring: 2 copies/);
+  assert.match(issues, /Lightning Bolt is outside/);
+  assert.match(issues, /Black Lotus is banned/);
+  assert.match(issues, /needs exactly 100/);
+  assert.doesNotMatch(issues, /Forest|Relentless/);
+  assert.equal(deckSize(deck), 40);
+  const ok = { commanders: [k("Thrasios, Triton Hero"), k("Tymna the Weaver")], cards: { [k("Sol Ring")]: 1, [k("Plains")]: 97 } };
+  assert.deepEqual(commanderIssues(ok, db), []);
+});
+
+test("deck list import and export", { skip: !have }, () => {
+  const db = new MtgDb(read("cards.json"), read("sets.json"));
+  const moxfield = "Commander\n1 Atraxa, Praetors' Voice (C16) 28\n\nDeck\n1 Sol Ring (C21) 263 *F*\n10 Forest\n1 Made Up\n\nSideboard\n1 Lightning Bolt";
+  const r = importMtgDeck(moxfield, db, parseCsv);
+  assert.deepEqual(r.commanders, ["c16:28"]);
+  assert.equal(r.cards["c21:263"], 1);
+  assert.equal(Object.values(r.cards).reduce((a, n) => a + n, 0), 11);
+  assert.deepEqual(r.unmatched, [{ label: "Made Up", count: 1 }]);
+  const arch = importMtgDeck("1x Tymna the Weaver (cm2) 6 [Commander{top}]\n1x Sol Ring (c21) 263 [Ramp]", db, parseCsv);
+  assert.equal(db.cardOf(arch.commanders[0]).name, "Tymna the Weaver");
+  assert.equal(Object.keys(arch.cards).length, 1);
+  const back = importMtgDeck(deckText({ commanders: r.commanders, cards: r.cards }, db), db, parseCsv);
+  assert.deepEqual(back.commanders, r.commanders); assert.deepEqual(back.cards, r.cards);
+  const wrongNumber = importMtgDeck("Commander\n1 Tymna the Weaver (CM2) 6\n\nDeck\n1 Sol Ring", db, parseCsv);
+  assert.equal(db.cardOf(wrongNumber.commanders[0]).name, "Tymna the Weaver", "the name wins over a wrong number");
 });
