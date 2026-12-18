@@ -62,7 +62,7 @@ def intval(v):
         return None
 
 
-FOIL_ONLY_SETS = {"G25"}  # Gift Box 2025: foil-only promos
+FOIL_ONLY_SETS = {"G25", "G26"}  # Gift Boxes: foil-only promos
 
 
 def compact_card(c: dict) -> dict:
@@ -128,6 +128,8 @@ def all_sets(known: list) -> list:
 
 
 OFFICIAL = "https://back.starwarsunlimited.com/api/card-database/cards"
+SET_ALIASES = {"SORWP": "SOROP", "SHDWP": "SHDOP", "TWIWP": "TWIOP", "JTLWP": "JTLOP", "LOFWP": "LOFOP", "SECWP": "SECOP",
+               "LAWWP": "LAWP", "ASHWP": "ASHOP", "HMWWP": "HMWP"}  # official code -> SWU-DB code
 IMG_HOST = "https://cdn.svc.asmodee.net/"
 
 
@@ -177,9 +179,9 @@ def official_card(d: dict, width: int) -> dict | None:
     out["r"] = (d.get("rarity") or {}).get("name") or ""
     v = (d.get("variantType") or {}).get("name") or "Normal"
     v = "Normal" if v == "Standard" else v
-    if d.get("hasFoil") and "Foil" not in v and v != "Showcase":
-        v = "Foil" if v == "Normal" else v + " Foil"
-    out["v"] = v
+    if code in FOIL_ONLY_SETS and "Foil" not in v:
+        v += " Foil"
+    out["v"] = v  # the official "hasFoil" means a foil exists, not that this printing is one
     if c.get("unique"):
         out["u"] = True
     url = ((d.get("cardImage") or {}).get("url") or "").replace(" ", "%20")
@@ -200,22 +202,34 @@ def add_official(cards: list, sets: list, previous: list) -> int:
         cards += kept
         print(f"official card database unavailable ({e}); kept {len(kept)} printings from the last update", file=sys.stderr, flush=True)
         return len(kept)
-    foil = lambda v: "Foil" in v or v == "Showcase" or "Serialized" in v
-    def key(nm, sub, n, v):
-        m = re.match(r"\d+", str(n))
-        return (nm.lower(), (sub or "").lower(), int(m.group()) if m else str(n), foil(v))
-    have = {key(c["nm"], c.get("sub"), c["n"], c["v"]) for c in cards}
+    n_int = lambda n: int(m.group()) if (m := re.match(r"\d+", str(n))) else str(n)
+    # the official database calls the OP promo sets "Weekly Play" with other codes
+    alias = lambda code: SET_ALIASES.get(code, code)
+    same_slot = {(c["s"], n_int(c["n"])) for c in cards}
+    by_name = {}
+    for c in cards:
+        by_name.setdefault(c["nm"].lower(), []).append(c)
+    def present(o):
+        if (alias(o["s"]), n_int(o["n"])) in same_slot:
+            return True  # same set and number: the same printing, even if the name is spelled differently
+        for c in by_name.get(o["nm"].lower(), []):
+            if n_int(c["n"]) == n_int(o["n"]) and (not o.get("sub") or not c.get("sub") or c["sub"].lower() == o["sub"].lower()):
+                return True  # same card and number in another set (prerelease and judge promos are filed differently)
+        return False
     width = {}
     for c in cards:
-        width[c["s"]] = max(width.get(c["s"], 0), len(c["n"].rstrip("F")) if c["n"][:1].isdigit() and c["n"].rstrip("F").isdigit() else 0)
+        bare = c["n"].rstrip("F")
+        width[c["s"]] = max(width.get(c["s"], 0), len(bare) if bare.isdigit() else 0)
     known = {s["id"] for s in sets}
     added = 0
     for d in docs:
         code = (d.get("set") or {}).get("code")
+        if code in SET_ALIASES and SET_ALIASES[code] in known:
+            continue  # SWU-DB has this set under its own code
         o = official_card(d, width.get(code, 0))
-        if not o or key(o["nm"], o.get("sub"), o["n"], o["v"]) in have:
+        if not o or present(o):
             continue
-        have.add(key(o["nm"], o.get("sub"), o["n"], o["v"]))
+        same_slot.add((o["s"], n_int(o["n"])))
         cards.append(o)
         added += 1
         if code not in known:
