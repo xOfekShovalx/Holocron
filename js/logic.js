@@ -245,7 +245,8 @@ export function sortSlots(slots, mode, db) {
   let sorted;
   if (mode === "MANUAL") sorted = [...slots].sort((a, b) => a.pos - b.pos);
   else if (mode === "ASPECT") sorted = [...slots].sort((a, b) =>
-    (card(a) ? aspectGroup(card(a)) : 99) - (card(b) ? aspectGroup(card(b)) : 99) || typeRank(card(a)) - typeRank(card(b)) || together(a, b) || bySet(a, b));
+    (card(a) ? aspectGroup(card(a)) : 99) - (card(b) ? aspectGroup(card(b)) : 99) || typeRank(card(a)) - typeRank(card(b))
+    || (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
   else if (mode === "COST") sorted = [...slots].sort((a, b) => (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
   else sorted = [...slots].sort(bySet);
   return mode === "MANUAL" ? sorted : sorted.map((s, i) => ({ ...s, pos: i }));

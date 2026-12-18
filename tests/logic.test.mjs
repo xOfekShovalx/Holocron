@@ -104,3 +104,12 @@ test("missing cards and add-missing include the deck's leader and base", () => {
   assert.deepEqual(toAdd(deckNeeds(d), { LOF_057: 2 }, db.byId), { LOF_003: 1, LOF_024: 1 });
   assert.equal(missingFor([deckNeeds(d)], {}, db.byId).reduce((a, n) => a + n.missing, 0), 4);
 });
+
+test("inside an aspect group: leaders, bases, then by cost, versions together", () => {
+  const lead = C("SOR", "5", "Lead", { t: "Leader", a: ["Vigilance"] }), base = C("SOR", "20", "Base", { t: "Base", a: ["Vigilance"] });
+  const c3 = C("SOR", "10", "Three", { a: ["Vigilance"], c: 3 }), c1 = C("SOR", "30", "One", { a: ["Vigilance"], c: 1 });
+  const c1hf = C("LOF", "900", "One", { a: ["Vigilance"], c: 1, v: "Hyperspace Foil" }), c2 = C("SOR", "40", "Two", { a: ["Vigilance"], c: 2 });
+  const all = [c3, c2, c1, base, c1hf, lead];
+  const s = sortSlots(all.map((c, i) => ({ id: c.id, qty: 1, pos: i })), "ASPECT", tiny(all)).map((x) => x.id);
+  assert.deepEqual(s, [lead.id, base.id, c1hf.id, c1.id, c2.id, c3.id]);
+});
