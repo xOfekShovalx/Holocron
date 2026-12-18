@@ -216,3 +216,8 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
   .pager .page:nth-child(even) .pocket-grid{margin-left:0}
   .btip{display:none}
 }
+/* Magic deck preview: the versions you own, fanned behind the best one */
+.mfan{position:relative}
+.mfan>div{position:absolute;inset:0}
+.mfan>.front{position:relative;z-index:2}
+.mfan>.c2{transform:translate(4%,-3%);z-index:1}.mfan>.c3{transform:translate(8%,-6%);z-index:0}

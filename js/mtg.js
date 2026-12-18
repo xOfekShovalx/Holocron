@@ -295,7 +295,7 @@ export function install(x) {
     const groups = DECK_GROUPS.map((g) => [g, rows.filter((x) => mainType(x.c) === g).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name))]).filter(([, r]) => r.length);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">⋮</button></div>
-      <div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${slotImg(k)}</div>`).join("")}
+      <div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, M.db.cardOf(k), 1)}</div>`).join("")}
         <div class="grow"><div class="muted">Commander${d.commanders.length > 1 ? "s" : ""} · identity ${esc(ci)}</div>
           <button class="txt" data-act="mPickCommander">${d.commanders.length ? "Change commander" : "Choose a commander"}</button><br>
           ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}</div></div>
@@ -308,7 +308,7 @@ export function install(x) {
       <div class="row mseg"><div class="seg"><button class="${S.prefs.mVisual ? "" : "on"}" data-act="mDeckVisual" data-v="0">List</button><button class="${S.prefs.mVisual ? "on" : ""}" data-act="mDeckVisual" data-v="1">Visual</button></div>
         <span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
       ${S.prefs.mVisual ? groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>
-        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="rel" data-act="mOpenDeckCard" data-k="${esc(k)}">${slotImg(k)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
+        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="rel" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
       groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map(({ k, n, c }) => {
         const m = missOf.get(c.i) || 0, many = copiesAllowed(c) > 1;
         return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>
@@ -316,6 +316,21 @@ export function install(x) {
           ${many || n > 1 ? `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button>`
             : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="Remove">×</button>`}</div>`;
       }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a list from the Decks tab.</p>`}`;
+  }
+
+  /** Versions of a card you own (any binder), best first: etched and foil before normal, then newest set. */
+  function ownedVersions(c) {
+    const o = ownedMap(M.user), rank = { e: 0, f: 1, n: 2 };
+    return Object.keys(o).filter((id) => M.db.cardOf(id)?.i === c.i)
+      .sort((a, b) => rank[parseSlot(a).finish] - rank[parseSlot(b).finish] || (M.db.set.get(parseSlot(b).set)?.order || 0) - (M.db.set.get(parseSlot(a).set)?.order || 0));
+  }
+  /** A deck card as a fan: the versions you own (up to 3, best in front), or the deck's own version when you own none. */
+  function deckFan(k, c, n) {
+    const vs = c ? ownedVersions(c) : [];
+    need(vs.length ? vs.slice(0, 3) : [k]);
+    if (!vs.length) return slotImg(k);
+    const shown = vs.slice(0, 3);
+    return `<div class="fan mfan">${shown.map((id, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(id)}</div>`).reverse().join("")}</div>`;
   }
 
   /** Card search for a deck: commanders, partners, or cards in the commander's colours. */
