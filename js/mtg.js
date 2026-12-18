@@ -299,7 +299,8 @@ export function install(x) {
         <div class="grow"><div class="muted">Commander${d.commanders.length > 1 ? "s" : ""} · identity ${esc(ci)}</div>
           <button class="txt" data-act="mPickCommander">${d.commanders.length ? "Change commander" : "Choose a commander"}</button><br>
           ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}</div></div>
-      <div class="row wrap mt8"><b class="${size === 100 ? "ok" : "warn"}">${size}/100</b><span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}</div>
+      <div class="row wrap mt8"><b class="${size === 100 ? "ok" : "warn"}">${size}/100</b><span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
+        <span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the Commander rules.</p>`}
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>
@@ -392,7 +393,7 @@ export function install(x) {
     const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
     return `<h2>Missing cards (${list.reduce((a, x) => a + x.missing, 0)})</h2><p class="muted">Any printing or finish you own counts.</p>
       ${list.map((x) => `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="mOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}</span></div>`).join("")}
-      <div class="actions"><button class="btn sec" data-act="mCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
+      <div class="actions"><button class="btn sec" data-act="mCopyMissing">Copy as list</button><button class="btn sec" data-act="mAddDeckOpen">Add missing to a binder</button><button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
 
@@ -585,7 +586,7 @@ export function install(x) {
       copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
     },
     mDeckVisual: (el) => { S.prefs.mVisual = el.dataset.v === "1"; store.setPref("mVisual", S.prefs.mVisual); render(); },
-    mAddDeckOpen: () => { closeMenu(); S.modal = { kind: "mAddDeck", deckId: S.view.id, only: "missing", binderId: target()?.id ?? "new" }; renderModal(); },
+    mAddDeckOpen: () => { closeMenu(); S.modal = { kind: "mAddDeck", deckId: S.modal?.deckId ?? S.view.id, only: "missing", binderId: target()?.id ?? "new" }; renderModal(); },
     mAddDeckOnly: (el) => { S.modal.only = el.dataset.v; renderModal(); },
     mAddDeckGo: async () => {
       const m = S.modal, d = M.user.decks.find((x) => x.id === m.deckId), list = addDeckList(d, m.only);
