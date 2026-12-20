@@ -36,7 +36,7 @@ const HOME_GAMES = [
   { g: "fab", name: "Flesh and Blood", sub: "", key: "fab-user", pic: "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP138.webp", alt: "Dorinthea Ironsong" },
   { g: "sorcery", name: "Sorcery", sub: "Contested Realm", key: "sorcery-user", pic: "https://xofekshovalx.github.io/collector-sorcery-images/img/005-adtonitum-b-s.webp", alt: "Adtonitum" },
 ];
-const HOME_ON = /[?&]home\b/.test(location.search);
+const HOME_ON = true;
 const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
