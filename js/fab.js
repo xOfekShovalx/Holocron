@@ -269,7 +269,7 @@ export function install(x) {
       <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(f.name)} rules.</p>`}
       <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="fDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="fDeckVisual" data-v="1">Visual</button></div>
-        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="fDeckAdd">+ Add cards</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="fGear">Weapons &amp; equipment</button><button class="txt" data-act="fDeckAdd">+ Add cards</button></div>
       ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
         ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="fOpenDeckCard" data-k="${esc(k)}"><div class="rel">${slotImg(k)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="fOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dot(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
@@ -298,6 +298,34 @@ export function install(x) {
         ? `<div class="tile" data-act="fPickGo" data-c="${c.i}"><div class="rel">${cardImg(c)}</div><div class="nm">${esc(c.name)}</div></div>`
         : `<div class="drow" data-act="fPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dot(c)} <span class="set">${esc(c.type)}</span></span>${inDeck(c) ? `<b>${inDeck(c)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
       <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
+  }
+
+  /** Equipment slot or "Weapon" for an arena card. */
+  const slotOf = (c) => {
+    const sub = (c.type.split(" - ")[1] || "") + " " + c.type;
+    if (/\bweapon\b/i.test(c.type.split(" - ")[0])) return "Weapon";
+    for (const k of ["Head", "Chest", "Arms", "Legs"]) if (new RegExp(`\\b${k}\\b`, "i").test(sub)) return k;
+    if (/off-hand|quiver/i.test(sub)) return "Off-hand";
+    return "Other";
+  };
+  const SLOTS = ["Weapon", "Head", "Chest", "Arms", "Legs", "Off-hand", "Other"];
+  /** The weapons and equipment step: everything the hero can use in this format, by slot, the ones you own first. */
+  function modalGear(m) {
+    const d = F.user.decks.find((y) => y.id === m.deckId);
+    if (!d) return "";
+    const hero = d.hero && F.db.cardOf(d.hero), own = ownedByCard(F.user, F.db);
+    const inDeck = new Map(Object.entries(d.cards).map(([k, n]) => [F.db.cardOf(k)?.i, n]));
+    const all = F.db.cards.filter((c) => isArena(c) && legalIn(c, d.format) && fitsHero(hero, c));
+    const by = SLOTS.map((sl) => [sl, all.filter((c) => slotOf(c) === sl).sort((a, b) => (inDeck.has(b.i) - inDeck.has(a.i)) || (!!own.get(b.i) - !!own.get(a.i)) || (a.classes[0] === "Generic") - (b.classes[0] === "Generic") || a.name.localeCompare(b.name))]).filter(([, r]) => r.length);
+    const chosen = all.filter((c) => inDeck.has(c.i)).reduce((a, c) => a + inDeck.get(c.i), 0);
+    return `<h2>Weapons and equipment</h2>
+      <p class="muted">${hero ? `For ${esc(hero.name)}: only what fits ${hero.young ? "this young hero" : "this hero"} in ${esc(FORMATS[d.format].name)}.` : "Choose a hero first to see only what fits."} Tap to add, tap again to add a second copy of a one-handed weapon or to take it out. Cards you own come first.</p>
+      <p class="stat"><b>${chosen}</b> chosen</p>
+      ${by.map(([sl, r]) => `<h3>${sl === "Off-hand" ? "Off-hand and quiver" : sl} (${r.length})</h3><div class="grid gear">${r.slice(0, m.more?.[sl] ? 400 : 12).map((c) => {
+        const n = inDeck.get(c.i) || 0;
+        return `<div class="tile ${n ? "picked" : ""}" data-act="fGearTap" data-c="${c.i}"><div class="rel">${cardImg(c)}${n ? `<span class="mqty">${n > 1 ? "x" + n : "✓"}</span>` : ""}</div><div class="nm">${esc(c.name)}${own.get(c.i) ? ` · <span class="ok">own</span>` : ""}</div></div>`;
+      }).join("")}</div>${r.length > 12 && !m.more?.[sl] ? `<button class="btn sec" data-act="fGearMore" data-s="${sl}">Show all ${r.length}</button>` : ""}`).join("") || `<p class="muted">Nothing fits this hero in this format.</p>`}
+      <div class="actions"><button class="btn" data-act="closeModal">Done</button></div>`;
   }
 
   function modalDeckImport(m) {
@@ -369,6 +397,7 @@ export function install(x) {
   const modals = {
     fDetail: modalDetail,
     fPick: modalPick,
+    fGear: modalGear,
     fDeckImport: modalDeckImport,
     fMissing: modalMissing,
     fImport: (m) => x.importModal(m, "Flesh and Blood", "fImportFile", "fImportPaste", "fImportTarget", "fImportGo", F.user.binders,
@@ -460,10 +489,11 @@ export function install(x) {
       if (m.create) {
         const d = { id: newId(), name: c.name.split(",")[0].slice(0, 60), format: m.format, hero: k, cards: {} };
         closeModal(); await commit({ ...F.user, decks: [d, ...F.user.decks] });
-        S.view = { type: "deck", id: d.id }; render(); return;
+        S.view = { type: "deck", id: d.id }; render();
+        S.modal = { kind: "fGear", deckId: d.id }; renderModal(); return;
       }
       const id = m.deckId;
-      if (m.mode === "hero") { closeModal(); await editDeck(id, (d) => ({ ...d, hero: k })); return; }
+      if (m.mode === "hero") { closeModal(); await editDeck(id, (d) => ({ ...d, hero: k })); S.modal = { kind: "fGear", deckId: id }; renderModal(); return; }
       const d = F.user.decks.find((y) => y.id === id);
       const have = Object.entries(d.cards).find(([kk]) => F.db.cardOf(kk)?.i === c.i);
       const n = have ? have[1] : 0, max = copiesAllowed(c, d.format);
@@ -488,6 +518,16 @@ export function install(x) {
       toast("The deck now uses this printing"); renderModal();
     },
     fDeckRemove: () => { const k = S.modal.deckKey; closeModal(); editDeck(S.view.id, (y) => { const cards = { ...y.cards }; delete cards[k]; return { ...y, cards }; }); },
+    fGear: () => { S.modal = { kind: "fGear", deckId: S.view.id }; renderModal(); },
+    fGearMore: (el) => { (S.modal.more ||= {})[el.dataset.s] = true; renderModal(); },
+    fGearTap: async (el) => {
+      const id = S.modal.deckId, d = F.user.decks.find((y) => y.id === id), c = F.db.cards[Number(el.dataset.c)];
+      const have = Object.entries(d.cards).find(([k]) => F.db.cardOf(k)?.i === c.i);
+      const n = have ? have[1] : 0, oneHand = /\(1h\)/i.test(c.type), max = Math.min(copiesAllowed(c, d.format), oneHand ? 2 : 1);
+      const key = have ? have[0] : c.def, next = n >= max ? 0 : n + 1;
+      await editDeck(id, (y) => { const cards = { ...y.cards }; if (next) cards[key] = next; else delete cards[key]; return { ...y, cards }; });
+      renderModal();
+    },
     fDeckVisual: (el) => { S.prefs.fVisual = el.dataset.v === "1"; store.setPref("fVisual", S.prefs.fVisual); render(); },
     fDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(deck().format === k ? "✓ " : "") + f.name, "fSetFormat", `data-f="${k}"`])),
     fSetFormat: (el) => { closeMenu(); editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
