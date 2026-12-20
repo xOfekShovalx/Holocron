@@ -1122,7 +1122,7 @@ function viewSync() {
   }
   return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>. Sync is on.</p>
       <p class="muted">${st.busy ? "Syncing…" : st.error ? `<span class="bad">Last sync failed: ${esc(st.error)}</span>` : st.last ? `Last synced ${esc(store.fmtTime(st.last))}` : "Not synced yet"}</p>
-      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"}</p>
+      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"}</p>
       ${msg}<div class="row mt8"><button class="btn" data-act="syncNow">Sync now</button><button class="txt" data-act="syncOut">Sign out</button></div></div>
     <p class="small">Changes sync a few seconds after you make them, and when you open the app. If two devices change the same binder or deck while apart, the one syncing last keeps its version, and the other is kept under Backup &amp; restore → Earlier versions.</p>`;
 }
@@ -1131,6 +1131,7 @@ const SY = installSync({
   store, toast, render: () => render(),
   onRemote: async (game, text) => {
     if (game === "swu") { if (S.db) { S.user = resortAll(decodeUser(text)); S.needsSetup = false; render(); } }
+    else if (game === "fab") FB.reload(text);
     else M.reload(text);
   },
 });
@@ -1146,7 +1147,7 @@ Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 

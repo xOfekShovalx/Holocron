@@ -40,7 +40,7 @@ Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endo
 Pick the game from the menu at the top (Star Wars, Magic, Flesh and Blood). Flesh and Blood card data and printings come from
 [The FaB Cube](https://github.com/the-fab-cube/flesh-and-blood-cards) open card data, built at deploy time by `tools/build_fab.py`
 into `fab/` (not committed); pictures load from Legend Story Studios' public picture server. Prices are Cardmarket trend prices in euros,
-per card and colour (not per printing). Collection and binders for now; decks come later. Flesh and Blood binders are kept separately
-and don't sync between devices yet (use its own backup).
+per card and colour (not per printing). Flesh and Blood binders are kept separately from the other games, sync with Account & sync, and
+have their own backup. Collections import from CSV, JSON or text lists.
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios.

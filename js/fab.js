@@ -2,9 +2,9 @@
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
 import {
   FabDb, IMG, PITCH_NAMES, RARITY, SORT_MODES, TYPES, versionLabel, classGroup, sortSlots, layoutSlots, ownedMap, ownedByCard,
-  addToBinder, cardMatches, pitchOk, encodeFab, decodeFab, checkFab,
+  addToBinder, cardMatches, pitchOk, encodeFab, decodeFab, checkFab, importFabCollection,
 } from "./fab-logic.js";
-import { moveSlot } from "./logic.js";
+import { moveSlot, parseCsv } from "./logic.js";
 
 const KEY = "fab-user", GAME = "fab", BACKUP = "collector-fab-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios. Card data: The FaB Cube (open data). Prices: Cardmarket.";
@@ -53,8 +53,10 @@ export function install(x) {
     if (reason) await store.snapshotText(encodeFab(F.user), reason, GAME);
     F.user = user;
     render();
-    try { await store.saveText(KEY, encodeFab(user)); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodeFab(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
+  /** Data that arrived from another device (sync). */
+  function reload(text) { if (F.db) { F.user = resortAll(decodeFab(text)); render(); } else F.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, F.db) })) });
   const target = () => F.user.binders.find((b) => b.id === S.prefs.ftarget) || F.user.binders.find((b) => !b.trade) || F.user.binders[0] || null;
   function ensureBinder() {
@@ -172,7 +174,7 @@ export function install(x) {
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
-    <button class="fab" data-act="fNewBinder">+ New binder</button>`;
+    <button class="fab" data-act="fNewBinderMenu">+ New binder</button>`;
   }
 
   function viewBinder() {
@@ -262,6 +264,8 @@ export function install(x) {
 
   const modals = {
     fDetail: modalDetail,
+    fImport: (m) => x.importModal(m, "Flesh and Blood", "fImportFile", "fImportPaste", "fImportTarget", "fImportGo", F.user.binders,
+      "CSV with a header (quantity, name, pitch or colour, card id such as WTR158, foiling, edition: Fabrary, TCGplayer and similar), JSON (a list of name, pitch, id, quantity, foiling), or a text list like \"3x Snatch (Red)\" or \"1 Snatch (Red) WTR158 Rainbow Foil\". A name without a colour is skipped when the card comes in red, yellow and blue."),
     fBackupPreview: (m) => `<h2>Replace your Flesh and Blood data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards.</p>
       <p class="muted">Now you have ${F.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}
@@ -296,7 +300,23 @@ export function install(x) {
       await commit(addToBinder(F.user, bid, id, d, F.db));
       renderModal();
     },
-    fNewBinder: () => { S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "fCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
+    fNewBinderMenu: (el) => openMenu(el, [["New binder", "fNewBinder"], ["Import collection (CSV, JSON, TXT)", "fImport"]]),
+    fImport: () => { closeMenu(); S.modal = { kind: "fImport" }; renderModal(); },
+    fImportPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
+    fImportTarget: (el) => { S.modal.target = el.dataset.id; },
+    fImportGo: async () => {
+      const m = S.modal, r = m.result, tgt = m.target ?? "new";
+      let user = F.user, bid;
+      if (tgt === "new" || !user.binders.some((b) => String(b.id) === String(tgt))) {
+        const b = { id: newId(), name: "Imported collection", trade: false, sort: "CLASS", slots: [] };
+        user = { ...user, binders: [...user.binders, b] }; bid = b.id;
+      } else bid = Number(tgt);
+      for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, F.db);
+      closeModal();
+      await commit(user, "import collection");
+      toast(`Imported ${Object.values(r.add).reduce((a, n) => a + n, 0)} cards`);
+    },
+    fNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "fCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     fOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.ftarget = Number(el.dataset.id); render(); },
     fBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "fBinderTrade"], ["Copy card list", "fBinderCopy"], ["Save for offline", "fBinderOffline"], ["Rename", "fBinderRename"], ["Delete binder", "fBinderDelete"]]); },
     fBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
@@ -312,7 +332,7 @@ export function install(x) {
     fBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "fRenameBinder" }; renderModal(); },
     fBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "fDeleteBinder" }; renderModal(); },
 
-    fMenu: (el) => openMenu(el, [["Backup & restore", "fOpenBackup"], ["About and data", "fAbout"]]),
+    fMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "fOpenBackup"], ["About and data", "fAbout"]]),
     fOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     fAbout: () => {
       closeMenu();
@@ -320,7 +340,7 @@ export function install(x) {
       S.modal = { kind: "info", title: "About The Collector (Flesh and Blood)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${F.db.cards.length.toLocaleString()} cards, ${F.db.keyCard.size.toLocaleString()} printings in ${F.db.sets.length} sets, from The FaB Cube's open card data, updated with each site update.</p>
         <p class="muted">${np ? `Prices: Cardmarket trend in euros${F.db.priceDate ? ", from " + esc(F.db.priceDate.slice(0, 10)) : ""}. They are per card and colour, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for rainbow foils. Cold and gold foils have no price yet.` : "Prices: not available yet."}</p>
-        <p class="muted">Your Flesh and Blood binders are stored only in this browser on this device, separately from your other games. They don't sync to other devices yet; use Backup &amp; restore to move them.</p>` };
+        <p class="muted">Your Flesh and Blood binders are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },
     fExport: async () => {
@@ -355,7 +375,18 @@ export function install(x) {
     fCardsQ: (v) => { F.cards.q = v; F.cards.limit = 60; x.rerenderKeepFocus(); },
     fBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
   };
+  function readImport(text) {
+    try { S.modal.result = importFabCollection(text, F.db, parseCsv); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
   const changes = {
+    fImportFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
+      S.modal.paste = null; readImport(await f.text());
+    },
     fClass: (v) => { F.cards.cls = v; F.cards.limit = 60; render(); },
     fType: (v) => { F.cards.type = v; F.cards.limit = 60; render(); },
     fDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.ftarget = Number(v); renderModal(); },
@@ -379,5 +410,5 @@ export function install(x) {
       apply: (from, to) => commit({ ...F.user, binders: F.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
 
-  return { dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { reload, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

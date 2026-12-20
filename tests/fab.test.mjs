@@ -47,3 +47,19 @@ test("card data, filters, sorting", { skip: !have }, () => {
   // double-sided cards keep their back picture on the front printing
   assert.ok(db.cards.some((c) => c.prints.some((p) => p.back)));
 });
+
+test("collection import: text, CSV and JSON", { skip: !have }, async () => {
+  const { importFabCollection, fabFind } = await import("../js/fab-logic.js");
+  const { parseCsv } = await import("../js/logic.js");
+  const db = new FabDb(JSON.parse(readFileSync(file)));
+  const snatchRed = db.cards.find((c) => c.name === "Snatch" && c.pitch === 1);
+  const r = importFabCollection("3x Snatch (Red)\n1 Snatch\n2 Not a real card (Blue)", db, parseCsv);
+  assert.equal(r.add[snatchRed.def], 3);
+  assert.equal(r.unmatched.length, 2); // "Snatch" alone is red, yellow or blue
+  const p = snatchRed.prints.find((x) => x.foil === "R");
+  if (p) assert.equal(fabFind(db, { name: "Snatch", pitch: "red", id: p.id, foil: "R" }), importFabCollection(`1 Snatch (Red) ${p.id} Rainbow Foil`, db, parseCsv) && Object.keys(importFabCollection(`1 Snatch (Red) ${p.id} Rainbow Foil`, db, parseCsv).add)[0]);
+  const csv = importFabCollection(`Quantity,Name,Pitch\n2,Snatch,1\n1,"Snatch (Blue)",`, db, parseCsv);
+  assert.equal(Object.values(csv.add).reduce((a, n) => a + n, 0), 3);
+  const js = importFabCollection(JSON.stringify([{ name: "Snatch", pitch: "yellow", quantity: 4 }]), db, parseCsv);
+  assert.equal(Object.values(js.add)[0], 4);
+});
