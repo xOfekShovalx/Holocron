@@ -1181,6 +1181,7 @@ async function start() {
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
     S.prefs.mVisual = !!(await store.getPref("mVisual"));
+    S.prefs.fVisual = !!(await store.getPref("fVisual"));
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {

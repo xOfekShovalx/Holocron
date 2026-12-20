@@ -5,7 +5,9 @@
 Run during each site deploy (the output is not committed). Writes into fab/:
   cards.json   {"sets": [[code, name, date]] newest first,
                 "cards": [[name, pitch, cost, power, defense, health, intellect, type_text, text, classes, talents,
-                           sideways, [[key, rarity, image, back_image, artist, tcgplayer_id], ...]]]}
+                           sideways, [[key, rarity, image, back_image, artist, tcgplayer_id], ...], legal, flags]]}
+               legal: Classic Constructed, Blitz, Silver Age; l legal, b banned, x living legend, n not legal.
+               flags: y young hero, h hybrid card (either class set can be used).
                pitch: 1 red, 2 yellow, 3 blue, 0 none. classes and talents: "/"-joined.
                key: printing id + edition + foiling + art variations, e.g. "MST131.NS", "MST095.NCFA".
                image: path under the picture server's media/cards/large/ folder ("MST131.webp"), or under
@@ -60,6 +62,14 @@ def printing_key(p):
     return f"{p['id']}.{p.get('edition') or 'N'}{p.get('foiling') or 'S'}{''.join(p.get('art_variations') or [])}"
 
 
+def legal(c):
+    """One letter per format (Classic Constructed, Blitz, Silver Age): l legal, b banned, x living legend, n not legal."""
+    out = ""
+    for f, ll in (("cc", "cc_living_legend"), ("blitz", "blitz_living_legend"), ("silver_age", None)):
+        out += "b" if c.get(f + "_banned") else "x" if ll and c.get(ll) else "l" if c.get(f + "_legal") else "n"
+    return out
+
+
 def build_cards(cards_json, sets_json):
     sets = []
     for s in sets_json:
@@ -87,7 +97,8 @@ def build_cards(cards_json, sets_json):
         cards.append([
             c["name"], PITCH.get(c.get("color") or "", 0), c.get("cost") or "", c.get("power") or "", c.get("defense") or "",
             c.get("health") or "", c.get("intelligence") or "", c.get("type_text") or "", c.get("functional_text_plain") or "",
-            "/".join(cls), "/".join(tal), 1 if c.get("played_horizontally") else 0, rows,
+            "/".join(cls), "/".join(tal), 1 if c.get("played_horizontally") else 0, rows, legal(c),
+            ("y" if "Young" in types else "") + ("h" if " / " in (c.get("type_text") or "").split(" - ")[0] else ""),
         ])
         for j, r in enumerate(rows):
             if r[0] in owner:  # the same key twice: keep both, the second with a number

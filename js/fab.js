@@ -3,6 +3,7 @@
 import {
   FabDb, IMG, PITCH_NAMES, RARITY, SORT_MODES, TYPES, versionLabel, classGroup, sortSlots, layoutSlots, ownedMap, ownedByCard,
   addToBinder, cardMatches, pitchOk, encodeFab, decodeFab, checkFab, importFabCollection,
+  FORMATS, legality, legalIn, isArena, copiesAllowed, fitsHero, deckCounts, deckIssues, deckNeeds, deckText, importFabDeck,
 } from "./fab-logic.js";
 import { moveSlot, parseCsv } from "./logic.js";
 
@@ -155,6 +156,13 @@ export function install(x) {
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="fAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
+      ${m.deckKey && deck() ? (() => {
+        const cur = F.db.printing(m.deckKey), isHero = deck().hero === m.deckKey;
+        return `<div class="panel"><b>In this deck${isHero ? " (hero)" : ""}:</b> ${esc(F.db.set.get(cur.set)?.name || cur.set)} ${esc(cur.id)}${versionLabel(m.deckKey) ? " · " + esc(versionLabel(m.deckKey)) : ""}
+          <div class="row wrap mt6">${sel !== m.deckKey ? `<button class="btn sec" data-act="fDeckUsePrint" data-k="${esc(sel)}">Use the printing shown</button>` : ""}
+          ${isHero ? "" : `<button class="btn sec" data-act="fDeckRemove">Remove from deck</button>`}</div>
+          <p class="small m4">Tap another printing above to pick it, then "Use the printing shown".</p></div>`;
+      })() : ""}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="fDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/FleshAndBlood/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
@@ -220,19 +228,115 @@ export function install(x) {
     return html;
   }
 
+  // ---------------------------------------------------------- decks (Classic Constructed, Blitz, Silver Age)
+
+  const deck = () => F.user.decks.find((d) => d.id === S.view?.id);
+  const editDeck = (id, fn) => commit({ ...F.user, decks: F.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
+  const sizeText = (d) => { const f = FORMATS[d.format], { deck: n, pool } = deckCounts(d, F.db); return `${n}/${f.exact || f.min + "+"} · ${pool}/${f.pool} with weapons and equipment`; };
+
+  function tabDecks() {
+    const own = ownedByCard(F.user, F.db);
+    return `<h2>Decks</h2>${F.user.decks.map((d) => {
+      const hero = d.hero && F.db.cardOf(d.hero), issues = deckIssues(d, F.db).length;
+      const miss = deckNeeds(d, F.db, own).reduce((a, y) => a + y.missing, 0);
+      return `<div class="list-item" data-act="fOpenDeck" data-id="${d.id}">
+        <div class="lead">${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[d.format].name)} · ${esc(hero?.name || "No hero yet")}</div>
+        <div class="stat">${esc(sizeText(d).split(" · ")[0])} cards${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div></div>`;
+    }).join("") || `<p class="muted">No decks yet. Make one by choosing a format and a hero, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`}
+    <button class="fab" data-act="fNewDeckMenu">+ New deck</button>`;
+  }
+
+  function viewDeck() {
+    const d = deck();
+    if (!d) { S.view = null; return tabDecks(); }
+    const f = FORMATS[d.format], hero = d.hero && F.db.cardOf(d.hero), own = ownedByCard(F.user, F.db);
+    const needs = deckNeeds(d, F.db, own), missOf = new Map(needs.map((y) => [y.c.i, y.missing]));
+    const miss = needs.reduce((a, y) => a + y.missing, 0), issues = deckIssues(d, F.db);
+    const rows = Object.entries(d.cards).map(([k, n]) => ({ k, n, c: F.db.cardOf(k) })).filter((y) => y.c).sort((a, b) => a.c.name.localeCompare(b.c.name));
+    const groups = [["Weapons and equipment", rows.filter((y) => isArena(y.c))], ...[1, 2, 3, 0].map((p) => [p ? `${PITCH_NAMES[p]} (pitch ${p})` : "No pitch", rows.filter((y) => !isArena(y.c) && y.c.pitch === p)])].filter(([, r]) => r.length);
+    const val = value([...(d.hero ? [{ id: d.hero, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
+    const vis = S.prefs.fVisual;
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="fDeckMenu" aria-label="Deck options">⋮</button></div>
+      <div class="row mt8"><div class="w120" ${hero ? `data-act="fOpenDeckCard" data-k="${esc(d.hero)}"` : ""}>${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
+        <div class="grow"><div class="muted">${esc(f.name)}${hero ? ` · ${esc(hero.name)}` : ""}</div>
+          ${hero ? `<div class="small">${esc([hero.life && `life ${hero.life}`, hero.intellect && `intellect ${hero.intellect}`].filter(Boolean).join(" · "))}</div>` : ""}
+          <button class="txt" data-act="fPickHero">${hero ? "Change hero" : "Choose a hero"}</button><br>
+          <button class="txt" data-act="fDeckFormat">Change format</button></div></div>
+      <div class="row wrap mt8"><b class="${issues.some((i) => /cards;|at most \d+$/.test(i)) ? "warn" : "ok"}">${esc(sizeText(d))}</b></div>
+      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="fShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="fAddDeckToBinder">+ Add to collection</button></div>
+      <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(f.name)} rules.</p>`}
+      <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="fDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="fDeckVisual" data-v="1">Visual</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="fDeckAdd">+ Add cards</button></div>
+      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
+        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="fOpenDeckCard" data-k="${esc(k)}"><div class="rel">${slotImg(k)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+        : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="fOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dot(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${S.prefs.prices ? `<span class="rprice">${eur(F.db.price(k)[0])}</span>` : ""}
+          <button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a deck list from the Decks tab.</p>`}`;
+  }
+
+  /** Search for a deck: heroes for the format, or cards that fit the hero and are legal in the format. */
+  function modalPick(m) {
+    const q = (m.q || "").trim().toLowerCase();
+    const d = F.user.decks.find((y) => y.id === m.deckId);
+    const fmt = d?.format || m.format || "cc", f = FORMATS[fmt];
+    const hero = d?.hero && F.db.cardOf(d.hero);
+    const ok = (c) => (m.mode === "hero" ? c.hero && c.young === f.young && legalIn(c, fmt) : !c.hero && !/\btoken\b/.test(c.ltype) && legalIn(c, fmt) && fitsHero(hero, c));
+    const pitch = m.pitch || [];
+    const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+    const list = F.db.cards.filter((c) => ok(c) && pitchOk(c, pitch) && (!q || c.lname.includes(q) || c.ltype.includes(q) || (m.mode === "add" && c.ltext.includes(q))))
+      .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, m.mode === "hero" ? 200 : 80).map((y) => y[1]);
+    const inDeck = (c) => (d ? Object.entries(d.cards).filter(([k]) => F.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0) : 0);
+    const title = m.mode === "hero" ? `Choose a ${f.young ? "young" : "adult"} hero (${f.name})` : "Add cards";
+    const hint = m.mode === "hero" ? "Heroes legal in this format." : `Only cards legal in ${f.name} that fit ${hero ? hero.name + "'s class and talent (and Generic)" : "any hero"}. Tap a card to add one.`;
+    return `<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p>
+      <input type="search" id="fPickQ" placeholder="Search name, type${m.mode === "add" ? " or rules text" : ""}" value="${esc(m.q || "")}" data-input="fPickQ" autocomplete="off">
+      ${m.mode === "add" ? pitchFilter(pitch, "fPickPitch", "mt6") : ""}
+      <div class="${m.mode === "hero" ? "grid mt8" : "mt8"}">${list.map((c) => m.mode === "hero"
+        ? `<div class="tile" data-act="fPickGo" data-c="${c.i}"><div class="rel">${cardImg(c)}</div><div class="nm">${esc(c.name)}</div></div>`
+        : `<div class="drow" data-act="fPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dot(c)} <span class="set">${esc(c.type)}</span></span>${inDeck(c) ? `<b>${inDeck(c)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
+  }
+
+  function modalDeckImport(m) {
+    const r = m.result, hero = r?.hero && F.db.cardOf(r.hero);
+    const count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
+    return `<h2>Import a deck</h2>
+      <p class="muted">Paste a deck list: Fabrary's text export, or lines like "3x Snatch (red)". Put the hero on a "Hero: …" line or as a "1x" line; the format comes from a "Format: …" line or the hero.</p>
+      <textarea id="importText" placeholder="Hero: Dorinthea Ironsong&#10;Format: Classic Constructed&#10;1x Dawnblade&#10;3x Snatch (red)">${esc(m.paste || "")}</textarea>
+      <div class="row mt6"><button class="btn sec" data-act="fDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,text/plain" hidden data-change="fDeckFile"></label></div>
+      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+      ${r ? `<div class="panel mt8"><b>${count} cards</b> · ${esc(FORMATS[r.format || "cc"].name)} · hero: ${hero ? esc(hero.name) : `<span class="warn">none found (choose it after importing)</span>`}
+          ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
+        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || r.name || hero?.name || "Imported deck")}" class="mt8">
+        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="fDeckImportGo">Create deck</button></div>`
+      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+  }
+
+  function modalMissing(m) {
+    const d = F.user.decks.find((y) => y.id === m.deckId);
+    const list = deckNeeds(d, F.db, ownedByCard(F.user, F.db)).filter((y) => y.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
+    return `<h2>Missing cards (${list.reduce((a, y) => a + y.missing, 0)})</h2><p class="muted">Any printing you own of the same card and colour counts.</p>
+      ${list.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="fOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dot(y.c)}</span></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="fCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
   // ---------------------------------------------------------- backup page
 
   function viewBackup() {
     const v = S.view;
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Flesh and Blood backup &amp; restore</h2></div>
       <div class="panel"><h3 class="mt0">Export backup</h3>
-        <p class="muted">Saves your Flesh and Blood binders to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
+        <p class="muted">Saves your Flesh and Blood binders and decks to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
         <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
         <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
         <p class="muted" id="pwmsg"></p>
         <button class="btn" data-act="fExport" id="expbtn">Export backup</button></div>
       <div class="panel"><h3 class="mt0">Import backup</h3>
-        <p class="muted">Replaces your Flesh and Blood binders with the backup. Your current data is kept as an earlier version first.</p>
+        <p class="muted">Replaces your Flesh and Blood binders and decks with the backup. Your current data is kept as an earlier version first.</p>
         <label class="btn sec u-if">Choose backup file<input type="file" accept=".json,application/json,text/plain" hidden data-change="fBackupFile"></label>
         ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
           <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
@@ -258,16 +362,19 @@ export function install(x) {
   function main() {
     if (F.err) return `<p class="loading">${esc(F.err)}</p>`;
     if (!F.db || !F.user) { load(); return `<p class="loading">Loading Flesh and Blood cards…</p>`; }
-    if (S.view) return ({ binder: viewBinder, backup: viewBackup }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders }[S.tab] || tabCards)();
+    if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
   }
 
   const modals = {
     fDetail: modalDetail,
+    fPick: modalPick,
+    fDeckImport: modalDeckImport,
+    fMissing: modalMissing,
     fImport: (m) => x.importModal(m, "Flesh and Blood", "fImportFile", "fImportPaste", "fImportTarget", "fImportGo", F.user.binders,
       "CSV with a header (quantity, name, pitch or colour, card id such as WTR158, foiling, edition: Fabrary, TCGplayer and similar), JSON (a list of name, pitch, id, quantity, foiling), or a text list like \"3x Snatch (Red)\" or \"1 Snatch (Red) WTR158 Rainbow Foil\". A name without a colour is skipped when the card comes in red, yellow and blue."),
-    fBackupPreview: (m) => `<h2>Replace your Flesh and Blood data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards.</p>
-      <p class="muted">Now you have ${F.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
+    fBackupPreview: (m) => `<h2>Replace your Flesh and Blood data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
+      <p class="muted">Now you have ${F.user.binders.length} binders and ${F.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="fBackupReplace">Replace</button></div>`,
   };
@@ -332,6 +439,78 @@ export function install(x) {
     fBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "fRenameBinder" }; renderModal(); },
     fBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "fDeleteBinder" }; renderModal(); },
 
+    fNewDeckMenu: (el) => openMenu(el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Import a deck list", "fDeckImportOpen"]]),
+    fNewDeck: (el) => { closeMenu(); S.modal = { kind: "fPick", mode: "hero", format: el.dataset.f, q: "", create: true }; renderModal(); },
+    fDeckImportOpen: () => { closeMenu(); S.modal = { kind: "fDeckImport" }; renderModal(); $("#importText")?.focus(); },
+    fDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
+    fDeckImportGo: async () => {
+      const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
+      const d = { id: newId(), name: name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+      closeModal();
+      await commit({ ...F.user, decks: [d, ...F.user.decks] }, "import deck");
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    fOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+    fOpenDeckCard: (el) => { const k = el.dataset.k, c = F.db.cardOf(k); if (!c) return; S.modal = { kind: "fDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
+    fPickHero: () => { S.modal = { kind: "fPick", mode: "hero", q: "", deckId: S.view.id }; renderModal(); },
+    fDeckAdd: () => { S.modal = { kind: "fPick", mode: "add", q: "", deckId: S.view.id }; renderModal(); $("#fPickQ")?.focus(); },
+    fPickPitch: (el) => { const a = S.modal.pitch || (S.modal.pitch = []), k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); renderModal(); },
+    fPickGo: async (el) => {
+      const m = S.modal, c = F.db.cards[Number(el.dataset.c)], k = c.def;
+      if (m.create) {
+        const d = { id: newId(), name: c.name.split(",")[0].slice(0, 60), format: m.format, hero: k, cards: {} };
+        closeModal(); await commit({ ...F.user, decks: [d, ...F.user.decks] });
+        S.view = { type: "deck", id: d.id }; render(); return;
+      }
+      const id = m.deckId;
+      if (m.mode === "hero") { closeModal(); await editDeck(id, (d) => ({ ...d, hero: k })); return; }
+      const d = F.user.decks.find((y) => y.id === id);
+      const have = Object.entries(d.cards).find(([kk]) => F.db.cardOf(kk)?.i === c.i);
+      const n = have ? have[1] : 0, max = copiesAllowed(c, d.format);
+      if (n >= max) { toast(`${c.name}: ${max === 1 ? "only 1 copy" : `at most ${max} copies`} in ${FORMATS[d.format].name}`); return; }
+      await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [have ? have[0] : k]: n + 1 } }));
+      const { deck: nd } = deckCounts(F.user.decks.find((y) => y.id === id), F.db);
+      toast(`Added ${c.name}${c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : ""} · ${nd} in the deck`);
+      renderModal(); $("#fPickQ")?.focus();
+    },
+    fDeckCount: (el) => {
+      const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = F.db.cardOf(k);
+      if (dd > 0 && (d.cards[k] || 0) >= copiesAllowed(c, d.format)) { toast(`At most ${copiesAllowed(c, d.format)} in ${FORMATS[d.format].name}`); return; }
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
+    },
+    fDeckUsePrint: (el) => {
+      const from = S.modal.deckKey, to = el.dataset.k;
+      S.modal.deckKey = to; S.modal.key = to;
+      editDeck(S.view.id, (y) => {
+        if (y.hero === from) return { ...y, hero: to };
+        const cards = { ...y.cards }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...y, cards };
+      });
+      toast("The deck now uses this printing"); renderModal();
+    },
+    fDeckRemove: () => { const k = S.modal.deckKey; closeModal(); editDeck(S.view.id, (y) => { const cards = { ...y.cards }; delete cards[k]; return { ...y, cards }; }); },
+    fDeckVisual: (el) => { S.prefs.fVisual = el.dataset.v === "1"; store.setPref("fVisual", S.prefs.fVisual); render(); },
+    fDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(deck().format === k ? "✓ " : "") + f.name, "fSetFormat", `data-f="${k}"`])),
+    fSetFormat: (el) => { closeMenu(); editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
+    fShowMissing: () => { S.modal = { kind: "fMissing", deckId: S.view.id }; renderModal(); },
+    fCopyMissing: () => {
+      const d = F.user.decks.find((y) => y.id === S.modal.deckId);
+      copy(deckNeeds(d, F.db, ownedByCard(F.user, F.db)).filter((y) => y.missing).map((y) => `${y.missing} ${nameOf(y.c)}`).join("\n"), "Missing cards copied. In Cardmarket: Wants > Add Deck List, then paste.");
+    },
+    fAddDeckToBinder: async () => {
+      const d = deck(), need = deckNeeds(d, F.db, ownedByCard(F.user, F.db)).filter((y) => y.missing);
+      if (!need.length) { toast("You already own every card in this deck"); return; }
+      const b = ensureBinder();
+      let user = F.user;
+      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, F.db);
+      await commit(user, "add deck to collection");
+      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
+    },
+    fDeckMenu: (el) => openMenu(el, [["Copy deck list (Fabrary)", "fDeckCopy"], ["Save for offline", "fDeckOffline"], ["Rename", "fDeckRename"], ["Delete deck", "fDeckDelete"]]),
+    fDeckCopy: () => { closeMenu(); copy(deckText(deck(), F.db), "Deck list copied"); },
+    fDeckOffline: () => { closeMenu(); const d = deck(); offline.open(fabSpec(`fab:deck:${d.id}`, d.name, [d.hero, ...Object.keys(d.cards)].filter(Boolean))); },
+    fDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "fRenameDeck" }; renderModal(); },
+    fDeckDelete: () => { closeMenu(); const d = deck(); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "fDeleteDeck" }; renderModal(); },
+
     fMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "fOpenBackup"], ["About and data", "fAbout"]]),
     fOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     fAbout: () => {
@@ -340,7 +519,7 @@ export function install(x) {
       S.modal = { kind: "info", title: "About The Collector (Flesh and Blood)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${F.db.cards.length.toLocaleString()} cards, ${F.db.keyCard.size.toLocaleString()} printings in ${F.db.sets.length} sets, from The FaB Cube's open card data, updated with each site update.</p>
         <p class="muted">${np ? `Prices: Cardmarket trend in euros${F.db.priceDate ? ", from " + esc(F.db.priceDate.slice(0, 10)) : ""}. They are per card and colour, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for rainbow foils. Cold and gold foils have no price yet.` : "Prices: not available yet."}</p>
-        <p class="muted">Your Flesh and Blood binders are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
+        <p class="muted">Your Flesh and Blood binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },
     fExport: async () => {
@@ -365,22 +544,36 @@ export function install(x) {
   const prompts = {
     fCreateBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "CLASS", slots: [] }; commit({ ...F.user, binders: [...F.user.binders, b] }); },
     fRenameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
+    fRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
+    fDeleteDeck: async () => { const id = S.view.id; S.view = null; await commit({ ...F.user, decks: F.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     fDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...F.user, binders: F.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     fRestoreGo: async (m) => { try { await commit(resortAll(decodeFab(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    fPickQ: (v) => { S.modal.q = v; renderModal(); },
     fPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     fCardsQ: (v) => { F.cards.q = v; F.cards.limit = 60; x.rerenderKeepFocus(); },
     fBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
   };
+  function readDeck(text) {
+    try { S.modal.result = importFabDeck(text, F.db); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
   function readImport(text) {
     try { S.modal.result = importFabCollection(text, F.db, parseCsv); S.modal.error = null; }
     catch (e) { S.modal.result = null; S.modal.error = e.message; }
     renderModal();
   }
   const changes = {
+    fDeckFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 2e6) { S.modal.error = "That file is too big for a deck list"; renderModal(); return; }
+      S.modal.paste = await f.text(); readDeck(S.modal.paste);
+    },
     fImportFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
@@ -410,5 +603,5 @@ export function install(x) {
       apply: (from, to) => commit({ ...F.user, binders: F.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
 
-  return { reload, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { reload, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

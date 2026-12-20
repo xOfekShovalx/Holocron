@@ -41,6 +41,8 @@ Pick the game from the menu at the top (Star Wars, Magic, Flesh and Blood). Fles
 [The FaB Cube](https://github.com/the-fab-cube/flesh-and-blood-cards) open card data, built at deploy time by `tools/build_fab.py`
 into `fab/` (not committed); pictures load from Legend Story Studios' public picture server. Prices are Cardmarket trend prices in euros,
 per card and colour (not per printing). Flesh and Blood binders are kept separately from the other games, sync with Account & sync, and
-have their own backup. Collections import from CSV, JSON or text lists.
+have their own backup. Collections import from CSV, JSON or text lists. Decks follow the official
+Classic Constructed, Blitz and Silver Age rules (hero, class and talent, copies, deck and card-pool size) and import and
+export Fabrary-style text lists.
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios.

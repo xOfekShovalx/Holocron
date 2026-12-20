@@ -46,11 +46,12 @@ export class FabDb {
     this.prices = prices?.p || {};
     this.priceDate = prices?.createdAt || "";
     this.cards = json.cards.map((a, i) => {
-      const [name, pitch, cost, power, defense, life, intellect, type, text, classes, talents, side, rows] = a;
+      const [name, pitch, cost, power, defense, life, intellect, type, text, classes, talents, side, rows, legal = "lll", flags = ""] = a;
       const prints = rows.map(([key, rarity, img, back, artist, tcg]) => ({ key, rarity, img, back, artist, tcg, ...parseKey(key) }));
       const c = {
         i, name, pitch, cost, power, defense, life, intellect, type, text, classes: classes.split("/"), talents: talents ? talents.split("/") : [],
         side: !!side, prints, lname: name.toLowerCase(), ltype: type.toLowerCase(), ltext: text.toLowerCase(), kind: KIND(type.toLowerCase()),
+        legal, young: flags.includes("y"), hybrid: flags.includes("h"), hero: /\bhero\b/i.test(type.split(" - ")[0]) && !/demi-hero/i.test(type),
       };
       for (const p of prints) { p.card = c; this.keyCard.set(p.key, p); }
       const best = [...prints].sort((x, y) => this.score(y) - this.score(x))[0];
@@ -153,7 +154,7 @@ export function encodeFab(u) {
   return JSON.stringify({
     format: "collector-fab", version: 1,
     binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
-    decks: [],
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, hero: d.hero, cards: d.cards })),
   });
 }
 export function decodeFab(text) {
@@ -165,14 +166,18 @@ export function decodeFab(text) {
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "CLASS",
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 40).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
     })),
-    decks: [],
+    decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
+      id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: FORMATS[d.format] ? d.format : "cc",
+      hero: typeof d.hero === "string" && d.hero.length < 40 ? d.hero : null,
+      cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 40 && Number(n) > 0).slice(0, 300).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)])),
+    })),
   };
 }
 export function checkFab(u, db) {
   if (u.binders.length > 500) throw new Error("The backup has too many binders");
   if (u.binders.reduce((a, b) => a + b.slots.length, 0) > 200000) throw new Error("The backup has too many cards");
   const ids = u.binders.flatMap((b) => b.slots.map((s) => s.id));
-  return { binders: u.binders.length, cards: u.binders.reduce((a, b) => a + b.slots.reduce((x, s) => x + s.qty, 0), 0), unknown: ids.filter((i) => !db.cardOf(i)).length };
+  return { binders: u.binders.length, cards: u.binders.reduce((a, b) => a + b.slots.reduce((x, s) => x + s.qty, 0), 0), decks: (u.decks || []).length, unknown: ids.filter((i) => !db.cardOf(i)).length };
 }
 
 // ---------------------------------------------------------------- collection import
@@ -263,5 +268,103 @@ export function importFabCollection(text, db, parseCsv) {
     rest = rest.replace(/\(?\b(red|yellow|blue)\b\)?\s*$/i, (_, w) => { pitch = w; return ""; }).replace(/[\[\]()]/g, " ").replace(/\s+/g, " ").trim();
     take({ name: rest, pitch, id, qty: m[1], foil, edition }, line.replace(/^\d+\s*x?\s+/i, ""));
   }
+  return out;
+}
+
+// ---------------------------------------------------------------- decks
+// Official tournament rules (rules.fabtcg.com, Tournament Rules and Policy section 7, read December 2026).
+// Card-pool = deck cards plus arena cards (weapons and equipment); the hero isn't counted.
+export const FORMATS = {
+  cc: { name: "Classic Constructed", short: "CC", young: false, min: 60, exact: null, pool: 80, copies: 3, li: 0 },
+  blitz: { name: "Blitz", short: "Blitz", young: true, min: 40, exact: 40, pool: 52, copies: 1, li: 1 },
+  sage: { name: "Silver Age", short: "Silver Age", young: true, min: 40, exact: 40, pool: 55, copies: 2, li: 2 },
+};
+const LEGAL_WORDS = { l: "Legal", b: "Banned", x: "Living Legend", n: "Not legal" };
+export const legality = (c, f) => LEGAL_WORDS[c.legal[FORMATS[f].li]] || "Not legal";
+export const legalIn = (c, f) => c.legal[FORMATS[f].li] === "l";
+/** Weapons and equipment start in the arena; they count toward the card-pool but not the deck. */
+export const isArena = (c) => c.kind === 1 || c.kind === 2;
+/** Cards with Legendary may only have 1 copy. */
+export const copiesAllowed = (c, f) => (/(^|\n)legendary\b/.test(c.ltext) ? 1 : FORMATS[f].copies);
+const supers = (c) => [...c.classes.filter((k) => k !== "Generic"), ...c.talents];
+/** Can this card go in a deck led by this hero? Its classes and talents must all be the hero's (Generic fits all);
+ * a hybrid card ("Brute / Warrior") needs only one of its classes. */
+export function fitsHero(hero, c) {
+  if (!hero) return true;
+  const hs = new Set(supers(hero));
+  if (!c.talents.every((t) => hs.has(t))) return false;
+  const cls = c.classes.filter((k) => k !== "Generic");
+  return c.hybrid ? cls.some((k) => hs.has(k)) : cls.every((k) => hs.has(k));
+}
+export function deckCounts(d, db) {
+  let deck = 0, arena = 0;
+  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (!c) continue; if (isArena(c)) arena += n; else deck += n; }
+  return { deck, arena, pool: deck + arena };
+}
+/** Problems that would make the deck illegal in its format, in plain words. */
+export function deckIssues(d, db) {
+  const f = FORMATS[d.format] || FORMATS.cc, out = [];
+  const hero = d.hero && db.cardOf(d.hero);
+  if (!hero) out.push("No hero chosen yet");
+  else {
+    if (f.young && !hero.young) out.push(`${f.name} needs a young hero; ${hero.name} is an adult hero`);
+    if (!f.young && hero.young) out.push(`${f.name} needs an adult hero; ${hero.name} is a young hero`);
+    if (!legalIn(hero, d.format)) out.push(`${hero.name}: ${legality(hero, d.format).toLowerCase()} in ${f.name}`);
+  }
+  const per = new Map();
+  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
+  for (const [c, n] of per) {
+    const nm = c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
+    if (!legalIn(c, d.format)) out.push(`${nm}: ${legality(c, d.format).toLowerCase()} in ${f.name}`);
+    if (hero && !fitsHero(hero, c)) out.push(`${nm} isn't ${hero.name}'s class or talent`);
+    if (n > copiesAllowed(c, d.format)) out.push(`${nm}: ${n} copies, at most ${copiesAllowed(c, d.format)}`);
+    if (c.hero || /\btoken\b/.test(c.ltype)) out.push(`${nm} can't be in a deck`);
+  }
+  const { deck, pool } = deckCounts(d, db);
+  if (f.exact && deck !== f.exact) out.push(`The deck has ${deck} cards; ${f.name} needs exactly ${f.exact}`);
+  if (!f.exact && deck < f.min) out.push(`The deck has ${deck} cards; ${f.name} needs at least ${f.min}`);
+  if (pool > f.pool) out.push(`${pool} cards with weapons and equipment; ${f.name} allows at most ${f.pool}`);
+  return out;
+}
+/** [{c, key, n, owned, missing}] for a deck: owned counts any printing of the same card (name and pitch). */
+export function deckNeeds(d, db, own) {
+  const by = new Map();
+  for (const [k, n] of [...(d.hero ? [[d.hero, 1]] : []), ...Object.entries(d.cards)]) {
+    const c = db.cardOf(k); if (!c) continue;
+    const x = by.get(c.i) || { c, key: k, n: 0 }; x.n += n; by.set(c.i, x);
+  }
+  return [...by.values()].map((x) => { const o = own.get(x.c.i) || 0; return { ...x, owned: o, missing: Math.max(0, x.n - o) }; });
+}
+/** Deck list as text (Fabrary style), which the importer below reads back. */
+export function deckText(d, db) {
+  const nm = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch].toLowerCase()})` : "");
+  const rows = Object.entries(d.cards).map(([k, n]) => [db.cardOf(k), n]).filter(([c]) => c).sort((a, b) => (a[0].pitch || 9) - (b[0].pitch || 9) || a[0].name.localeCompare(b[0].name));
+  const hero = d.hero && db.cardOf(d.hero);
+  return [`Name: ${d.name}`, hero ? `Hero: ${hero.name}` : "", `Format: ${FORMATS[d.format]?.name || ""}`, "",
+    "Arena cards", ...rows.filter(([c]) => isArena(c)).map(([c, n]) => `${n}x ${nm(c)}`), "",
+    "Deck cards", ...rows.filter(([c]) => !isArena(c)).map(([c, n]) => `${n}x ${nm(c)}`)].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n").trim();
+}
+/** Reads a deck list: "Hero: …", "Format: …" and "3x Name (red)" lines (Fabrary, FaBDB and plain lists). */
+export function importFabDeck(text, db) {
+  const out = { hero: null, format: null, name: null, cards: {}, unmatched: [] };
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    let m = /^name\s*:\s*(.+)$/i.exec(line); if (m) { out.name = m[1].trim().slice(0, 60); continue; }
+    m = /^format\s*:\s*(.+)$/i.exec(line); if (m) { const v = m[1].toLowerCase(); out.format = /blitz/.test(v) ? "blitz" : /silver/.test(v) ? "sage" : /classic|cc/.test(v) ? "cc" : out.format; continue; }
+    m = /^hero\s*:\s*(.+)$/i.exec(line);
+    const hm = m ? m[1].trim().toLowerCase() : null;
+    if (hm) { const h = db.cards.find((c) => c.hero && c.lname === hm) || db.cards.find((c) => c.hero && c.lname.startsWith(hm)); if (h) out.hero = h.def; else out.unmatched.push({ label: m[1], count: 1 }); continue; }
+    m = /^(\d+)\s*x?\s+(.+)$/i.exec(line);
+    if (!m) continue;
+    const n = Math.min(99, parseInt(m[1], 10));
+    let name = m[2], pitch = null;
+    name = name.replace(/\s*\((red|yellow|blue)\)\s*$/i, (_, w) => { pitch = w; return ""; }).trim();
+    const k = fabFind(db, { name, pitch });
+    const c = k && db.cardOf(k);
+    if (!c) { out.unmatched.push({ label: m[2], count: n }); continue; }
+    if (c.hero) { out.hero = k; continue; }
+    out.cards[k] = (out.cards[k] || 0) + n;
+  }
+  if (!out.format && out.hero) out.format = db.cardOf(out.hero).young ? "blitz" : "cc";
   return out;
 }

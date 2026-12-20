@@ -63,3 +63,31 @@ test("collection import: text, CSV and JSON", { skip: !have }, async () => {
   const js = importFabCollection(JSON.stringify([{ name: "Snatch", pitch: "yellow", quantity: 4 }]), db, parseCsv);
   assert.equal(Object.values(js.add)[0], 4);
 });
+
+test("decks: hero, class, copies, size and pool rules", { skip: !have }, async () => {
+  const L = await import("../js/fab-logic.js");
+  const db = new FabDb(JSON.parse(readFileSync(file)));
+  const adult = db.cards.find((c) => c.hero && !c.young && c.classes.includes("Warrior") && L.legalIn(c, "cc"));
+  const young = db.cards.find((c) => c.hero && c.young && c.classes.includes("Warrior") && L.legalIn(c, "blitz"));
+  const ninjaCard = db.cards.find((c) => c.classes.join() === "Ninja" && !c.talents.length && !c.hero && L.legalIn(c, "cc"));
+  const generic = db.cards.filter((c) => c.classes.join() === "Generic" && !c.talents.length && !c.hero && !L.isArena(c) && !/token/.test(c.ltype) && L.legalIn(c, "cc") && L.legalIn(c, "blitz") && L.copiesAllowed(c, "cc") === 3);
+  const hybrid = db.cards.find((c) => c.hybrid && c.classes.includes("Warrior") && !c.talents.length);
+  assert.ok(L.fitsHero(adult, generic[0]) && !L.fitsHero(adult, ninjaCard));
+  if (hybrid) assert.ok(L.fitsHero(adult, hybrid));
+  let d = { id: 1, name: "T", format: "cc", hero: adult.def, cards: {} };
+  for (const c of generic.slice(0, 20)) d.cards[c.def] = 3;
+  assert.deepEqual(L.deckIssues(d, db), []);
+  assert.equal(L.deckCounts(d, db).deck, 60);
+  d.cards[generic[0].def] = 4;
+  assert.ok(L.deckIssues(d, db).some((i) => /4 copies, at most 3/.test(i)));
+  d.cards[ninjaCard.def] = 1;
+  assert.ok(L.deckIssues(d, db).some((i) => /class or talent/.test(i)));
+  const b = { ...d, format: "blitz" };
+  assert.ok(L.deckIssues(b, db).some((i) => /young hero/.test(i)));
+  assert.ok(L.deckIssues({ ...b, hero: young.def }, db).some((i) => /exactly 40/.test(i)));
+  // text round trip and save format
+  const back = L.importFabDeck(L.deckText(d, db), db);
+  assert.equal(back.hero, adult.def); assert.equal(back.format, "cc");
+  assert.equal(Object.values(back.cards).reduce((a, n) => a + n, 0), 62);
+  assert.deepEqual(decodeFab(encodeFab({ binders: [], decks: [d] })).decks[0], d);
+});
