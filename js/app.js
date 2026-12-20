@@ -5,6 +5,7 @@ import {
 } from "./logic.js";
 import * as store from "./store.js";
 import { install as installMtg } from "./mtg.js";
+import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -103,6 +104,12 @@ function render() {
   renderMenu();
 }
 // CSP forbids inline style attributes, so sizes are set through the DOM
+/** What "Save for offline" keeps for Star Wars cards: front and back pictures (the card data is always kept). */
+function swuSpec(key, name, ids) {
+  const pics = new Set();
+  for (const id of ids) { const c = id && S.db.byId.get(id); if (!c) continue; pics.add(c.image); if (c.backImage) pics.add(c.backImage); }
+  return { key, name, pics: [...pics], data: [] };
+}
 function applySizes(root) {
   root.querySelectorAll("[data-h]").forEach((e) => { e.style.height = e.dataset.h + "%"; });
 }
@@ -612,7 +619,7 @@ const A = {
   newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"]]),
   newBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
-  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
+  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Save for offline", "binderOffline"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
   binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
   binderShare: async () => {
     closeMenu();
@@ -655,7 +662,9 @@ const A = {
   },
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
-  deckMenu: (el) => openMenu(el, [["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckMenu: (el) => openMenu(el, [["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  binderOffline: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); OFF.open(swuSpec(`swu:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
+  deckOffline: () => { closeMenu(); const d = curDeck(); OFF.open(swuSpec(`swu:deck:${d.id}`, d.name, [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)])); },
   deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
   deckDownload: () => { closeMenu(); const d = curDeck(); download(`${d.name.replace(/[^\w -]+/g, "").trim() || "deck"}.json`, deckExport(d)); },
   deckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: curDeck().name, then: "renameDeck" }; renderModal(); },
@@ -999,7 +1008,10 @@ const SY = installSync({
 
 // ------------------------------------------------------------ Magic side
 
-const M = installMtg({ S, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
+Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
+
+const M = installMtg({ S, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 

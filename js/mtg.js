@@ -12,7 +12,7 @@ const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Pla
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
 
 export function install(x) {
-  const { S, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -92,6 +92,15 @@ export function install(x) {
     const p = M.db.printing(key), c = M.db.cardOf(key);
     return img(p?.img, c?.name || key, { finish });
   };
+  /** What "Save for offline" keeps for Magic cards: the card data, the sets they're from, and their pictures. */
+  async function mtgSpec(key, name, ids) {
+    const keys = [...new Set(ids.filter(Boolean).map((id) => parseSlot(id).key))];
+    const sets = [...new Set(keys.map((k) => parseSlot(k).set))];
+    await Promise.all(sets.map((s) => M.db.load(s, fetchJson).catch(() => null)));
+    const pics = new Set();
+    for (const k of keys) { const p = M.db.printing(k); if (!p?.img) continue; pics.add(IMG(p.img)); if (p.back) pics.add(IMG(p.img, true)); }
+    return { key, name, pics: [...pics], data: ["mtg/cards.json", "mtg/sets.json", ...sets.map((s) => `mtg/sets/${s}.json`)] };
+  }
   const sym = (cost) => esc(cost || "");
   const value = (slots) => {
     let eur = 0, usd = 0;
@@ -621,7 +630,9 @@ export function install(x) {
       const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing);
       copy(list.map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: Wants > Add Deck List, then paste.");
     },
-    mDeckMenu: (el) => openMenu(el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download deck list (.txt)", "mDeckDownload"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
+    mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards)])); },
+    mBinderOffline: () => { closeMenu(); const b = binder(); offline.open(mtgSpec(`mtg:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
+    mDeckMenu: (el) => openMenu(el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download deck list (.txt)", "mDeckDownload"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
     mDeckCopy: () => { closeMenu(); copy(deckText(deck(), M.db), "Deck list copied"); },
     mDeckDownload: () => {
       closeMenu(); const d = deck();
@@ -676,7 +687,7 @@ export function install(x) {
     },
     mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     mOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.mtarget = Number(el.dataset.id); render(); },
-    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
+    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Save for offline", "mBinderOffline"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
     mBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     mBinderCopy: async () => {
       closeMenu();

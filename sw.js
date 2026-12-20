@@ -7,12 +7,13 @@
 const VERSION = "holocron-v1";
 const DATA_CACHE = "collector-data-v1";
 const IMG_CACHE = "collector-img-v1";
+const SAVED = "collector-saved-v1"; // "Save for offline" copies: never trimmed, written by the page (offline.js)
 const MAX_IMAGES = 3000;
 const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmodee.net"]);
-const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/sync.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/sync.js", "js/offline.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
-const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE]);
+const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(Promise.all([
@@ -41,9 +42,11 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
   if (IMG_HOSTS.has(url.hostname)) {
+    // the page downloading for "Save for offline" stores the copy itself
+    if (e.request.cache === "no-store") return;
     // pictures: saved copy first, otherwise download and save it
     e.respondWith(caches.open(IMG_CACHE).then(async (c) => {
-      const hit = await c.match(e.request, { ignoreVary: true });
+      const hit = (await caches.open(SAVED).then((s) => s.match(e.request, { ignoreVary: true }))) || (await c.match(e.request, { ignoreVary: true }));
       if (hit) return hit;
       const r = await fetch(e.request);
       if (r.ok || r.type === "opaque") {
