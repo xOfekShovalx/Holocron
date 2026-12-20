@@ -77,7 +77,8 @@ self.addEventListener("fetch", (e) => {
   } else {
     // app files: cache first, refresh in the background
     e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => {
-      const net = fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); } return r; });
+      // no-cache: ask the site whether the file changed, so the browser's own copy can't hold back an update
+      const net = (e.request.mode === "navigate" ? fetch(e.request) : fetch(e.request, { cache: "no-cache" })).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); } return r; });
       return hit || net;
     }));
   }
