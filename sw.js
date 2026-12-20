@@ -70,6 +70,8 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (url.origin !== self.location.origin) return; // other sites (sync) go straight to the network
+  // the opening video goes straight to the network: browsers ask for videos in parts, which a saved copy can't answer
+  if (e.request.headers.has("range") || url.pathname.endsWith(".mp4")) return;
   const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/");
   if (isData) {
     e.respondWith(fetch(e.request).then((r) => {
