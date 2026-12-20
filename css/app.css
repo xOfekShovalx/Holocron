@@ -83,9 +83,9 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 .filters .psrc{padding:5px 10px}
 /* Magic colour filter: one row of mana circles; pick several for multicolour cards */
 .manas{display:flex;justify-content:center;gap:10px;padding:2px 0}
-.mana{width:34px;height:34px;border-radius:50%;font-weight:800;font-size:15px;line-height:34px;text-align:center;opacity:.55;border:2px solid #0006;transition:opacity .15s,box-shadow .15s}
-.mana.on,.manas:not(:has(.on)) .mana{opacity:1}
-.mana.on{box-shadow:0 0 0 3px var(--ink)}
+.mcol{width:34px;height:34px;border-radius:50%;font-weight:800;font-size:15px;line-height:34px;text-align:center;opacity:.55;border:2px solid #0006;transition:opacity .15s,box-shadow .15s}
+.mcol.on,.manas:not(:has(.on)) .mcol{opacity:1}
+.mcol.on{box-shadow:0 0 0 3px var(--ink)}
 .mW{background:#f6f1d3;color:#3a3326}.mU{background:#2f7fc4;color:#fff}.mB{background:#3b3330;color:#e9e1dc}
 .mR{background:#d8412f;color:#fff}.mG{background:#1e8a4c;color:#fff}.mC{background:#b9b2ae;color:#2a2523}
 .filters .row{gap:6px}
