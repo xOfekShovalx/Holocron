@@ -431,13 +431,13 @@ function tabDecks() {
     if (f.status) { const s = deckStats(d, o); if (f.status === "complete" ? s.missing : !s.missing) return false; }
     return true;
   });
-  return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Press and hold a deck to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`}
+  return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`}
     <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status ? "Filters •" : "Filters"}</button></div>
     ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${a}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${S.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
-      return `<div class="list-item deck-item" data-act="openDeck" data-hold="deleteDeck" data-id="${d.id}">
+      return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         <div class="lead">${cardImg(l, { effects: false })}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${s.main} cards${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
@@ -821,6 +821,7 @@ const A = {
     if (unknown.length) toast(`${unknown.length} card ids weren't found (for example promo cards)`);
   },
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+  deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
   deckMenu: (el) => openMenu(el, [["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
   binderOffline: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); OFF.open(swuSpec(`swu:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
@@ -1036,9 +1037,13 @@ document.addEventListener("click", (e) => {
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
 document.addEventListener("pointerdown", (e) => {
-  if (side() && !e.target.closest(".pocket, [data-drag], [data-hold]")) return; // Magic, Flesh and Blood and Sorcery: binder pockets, deck handles and held decks
+  // a tap anywhere but on a swiped deck closes it again
+  for (const r of document.querySelectorAll(".deck-item.open")) if (!r.contains(e.target)) r.classList.remove("open");
+  if (side() && !e.target.closest(".pocket, [data-drag], [data-hold], .deck-item")) return; // Magic, Flesh and Blood and Sorcery: binder pockets, deck handles and held decks
   const handle = e.target.closest("[data-drag]");
   if (handle) { startDeckDrag(e, handle); return; }
+  const row = e.target.closest(".deck-item");
+  if (row && !e.target.closest(".swipe-del")) { startDeckSwipe(e, row); return; }
   const pocket = e.target.closest(".pocket");
   const holdEl = e.target.closest("[data-hold]");
   if (!pocket && !holdEl) return;
@@ -1056,7 +1061,7 @@ document.addEventListener("pointerup", () => { if (hold) { clearTimeout(hold.t);
 document.addEventListener("pointercancel", () => { if (hold) { clearTimeout(hold.t); hold = null; } });
 // a hold only counts while nothing scrolls: a swipe that moved the page or turned a binder page is not a hold
 document.addEventListener("scroll", () => { if (hold && !hold.fired) { clearTimeout(hold.t); hold = null; } }, true);
-document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket")) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket, .deck-item")) e.preventDefault(); });
 
 function startBinderDrag(e, pocket) {
   // both games: the binder's cards, its pocket layout, and how to save a move
@@ -1098,6 +1103,33 @@ function startBinderDrag(e, pocket) {
     ctx.apply(idx(from), idx(to));
   };
   move(e);
+  addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+}
+
+/** Swiping a deck to the right shows its Delete button; a swipe back, or a tap, hides it. Up and down still scroll. */
+const SWIPE_OPEN = 104;
+function startDeckSwipe(e, row) {
+  const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId, base = row.classList.contains("open") ? SWIPE_OPEN : 0;
+  let mode = null, dx = base;
+  const move = (ev) => {
+    if (ev.pointerId !== pid) return;
+    const mx = ev.clientX - x0, my = ev.clientY - y0;
+    if (!mode) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; mode = Math.abs(mx) > Math.abs(my) ? "x" : "y"; if (mode === "x") row.classList.add("swiping"); }
+    if (mode !== "x") return;
+    dx = Math.max(0, Math.min(SWIPE_OPEN + 24, base + mx));
+    row.style.transform = `translateX(${dx}px)`;
+    ev.preventDefault();
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== pid) return;
+    removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    if (mode === "x") {
+      row.classList.remove("swiping"); row.style.transform = "";
+      row.classList.toggle("open", dx > SWIPE_OPEN / 2);
+    } else if (!mode && base && ev.type === "pointerup") row.classList.remove("open"); // a tap on a swiped deck closes it, not opens it
+    else return;
+    suppressClick = true; setTimeout(() => (suppressClick = false), 50);
+  };
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 

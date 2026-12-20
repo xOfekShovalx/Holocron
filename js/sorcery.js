@@ -244,12 +244,12 @@ export function install(x) {
   const SPELL_GROUPS = ["Minion", "Magic", "Aura", "Artifact"];
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Press and hold a deck to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
+    const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(R.user, R.db);
     return `<h2>Decks</h2>${tip}<div id="decklist">${R.user.decks.map((d) => {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
       const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
-      return `<div class="list-item deck-item" data-act="soOpenDeck" data-hold="soDeckDelete" data-id="${d.id}">
+      return `<div class="list-item deck-item" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         <div class="lead">${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(av?.name || "No avatar yet")}</div>
         <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div><div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div></div>`;
@@ -534,6 +534,7 @@ export function install(x) {
     soDeckCopy: () => { closeMenu(); copy(deckText(deck(), R.db), "Deck list copied"); },
     soDeckOffline: () => { closeMenu(); const d = deck(); offline.open(sorcerySpec(`sorcery:deck:${d.id}`, d.name, [d.avatar, ...Object.keys(d.cards)].filter(Boolean))); },
     soDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "soRenameDeck" }; renderModal(); },
+    soDeleteDeckNow: (el) => { const d = R.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; confirms.soDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
     soDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = R.user.decks.find((x) => x.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "soDeleteDeck" }; renderModal(); },
 
     soMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "soOpenBackup"], ["About and data", "soAbout"]]),
