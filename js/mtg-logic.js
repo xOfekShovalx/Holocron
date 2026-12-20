@@ -116,7 +116,7 @@ export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
   const info = (s) => {
     const p = parseSlot(s.id), c = db.cardOf(p.key);
-    return { s, p, c, g: GROUPS.indexOf(colorGroup(c)), so: db.set.get(p.set)?.order || 0, v: (() => { const [e, u] = db.price(s.id); return e ?? u ?? -1; })() };
+    return { s, p, c, g: GROUPS.indexOf(colorGroup(c)), so: db.set.get(p.set)?.order || 0, v: (() => { const [e, u] = db.price(s.id); return (db.priceSrc === "tcg" ? u ?? e : e ?? u) ?? -1; })() };
   };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || FIN_RANK[a.p.finish] - FIN_RANK[b.p.finish] || b.so - a.so || cmpNum(a.p.num, b.p.num);
   const cmp = {

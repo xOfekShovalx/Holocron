@@ -875,7 +875,14 @@ const CHANGE = {
   cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
   cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
   cardsAspect: (v) => { S.cards.aspect = v; S.cards.limit = 60; render(); },
-  priceSrc: (v) => { S.prefs.priceSrc = ["off", "cm", "tcg"].includes(v) ? v : "cm"; S.prefs.prices = S.prefs.priceSrc !== "off"; store.setPref("priceSrc", S.prefs.priceSrc); render(); },
+  priceSrc: (v) => {
+    S.prefs.priceSrc = ["off", "cm", "tcg"].includes(v) ? v : "cm"; S.prefs.prices = S.prefs.priceSrc !== "off";
+    store.setPref("priceSrc", S.prefs.priceSrc);
+    // binders sorted by price follow the chosen source (the new order is saved with the next change)
+    if (S.db) { S.db.priceSrc = S.prefs.priceSrc; S.user = resortAll(S.user); }
+    if (S.m?.db) { S.m.db.priceSrc = S.prefs.priceSrc; S.m.user = S.m.user && M.resortAll(S.m.user); }
+    render();
+  },
   detailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.target = Number(v); store.setPref("target", Number(v)); renderModal(); },
   binderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
   qaSet: (v) => { S.modal.set = v; renderModal(); },
@@ -1096,7 +1103,7 @@ async function fetchJson(path) {
 async function start() {
   try {
     const [cards, products, prices, decks] = await Promise.all(["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"].map(fetchJson));
-    S.db = new CardDb(cards, products, prices); setCardsCache.clear();
+    S.db = new CardDb(cards, products, prices); setCardsCache.clear(); S.db.priceSrc = S.prefs.priceSrc;
     S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
   } catch (e) {
     $("#loading").textContent = "Couldn't load the card data. Check your connection and reload. (" + e.message + ")";
@@ -1109,6 +1116,7 @@ async function start() {
     // price source: Cardmarket unless the person chose otherwise; an earlier "Show prices" off means off
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";
+    if (S.db) S.db.priceSrc = S.prefs.priceSrc;
     S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;

@@ -22,7 +22,7 @@ export function install(x) {
     M.loading = true;
     try {
       const [cards, sets] = await Promise.all([fetchJson("mtg/cards.json"), fetchJson("mtg/sets.json")]);
-      M.db = new MtgDb(cards, sets);
+      M.db = new MtgDb(cards, sets); M.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and reload. (" + e.message + ")"; M.loading = false; render(); return; }
     M.user = await loadUser().catch((e) => { M.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     M.loading = false;
@@ -808,5 +808,5 @@ export function install(x) {
       apply: (from, to) => commit({ ...M.user, binders: M.user.binders.map((x) => (x.id === b.id ? { ...x, sort: "MANUAL", slots: moveSlot(x.slots, from, to) } : x)) }) };
   }
 
-  return { dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resortAll, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

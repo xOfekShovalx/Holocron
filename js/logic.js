@@ -257,8 +257,12 @@ export function sortSlots(slots, mode, db) {
     || (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
   else if (mode === "COST") sorted = [...slots].sort((a, b) => (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
   else if (mode === "VALUE") {
-    // one copy's price: Cardmarket, else TCGplayer; cards with no price go last
-    const v = (s) => { const c = card(s); if (!c) return -1; return db.eur?.(c) ?? (c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil) ?? -1; };
+    // one copy's price in the chosen source (db.priceSrc, set by the app), else the other one; no price goes last
+    const v = (s) => {
+      const c = card(s); if (!c) return -1;
+      const e = db.eur?.(c), u = c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil;
+      return (db.priceSrc === "tcg" ? u ?? e : e ?? u) ?? -1;
+    };
     sorted = [...slots].sort((a, b) => v(b) - v(a) || together(a, b) || bySet(a, b));
   }
   else sorted = [...slots].sort(bySet);
