@@ -270,4 +270,6 @@ body.fnb #toast{background:#f3e6e3;color:#160d0e}
 .nm .pdot{width:10px;height:10px;border-width:1px;margin-left:2px}
 .pdot.p1{background:#d63a3a}.pdot.p2{background:#e8c53a}.pdot.p3{background:#3a7bd6}
 .mimg.mfx.mgold::after{background:linear-gradient(135deg,#fff1b0,#c9962e,#fff6cf,#a8761c,#f2d27a)}
+.grid.gear{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+.gear .nm{font-size:12px}
 .gear .tile.picked .rel{outline:3px solid var(--pri);outline-offset:2px;border-radius:5%}

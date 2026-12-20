@@ -289,7 +289,7 @@ export function install(x) {
     const list = F.db.cards.filter((c) => ok(c) && pitchOk(c, pitch) && (!q || c.lname.includes(q) || c.ltype.includes(q) || (m.mode === "add" && c.ltext.includes(q))))
       .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, m.mode === "hero" ? 200 : 80).map((y) => y[1]);
     const inDeck = (c) => (d ? Object.entries(d.cards).filter(([k]) => F.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0) : 0);
-    const title = m.mode === "hero" ? `Choose a ${f.young ? "young" : "adult"} hero (${f.name})` : "Add cards";
+    const title = m.mode === "hero" ? `Choose ${f.young ? "a young" : "an adult"} hero (${f.name})` : "Add cards";
     const hint = m.mode === "hero" ? "Heroes legal in this format." : `Only cards legal in ${f.name} that fit ${hero ? hero.name + "'s class and talent (and Generic)" : "any hero"}. Tap a card to add one.`;
     return `<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p>
       <input type="search" id="fPickQ" placeholder="Search name, type${m.mode === "add" ? " or rules text" : ""}" value="${esc(m.q || "")}" data-input="fPickQ" autocomplete="off">
