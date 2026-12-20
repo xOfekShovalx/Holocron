@@ -395,11 +395,35 @@ export function install(x) {
 
   // ---------------------------------------------------------- main
 
+
+  // ---------------------------------------------------------- shop
+
+  /** Cards missing to build all the chosen decks at the same time (any printing you own counts). */
+  function shopNeeds(decks) {
+    const own = ownedByCard(R.user, R.db), by = new Map();
+    for (const d of decks) for (const y of deckNeeds(d, R.db, new Map())) { const e = by.get(y.c.i) || { c: y.c, key: y.key, n: 0 }; e.n += y.n; by.set(y.c.i, e); }
+    return [...by.values()].map((e) => { const o = Math.min(e.n, own.get(e.c.i) || 0); return { ...e, owned: o, missing: e.n - o }; })
+      .filter((e) => e.missing).sort((a, b) => a.c.name.localeCompare(b.c.name) || (a.c.pitch || 0) - (b.c.pitch || 0));
+  }
+
+  function tabShop() {
+    if (!R.shop) R.shop = new Set(R.user.decks.map((d) => d.id));
+    const decks = R.user.decks.filter((d) => R.shop.has(d.id)), needs = shopNeeds(decks);
+    const tot = (i) => needs.reduce((a, x) => a + (R.db.price(x.key)[i] || 0) * x.missing, 0);
+    return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
+      ${R.user.decks.length ? `<div class="chips">${R.user.decks.map((d) => `<button class="chip ${R.shop.has(d.id) ? "on" : ""}" data-act="soShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
+      <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tot(0), "EUR")}</b>
+        <div class="small">Cardmarket prices of the printing each deck uses. Shipping not included.</div>
+        <div class="row mt10"><button class="btn grow" data-act="soCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/Sorcery/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+      ${needs.map((x) => { const p = R.db.price(x.key); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="soOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}${dots(x.c)}<br><span class="set">own ${x.owned} of ${x.n}</span></span><span class="p"><b>${money(p[0], "EUR")}</b></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+  }
+
   function main() {
     if (R.err) return `<p class="loading">${esc(R.err)}</p>`;
     if (!R.db || !R.user) { load(); return `<p class="loading">Loading Sorcery cards…</p>`; }
     if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
   /** First visit: pick starting decks, and whether you own their cards. */
@@ -527,6 +551,8 @@ export function install(x) {
     },
     soOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     soOpenDeckCard: (el) => { const k = el.dataset.k, c = R.db.cardOf(k); if (!c) return; S.modal = { kind: "soDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
+    soShopDeck: (el) => { const id = Number(el.dataset.id); R.shop.has(id) ? R.shop.delete(id) : R.shop.add(id); render(); },
+    soCopyWants: () => copy(shopNeeds(R.user.decks.filter((d) => R.shop.has(d.id))).map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste."),
     soPickAvatar: () => { S.modal = { kind: "soPick", mode: "avatar", q: "", deckId: S.view.id }; renderModal(); },
     soDeckAdd: (el) => { S.modal = { kind: "soPick", mode: el.dataset.m, q: "", deckId: S.view.id }; renderModal(); $("#soPickQ")?.focus(); },
     soPickEl: (el) => { toggle(S.modal.els || (S.modal.els = []), el.dataset.k); renderModal(); },
@@ -691,5 +717,5 @@ export function install(x) {
   /** The deck list and how to save a new order, for dragging decks. */
   const deckDragCtx = () => ({ decks: R.user.decks, save: (decks) => commit({ ...R.user, decks }) });
 
-  return { reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

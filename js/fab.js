@@ -9,7 +9,7 @@ import { moveSlot, parseCsv } from "./logic.js";
 import { FAB_STARTERS } from "./fab-starters.js";
 
 const KEY = "fab-user", GAME = "fab", BACKUP = "collector-fab-backup";
-export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios. Card data: The FaB Cube (open data). Prices: Cardmarket.";
+export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios. Card data: The FaB Cube (open data). Prices: Cardmarket and TCGplayer.";
 
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
@@ -436,11 +436,35 @@ export function install(x) {
 
   // ---------------------------------------------------------- main
 
+
+  // ---------------------------------------------------------- shop
+
+  /** Cards missing to build all the chosen decks at the same time (any printing you own counts). */
+  function shopNeeds(decks) {
+    const own = ownedByCard(F.user, F.db), by = new Map();
+    for (const d of decks) for (const y of deckNeeds(d, F.db, new Map())) { const e = by.get(y.c.i) || { c: y.c, key: y.key, n: 0 }; e.n += y.n; by.set(y.c.i, e); }
+    return [...by.values()].map((e) => { const o = Math.min(e.n, own.get(e.c.i) || 0); return { ...e, owned: o, missing: e.n - o }; })
+      .filter((e) => e.missing).sort((a, b) => a.c.name.localeCompare(b.c.name) || (a.c.pitch || 0) - (b.c.pitch || 0));
+  }
+
+  function tabShop() {
+    if (!F.shop) F.shop = new Set(F.user.decks.map((d) => d.id));
+    const decks = F.user.decks.filter((d) => F.shop.has(d.id)), needs = shopNeeds(decks);
+    const tot = (i) => needs.reduce((a, x) => a + (F.db.price(x.key)[i] || 0) * x.missing, 0);
+    return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
+      ${F.user.decks.length ? `<div class="chips">${F.user.decks.map((d) => `<button class="chip ${F.shop.has(d.id) ? "on" : ""}" data-act="fShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
+      <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tot(0), "EUR")} · ${money(tot(1), "USD")}</b>
+        <div class="small">Prices of the printing each deck uses (Cardmarket € and TCGplayer $). Shipping not included.</div>
+        <div class="row mt10"><button class="btn grow" data-act="fCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/FleshAndBlood/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+      ${needs.map((x) => { const p = F.db.price(x.key); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="fOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}${dot(x.c)}<br><span class="set">own ${x.owned} of ${x.n}</span></span><span class="p"><b>${money(p[0], "EUR")}</b><div class="small">${money(p[1], "USD")}</div></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+  }
+
   function main() {
     if (F.err) return `<p class="loading">${esc(F.err)}</p>`;
     if (!F.db || !F.user) { load(); return `<p class="loading">Loading Flesh and Blood cards…</p>`; }
     if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
   /** First visit: pick starting decks, and whether you own their cards. */
@@ -570,6 +594,8 @@ export function install(x) {
     },
     fOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     fOpenDeckCard: (el) => { const k = el.dataset.k, c = F.db.cardOf(k); if (!c) return; S.modal = { kind: "fDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
+    fShopDeck: (el) => { const id = Number(el.dataset.id); F.shop.has(id) ? F.shop.delete(id) : F.shop.add(id); render(); },
+    fCopyWants: () => copy(shopNeeds(F.user.decks.filter((d) => F.shop.has(d.id))).map((x) => `${x.missing} ${nameOf(x.c)}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste."),
     fPickHero: () => { S.modal = { kind: "fPick", mode: "hero", q: "", deckId: S.view.id }; renderModal(); },
     fDeckAdd: (el) => { S.modal = { kind: "fPick", mode: "add", side: el?.dataset?.side === "1", q: "", deckId: S.view.id }; renderModal(); $("#fPickQ")?.focus(); },
     fPickPitch: (el) => { const a = S.modal.pitch || (S.modal.pitch = []), k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); renderModal(); },
@@ -588,8 +614,8 @@ export function install(x) {
       const n = have ? have[1] : 0, max = copiesAllowed(c, d.format);
       if (copiesIn(d, c) >= max) { toast(`${c.name}: ${max === 1 ? "only 1 copy" : `at most ${max} copies`} in ${FORMATS[d.format].name}, deck and sideboard together`); return; }
       await editDeck(id, (y) => ({ ...y, [b]: { ...(y[b] || {}), [have ? have[0] : k]: n + 1 } }));
-      const { deck: nd } = deckCounts(F.user.decks.find((y) => y.id === id), F.db);
-      toast(`Added ${c.name}${c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : ""} · ${nd} in the deck`);
+      const { deck: nd, side: ns } = deckCounts(F.user.decks.find((y) => y.id === id), F.db);
+      toast(`Added ${c.name}${c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : ""} · ${m.side ? `${ns} in the sideboard` : `${nd} in the deck`}`);
       renderModal(); $("#fPickQ")?.focus();
     },
     fDeckCount: (el) => {
@@ -745,5 +771,5 @@ export function install(x) {
   /** The deck list and how to save a new order, for dragging decks. */
   const deckDragCtx = () => ({ decks: F.user.decks, save: (decks) => commit({ ...F.user, decks }) });
 
-  return { reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
