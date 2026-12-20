@@ -240,7 +240,9 @@ export function install(x) {
 
   const deck = () => F.user.decks.find((d) => d.id === S.view?.id);
   const editDeck = (id, fn) => commit({ ...F.user, decks: F.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
-  const sizeText = (d) => { const f = FORMATS[d.format], { deck: n, pool } = deckCounts(d, F.db); return `${n}/${f.exact || f.min + "+"}${f.exact && n > f.exact ? ` (play ${f.exact} each game)` : ""} · ${pool}/${f.pool} with weapons and equipment`; };
+  /** Copies of a card in a deck and its sideboard together (the format's copy limit covers both). */
+  const copiesIn = (d, c) => [...Object.entries(d.cards), ...Object.entries(d.side || {})].filter(([k]) => F.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0);
+  const sizeText = (d) => { const f = FORMATS[d.format], { deck: n, pool } = deckCounts(d, F.db); return `${n}/${f.exact || f.min + "+"}${f.exact && n > f.exact ? ` (play ${f.exact} each game)` : ""} · ${pool}/${f.pool} with weapons, equipment${d.side && Object.keys(d.side).length ? " and sideboard" : ""}`; };
 
   function tabDecks() {
     const tip = S.prefs.tipHidden || !F.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
@@ -277,8 +279,10 @@ export function install(x) {
     const needs = deckNeeds(d, F.db, own), missOf = new Map(needs.map((y) => [y.c.i, y.missing]));
     const miss = needs.reduce((a, y) => a + y.missing, 0), issues = deckIssues(d, F.db);
     const rows = Object.entries(d.cards).map(([k, n]) => ({ k, n, c: F.db.cardOf(k) })).filter((y) => y.c).sort((a, b) => a.c.name.localeCompare(b.c.name));
+    const sideRows = Object.entries(d.side || {}).map(([k, n]) => ({ k, n, c: F.db.cardOf(k), side: true })).filter((y) => y.c).sort((a, b) => a.c.name.localeCompare(b.c.name));
+    const sideN = sideRows.reduce((a, y) => a + y.n, 0);
     const groups = [["Weapons and equipment", rows.filter((y) => isArena(y.c))], ...[1, 2, 3, 0].map((p) => [p ? `${PITCH_NAMES[p]} (pitch ${p})` : "No pitch", rows.filter((y) => !isArena(y.c) && y.c.pitch === p)])].filter(([, r]) => r.length);
-    const val = value([...(d.hero ? [{ id: d.hero, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
+    const val = value([...(d.hero ? [{ id: d.hero, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n })), ...sideRows.map((y) => ({ id: y.k, qty: y.n }))]);
     const vis = S.prefs.fVisual;
     // counts by pitch and by kind, and the cost curve of the cards you play (weapons and equipment left out)
     const play = rows.filter((y) => !isArena(y.c)), cnt = (fn) => play.reduce((a, y) => a + (fn(y.c) ? y.n : 0), 0);
@@ -306,11 +310,14 @@ export function install(x) {
       <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / cmax) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>` : ""}
       <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="fDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="fDeckVisual" data-v="1">Visual</button></div>
         ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="fGear">Weapons &amp; equipment</button><button class="txt" data-act="fDeckAdd">+ Add cards</button></div>
-      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
-        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="fOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
-        : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="fOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dot(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${cardsHtml(r)}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a deck list from the Decks tab.</p>`}
+      <div class="row mt10"><h3 class="grow">Sideboard (${sideN})</h3><button class="txt" data-act="fDeckAdd" data-side="1">+ Add</button></div>
+      ${sideN ? cardsHtml(sideRows) : `<p class="muted">Cards you can swap in between games. They count toward the ${f.pool}-card pool.</p>`}`;
+    function cardsHtml(r) { return vis
+        ? `<div class="spoiler">${r.map(({ k, n, c, side }) => { const m = missOf.get(c.i) || 0; return `<div data-act="fOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+        : r.map(({ k, n, c, side }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="fOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dot(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
           ${S.prefs.prices ? `<span class="rprice">${eur(F.db.price(k)[0])}</span>` : ""}
-          <button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a deck list from the Decks tab.</p>`}`;
+          <button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join(""); }
   }
 
   /** Search for a deck: heroes for the format, or cards that fit the hero and are legal in the format. */
@@ -325,7 +332,7 @@ export function install(x) {
     const list = F.db.cards.filter((c) => ok(c) && pitchOk(c, pitch) && (!q || c.lname.includes(q) || c.ltype.includes(q) || (m.mode === "add" && c.ltext.includes(q))))
       .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, m.mode === "hero" ? 200 : 80).map((y) => y[1]);
     const inDeck = (c) => (d ? Object.entries(d.cards).filter(([k]) => F.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0) : 0);
-    const title = m.mode === "hero" ? `Choose ${f.young ? "a young" : "an adult"} hero (${f.name})` : "Add cards";
+    const title = m.mode === "hero" ? `Choose ${f.young ? "a young" : "an adult"} hero (${f.name})` : m.side ? "Add to the sideboard" : "Add cards";
     const hint = m.mode === "hero" ? "Heroes legal in this format." : `Only cards legal in ${f.name} that fit ${hero ? hero.name + "'s class and talent (and Generic)" : "any hero"}. Tap a card to add one.`;
     return `<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p>
       <input type="search" id="fPickQ" placeholder="Search name, type${m.mode === "add" ? " or rules text" : ""}" value="${esc(m.q || "")}" data-input="fPickQ" autocomplete="off">
@@ -531,7 +538,7 @@ export function install(x) {
       let user = { ...F.user, decks: [...F.user.decks] }, added = 0;
       for (const s of FAB_STARTERS.filter((y) => m.chosen.has(y.id))) {
         const r = importFabDeck(s.list, F.db);
-        const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+        const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards, side: r.side || {} };
         user.decks.push(d);
         if (m.owned) for (const [k, n] of [[d.hero, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, F.db); added += n; }
       }
@@ -550,7 +557,7 @@ export function install(x) {
     fDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
     fDeckImportGo: async () => {
       const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
-      const d = { id: newId(), name: name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+      const d = { id: newId(), name: name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards, side: r.side || {} };
       closeModal();
       await commit({ ...F.user, decks: [d, ...F.user.decks] }, "import deck");
       S.view = { type: "deck", id: d.id }; render();
@@ -558,7 +565,7 @@ export function install(x) {
     fOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     fOpenDeckCard: (el) => { const k = el.dataset.k, c = F.db.cardOf(k); if (!c) return; S.modal = { kind: "fDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
     fPickHero: () => { S.modal = { kind: "fPick", mode: "hero", q: "", deckId: S.view.id }; renderModal(); },
-    fDeckAdd: () => { S.modal = { kind: "fPick", mode: "add", q: "", deckId: S.view.id }; renderModal(); $("#fPickQ")?.focus(); },
+    fDeckAdd: (el) => { S.modal = { kind: "fPick", mode: "add", side: el?.dataset?.side === "1", q: "", deckId: S.view.id }; renderModal(); $("#fPickQ")?.focus(); },
     fPickPitch: (el) => { const a = S.modal.pitch || (S.modal.pitch = []), k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); renderModal(); },
     fPickGo: async (el) => {
       const m = S.modal, c = F.db.cards[Number(el.dataset.c)], k = c.def;
@@ -570,19 +577,19 @@ export function install(x) {
       }
       const id = m.deckId;
       if (m.mode === "hero") { closeModal(); await editDeck(id, (d) => ({ ...d, hero: k })); S.modal = { kind: "fGear", deckId: id }; renderModal(); return; }
-      const d = F.user.decks.find((y) => y.id === id);
-      const have = Object.entries(d.cards).find(([kk]) => F.db.cardOf(kk)?.i === c.i);
+      const d = F.user.decks.find((y) => y.id === id), b = m.side ? "side" : "cards";
+      const have = Object.entries(d[b] || {}).find(([kk]) => F.db.cardOf(kk)?.i === c.i);
       const n = have ? have[1] : 0, max = copiesAllowed(c, d.format);
-      if (n >= max) { toast(`${c.name}: ${max === 1 ? "only 1 copy" : `at most ${max} copies`} in ${FORMATS[d.format].name}`); return; }
-      await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [have ? have[0] : k]: n + 1 } }));
+      if (copiesIn(d, c) >= max) { toast(`${c.name}: ${max === 1 ? "only 1 copy" : `at most ${max} copies`} in ${FORMATS[d.format].name}, deck and sideboard together`); return; }
+      await editDeck(id, (y) => ({ ...y, [b]: { ...(y[b] || {}), [have ? have[0] : k]: n + 1 } }));
       const { deck: nd } = deckCounts(F.user.decks.find((y) => y.id === id), F.db);
       toast(`Added ${c.name}${c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : ""} · ${nd} in the deck`);
       renderModal(); $("#fPickQ")?.focus();
     },
     fDeckCount: (el) => {
-      const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = F.db.cardOf(k);
-      if (dd > 0 && (d.cards[k] || 0) >= copiesAllowed(c, d.format)) { toast(`At most ${copiesAllowed(c, d.format)} in ${FORMATS[d.format].name}`); return; }
-      editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
+      const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = F.db.cardOf(k), b = el.dataset.side === "1" ? "side" : "cards";
+      if (dd > 0 && copiesIn(d, c) >= copiesAllowed(c, d.format)) { toast(`At most ${copiesAllowed(c, d.format)} in ${FORMATS[d.format].name}, deck and sideboard together`); return; }
+      editDeck(S.view.id, (y) => { const cards = { ...(y[b] || {}) }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, [b]: cards }; });
     },
     fDeckUsePrint: (el) => {
       const from = S.modal.deckKey, to = el.dataset.k;
@@ -667,7 +674,7 @@ export function install(x) {
     fStarterGo: async (m) => {
       const s = FAB_STARTERS.find((y) => y.id === m.sid); if (!s) return;
       const r = importFabDeck(s.list, F.db);
-      const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+      const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards, side: r.side || {} };
       await commit({ ...F.user, decks: [d, ...F.user.decks] }, "add starting deck");
       S.view = { type: "deck", id: d.id }; render();
       toast(`Added ${s.name}. ${s.source}.`);

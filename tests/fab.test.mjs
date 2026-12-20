@@ -93,7 +93,16 @@ test("decks: hero, class, copies, size and pool rules", { skip: !have }, async (
   const back = L.importFabDeck(L.deckText(d, db), db);
   assert.equal(back.hero, adult.def); assert.equal(back.format, "cc");
   assert.equal(Object.values(back.cards).reduce((a, n) => a + n, 0), 62);
-  assert.deepEqual(decodeFab(encodeFab({ binders: [], decks: [d] })).decks[0], d);
+  assert.deepEqual(decodeFab(encodeFab({ binders: [], decks: [d] })).decks[0], { ...d, side: {} });
+  // sideboard: counts in the card pool and in copy limits, survives saving and the text list
+  const sb = Object.entries(d.cards).find(([k]) => !L.isArena(db.cardOf(k)));
+  const ds = { ...d, side: { [sb[0]]: 1 } };
+  assert.equal(L.deckCounts(ds, db).pool, L.deckCounts(d, db).pool + 1);
+  assert.deepEqual(decodeFab(encodeFab({ binders: [], decks: [ds] })).decks[0], ds);
+  const back2 = L.importFabDeck(L.deckText(ds, db), db);
+  assert.equal(Object.values(back2.side).reduce((a, n) => a + n, 0), 1);
+  assert.equal(Object.values(back2.cards).reduce((a, n) => a + n, 0), 62);
+  if (d.cards[sb[0]] >= 3) assert.ok(L.deckIssues(ds, db).some((i) => /copies/.test(i)), "sideboard copies count toward the limit");
 });
 
 test("starting decks follow their format's rules", { skip: !have }, async () => {

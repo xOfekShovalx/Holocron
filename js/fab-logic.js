@@ -150,11 +150,13 @@ export function cardMatches(c, f, owned) {
 // {"format":"collector-fab","version":1,"binders":[{id,name,trade,sort,slots:[{id,qty,pos}]}],"decks":[]}
 
 const clip = (s, n) => String(s ?? "").slice(0, n);
+/** A deck's main cards or sideboard, read safely from saved data. */
+const board = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, n]) => k.length < 40 && Number(n) > 0).slice(0, 300).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)]));
 export function encodeFab(u) {
   return JSON.stringify({
     format: "collector-fab", version: 1,
     binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
-    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, hero: d.hero, cards: d.cards })),
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, hero: d.hero, cards: d.cards, side: d.side || {} })),
   });
 }
 export function decodeFab(text) {
@@ -169,7 +171,7 @@ export function decodeFab(text) {
     decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
       id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: FORMATS[d.format] ? d.format : "cc",
       hero: typeof d.hero === "string" && d.hero.length < 40 ? d.hero : null,
-      cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 40 && Number(n) > 0).slice(0, 300).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)])),
+      cards: board(d.cards), side: board(d.side),
     })),
   };
 }
@@ -301,10 +303,12 @@ export function fitsHero(hero, c) {
   const cls = c.classes.filter((k) => k !== "Generic");
   return c.hybrid ? cls.some((k) => hs.has(k)) : cls.every((k) => hs.has(k));
 }
+/** The deck, its weapons and equipment, and its sideboard: together they are the card pool, whose size the format limits. */
 export function deckCounts(d, db) {
-  let deck = 0, arena = 0;
+  let deck = 0, arena = 0, side = 0;
   for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (!c) continue; if (isArena(c)) arena += n; else deck += n; }
-  return { deck, arena, pool: deck + arena };
+  for (const [k, n] of Object.entries(d.side || {})) if (db.cardOf(k)) side += n;
+  return { deck, arena, side, pool: deck + arena + side };
 }
 /** Problems that would make the deck illegal in its format, in plain words. */
 export function deckIssues(d, db) {
@@ -317,7 +321,8 @@ export function deckIssues(d, db) {
     if (!legalIn(hero, d.format)) out.push(`${hero.name}: ${legality(hero, d.format).toLowerCase()} in ${f.name}`);
   }
   const per = new Map();
-  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
+  // copy limits count the whole card pool: deck and sideboard together
+  for (const [k, n] of [...Object.entries(d.cards), ...Object.entries(d.side || {})]) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
   for (const [c, n] of per) {
     const nm = c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
     if (!legalIn(c, d.format)) out.push(`${nm}: ${legality(c, d.format).toLowerCase()} in ${f.name}`);
@@ -330,13 +335,13 @@ export function deckIssues(d, db) {
   // so more than 40 is fine while the whole pool fits (the official Silver Age decks come as a 55-card pool)
   if (f.exact && deck < f.exact) out.push(`The deck has ${deck} cards; ${f.name} needs ${f.exact} each game`);
   if (!f.exact && deck < f.min) out.push(`The deck has ${deck} cards; ${f.name} needs at least ${f.min}`);
-  if (pool > f.pool) out.push(`${pool} cards with weapons and equipment; ${f.name} allows at most ${f.pool}`);
+  if (pool > f.pool) out.push(`${pool} cards with weapons, equipment and sideboard; ${f.name} allows at most ${f.pool}`);
   return out;
 }
 /** [{c, key, n, owned, missing}] for a deck: owned counts any printing of the same card (name and pitch). */
 export function deckNeeds(d, db, own) {
   const by = new Map();
-  for (const [k, n] of [...(d.hero ? [[d.hero, 1]] : []), ...Object.entries(d.cards)]) {
+  for (const [k, n] of [...(d.hero ? [[d.hero, 1]] : []), ...Object.entries(d.cards), ...Object.entries(d.side || {})]) {
     const c = db.cardOf(k); if (!c) continue;
     const x = by.get(c.i) || { c, key: k, n: 0 }; x.n += n; by.set(c.i, x);
   }
@@ -347,15 +352,20 @@ export function deckText(d, db) {
   const nm = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch].toLowerCase()})` : "");
   const rows = Object.entries(d.cards).map(([k, n]) => [db.cardOf(k), n]).filter(([c]) => c).sort((a, b) => (a[0].pitch || 9) - (b[0].pitch || 9) || a[0].name.localeCompare(b[0].name));
   const hero = d.hero && db.cardOf(d.hero);
+  const side = Object.entries(d.side || {}).map(([k, n]) => [db.cardOf(k), n]).filter(([c]) => c).sort((a, b) => a[0].name.localeCompare(b[0].name));
   return [`Name: ${d.name}`, hero ? `Hero: ${hero.name}` : "", `Format: ${FORMATS[d.format]?.name || ""}`, "",
     "Arena cards", ...rows.filter(([c]) => isArena(c)).map(([c, n]) => `${n}x ${nm(c)}`), "",
-    "Deck cards", ...rows.filter(([c]) => !isArena(c)).map(([c, n]) => `${n}x ${nm(c)}`)].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n").trim();
+    "Deck cards", ...rows.filter(([c]) => !isArena(c)).map(([c, n]) => `${n}x ${nm(c)}`), "",
+    ...(side.length ? ["Sideboard", ...side.map(([c, n]) => `${n}x ${nm(c)}`)] : [])].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n").trim();
 }
 /** Reads a deck list: "Hero: …", "Format: …" and "3x Name (red)" lines (Fabrary, FaBDB and plain lists). */
 export function importFabDeck(text, db) {
-  const out = { hero: null, format: null, name: null, cards: {}, unmatched: [] };
+  const out = { hero: null, format: null, name: null, cards: {}, side: {}, unmatched: [] };
+  let inSide = false;
   for (const raw of String(text || "").split(/\r?\n/)) {
     const line = raw.trim(); if (!line) continue;
+    if (/^(\/\/\s*)?sideboard\b/i.test(line)) { inSide = true; continue; }
+    if (/^(\/\/\s*)?(deck|arena|main|equipment|weapons?)\b[^:]*$/i.test(line) && !/^\d/.test(line)) { inSide = false; continue; }
     let m = /^name\s*:\s*(.+)$/i.exec(line); if (m) { out.name = m[1].trim().slice(0, 60); continue; }
     m = /^format\s*:\s*(.+)$/i.exec(line); if (m) { const v = m[1].toLowerCase(); out.format = /blitz/.test(v) ? "blitz" : /silver/.test(v) ? "sage" : /classic|cc/.test(v) ? "cc" : out.format; continue; }
     m = /^hero\s*:\s*(.+)$/i.exec(line);
@@ -370,7 +380,8 @@ export function importFabDeck(text, db) {
     const c = k && db.cardOf(k);
     if (!c) { out.unmatched.push({ label: m[2], count: n }); continue; }
     if (c.hero) { out.hero = k; continue; }
-    out.cards[k] = (out.cards[k] || 0) + n;
+    const into = inSide ? out.side : out.cards;
+    into[k] = (into[k] || 0) + n;
   }
   if (!out.format && out.hero) out.format = db.cardOf(out.hero).young ? "blitz" : "cc";
   return out;
