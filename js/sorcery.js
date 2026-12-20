@@ -34,6 +34,11 @@ export function install(x) {
     R.user = resortAll(R.user);
     R.loading = false;
     if (R.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(R.notice)}</p>` };
+    // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
+    else if (!R.user.decks.length && !R.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
+      await store.setPref(GAME + "-starters-offered", true);
+      S.modal = { kind: "soWelcome", chosen: new Set(), owned: false };
+    }
     if (S.game === GAME) render();
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "ELEMENT", slots: [] }], decks: [] });
@@ -383,7 +388,20 @@ export function install(x) {
     return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
   }
 
+  /** First visit: pick starting decks, and whether you own their cards. */
+  function modalWelcome(m) {
+    const rows = SORCERY_STARTERS.map((s) => { const r = importSorceryDeck(s.list, R.db); return { s, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
+    return `<h2>Starting decks</h2>
+      <p class="muted">Want to begin with some ready-made Sorcery decks? You can also add them later from Decks, + New deck, Starting decks.</p>
+      ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="soWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
+        <div class="lead">${r.avatar ? slotImg(r.avatar) : ""}</div>
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${n} cards</div></div></label>`).join("")}
+      <label class="switch"><input type="checkbox" data-act="soWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+        <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="soWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
+  }
   const modals = {
+    soWelcome: modalWelcome,
     soDetail: modalDetail,
     soPick: modalPick,
     soDeckImport: modalDeckImport,
@@ -457,6 +475,22 @@ export function install(x) {
 
     soNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "soNewDeck"], ["Starting decks ›", "soStarterMenu"], ["Import a deck list", "soDeckImportOpen"]]),
     soStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewDeckMenu"], ...SORCERY_STARTERS.map((s) => [s.name, "soStarter", `data-id="${s.id}"`])]),
+    soWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
+    soWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
+    soWelcomeGo: async () => {
+      const m = S.modal; if (!m.chosen.size) return;
+      closeModal();
+      const b = ensureBinder(); // may make the first binder, so it comes before the copy below
+      let user = { ...R.user, decks: [...R.user.decks] }, added = 0;
+      for (const s of SORCERY_STARTERS.filter((y) => m.chosen.has(y.id))) {
+        const r = importSorceryDeck(s.list, R.db);
+        const d = { id: newId(), name: s.name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+        user.decks.push(d);
+        if (m.owned) for (const [k, n] of [[d.avatar, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, R.db); added += n; }
+      }
+      await commit(user, "add starting decks");
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${added} cards to ${b.name}` : ""}.`);
+    },
     soStarter: (el) => {
       closeMenu();
       const s = SORCERY_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;

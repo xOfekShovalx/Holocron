@@ -31,6 +31,11 @@ export function install(x) {
     F.user = resortAll(F.user);
     F.loading = false;
     if (F.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(F.notice)}</p>` };
+    // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
+    else if (!F.user.decks.length && !F.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
+      await store.setPref(GAME + "-starters-offered", true);
+      S.modal = { kind: "fWelcome", chosen: new Set(), owned: false };
+    }
     if (S.game === GAME) render();
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "CLASS", slots: [] }], decks: [] });
@@ -411,7 +416,20 @@ export function install(x) {
     return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
   }
 
+  /** First visit: pick starting decks, and whether you own their cards. */
+  function modalWelcome(m) {
+    const rows = FAB_STARTERS.map((s) => { const r = importFabDeck(s.list, F.db); return { s, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
+    return `<h2>Starting decks</h2>
+      <p class="muted">Want to begin with some ready-made Flesh and Blood decks? You can also add them later from Decks, + New deck, Starting decks.</p>
+      ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="fWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
+        <div class="lead">${r.hero ? slotImg(r.hero) : ""}</div>
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${n} cards</div></div></label>`).join("")}
+      <label class="switch"><input type="checkbox" data-act="fWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+        <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="fWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
+  }
   const modals = {
+    fWelcome: modalWelcome,
     fDetail: modalDetail,
     fPick: modalPick,
     fGear: modalGear,
@@ -487,6 +505,22 @@ export function install(x) {
 
     fNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Starting decks ›", "fStarterMenu"], ["Import a deck list", "fDeckImportOpen"]]),
     fStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewDeckMenu"], ...FAB_STARTERS.map((s) => [s.name, "fStarter", `data-id="${s.id}"`])]),
+    fWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
+    fWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
+    fWelcomeGo: async () => {
+      const m = S.modal; if (!m.chosen.size) return;
+      closeModal();
+      const b = ensureBinder(); // may make the first binder, so it comes before the copy below
+      let user = { ...F.user, decks: [...F.user.decks] }, added = 0;
+      for (const s of FAB_STARTERS.filter((y) => m.chosen.has(y.id))) {
+        const r = importFabDeck(s.list, F.db);
+        const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+        user.decks.push(d);
+        if (m.owned) for (const [k, n] of [[d.hero, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, F.db); added += n; }
+      }
+      await commit(user, "add starting decks");
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${added} cards to ${b.name}` : ""}.`);
+    },
     fStarter: (el) => {
       closeMenu();
       const s = FAB_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;
