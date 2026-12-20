@@ -473,7 +473,7 @@ export function install(x) {
       <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
         <div class="small">Prices of the printing each deck uses (Scryfall: Cardmarket and TCGplayer). Shipping not included.</div>
         <div class="row mt10"><button class="btn grow" data-act="mCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
-        <a class="btn sec grow" href="https://www.cardmarket.com/en/Magic/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/Magic/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
       ${needs.map((x) => { const [e, u] = price(x); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="mOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}<br><span class="set">own ${x.owned} of ${x.n}</span></span>
         <span class="p"><b>${money(e, "EUR")}</b><div class="small">${money(u, "USD")}</div></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
   }
@@ -690,7 +690,7 @@ export function install(x) {
     mShopDeck: (el) => { const id = Number(el.dataset.id); M.shop.has(id) ? M.shop.delete(id) : M.shop.add(id); render(); },
     mCopyWants: () => {
       const needs = shopNeeds(M.user.decks.filter((d) => M.shop.has(d.id)), M.db, ownedByCard(M.user, M.db));
-      copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
+      copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons.");
     },
     mDeckVisual: (el) => { S.prefs.mVisual = el.dataset.v === "1"; store.setPref("mVisual", S.prefs.mVisual); render(); },
     mAddDeckOpen: () => { closeMenu(); S.modal = { kind: "mAddDeck", deckId: S.modal?.deckId ?? S.view.id, only: "missing", binderId: target()?.id ?? "new" }; renderModal(); },
@@ -711,7 +711,7 @@ export function install(x) {
     mCopyMissing: () => {
       const d = M.user.decks.find((x) => x.id === S.modal.deckId);
       const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing);
-      copy(list.map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: Wants > Add Deck List, then paste.");
+      copy(list.map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
     mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards)])); },
     mBinderOffline: () => { closeMenu(); const b = binder(); offline.open(mtgSpec(`mtg:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },

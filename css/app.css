@@ -336,3 +336,5 @@ html.framed body>:not(.framed-msg){display:none!important}
 .intro video{width:min(100vw,177.78vh);aspect-ratio:16/9;height:auto;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent),linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent),linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);mask-composite:intersect}
 .intro.out{opacity:0;pointer-events:none}
 .intro-skip{position:absolute;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#e8ecf5;font:inherit;font-size:14px}
+.cmsteps{margin:8px 0 0;padding-left:18px}
+.cmsteps li{margin:2px 0}

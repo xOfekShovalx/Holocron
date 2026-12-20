@@ -415,7 +415,7 @@ export function install(x) {
       <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tot(0), "EUR")}</b>
         <div class="small">Cardmarket prices of the printing each deck uses. Shipping not included.</div>
         <div class="row mt10"><button class="btn grow" data-act="soCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
-        <a class="btn sec grow" href="https://www.cardmarket.com/en/Sorcery/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/Sorcery/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
       ${needs.map((x) => { const p = R.db.price(x.key); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="soOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}${dots(x.c)}<br><span class="set">own ${x.owned} of ${x.n}</span></span><span class="p"><b>${money(p[0], "EUR")}</b></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
   }
 
@@ -552,7 +552,7 @@ export function install(x) {
     soOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     soOpenDeckCard: (el) => { const k = el.dataset.k, c = R.db.cardOf(k); if (!c) return; S.modal = { kind: "soDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
     soShopDeck: (el) => { const id = Number(el.dataset.id); R.shop.has(id) ? R.shop.delete(id) : R.shop.add(id); render(); },
-    soCopyWants: () => copy(shopNeeds(R.user.decks.filter((d) => R.shop.has(d.id))).map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste."),
+    soCopyWants: () => copy(shopNeeds(R.user.decks.filter((d) => R.shop.has(d.id))).map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons."),
     soPickAvatar: () => { S.modal = { kind: "soPick", mode: "avatar", q: "", deckId: S.view.id }; renderModal(); },
     soDeckAdd: (el) => { S.modal = { kind: "soPick", mode: el.dataset.m, q: "", deckId: S.view.id }; renderModal(); $("#soPickQ")?.focus(); },
     soPickEl: (el) => { toggle(S.modal.els || (S.modal.els = []), el.dataset.k); renderModal(); },
@@ -594,7 +594,7 @@ export function install(x) {
     soShowMissing: () => { S.modal = { kind: "soMissing", deckId: S.view.id }; renderModal(); },
     soCopyMissing: () => {
       const d = R.user.decks.find((y) => y.id === S.modal.deckId);
-      copy(deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: Wants > Add Deck List, then paste.");
+      copy(deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
     soAddDeckToBinder: async () => {
       const d = deck(), need = deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing);

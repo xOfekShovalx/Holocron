@@ -125,7 +125,7 @@ function ensureBinder() {
 // ------------------------------------------------------------ small UI helpers
 
 let toastT;
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), Math.max(2600, msg.length * 60)); }
 
 function cardImg(c, { play = false, effects = true, cls = "" } = {}) {
   if (!c) return `<div class="cimg ${cls}"></div>`;
@@ -573,7 +573,7 @@ function tabShop() {
     <div class="panel"><b>${needs.reduce((a, n) => a + n.missing, 0)} cards · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
       <div class="small">Normal versions, Cardmarket trend price. Shipping not included.</div>
       <div class="row mt10"><button class="btn grow" data-act="copyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
-      <a class="btn sec grow" href="https://www.cardmarket.com/en/StarWarsUnlimited/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
+      <a class="btn sec grow" href="https://www.cardmarket.com/en/StarWarsUnlimited/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
     ${needs.map((n) => `<div class="drow"><b class="bad">${n.missing}x</b><span class="nm" data-act="openCard" data-id="${esc(n.sample.id)}">${esc(n.sample.fullName)}<br><span class="set">${dots(n.sample.aspects)} own ${n.owned} of ${n.needed}</span></span>
       <span class="p"><b>${money(eurOf(n), "EUR")}</b><div class="small">${money(n.sample.usdPrice, "USD")}</div></span></div>`).join("") || `<p class="muted">You own everything these decks need.</p>`}`;
 }
@@ -902,7 +902,7 @@ const A = {
   shopDeck: (el) => { const id = Number(el.dataset.id); S.shop.has(id) ? S.shop.delete(id) : S.shop.add(id); render(); },
   copyWants: () => {
     const decks = S.user.decks.filter((d) => S.shop.has(d.id));
-    copy(wantsList(missingFor(decks.map(deckNeeds), owned(), S.db.byId)), "Wants list copied. In Cardmarket: Wants > Add Deck List, then paste.");
+    copy(wantsList(missingFor(decks.map(deckNeeds), owned(), S.db.byId)), "Wants list copied. The Cardmarket steps are under the buttons.");
   },
 
   // quick add
