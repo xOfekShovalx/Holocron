@@ -5,6 +5,7 @@ import {
   sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, colorsExactly, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
   shopNeeds, commanderIssues, canPair, wantsPartner, deckSize, deckIdentity, deckNeedsMtg, mainType, DECK_GROUPS, deckText, importMtgDeck, copiesAllowed,
 } from "./mtg-logic.js";
+import { MTG_STARTERS } from "./mtg-starters.js";
 import { parseCsv, moveSlot } from "./logic.js";
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
@@ -29,6 +30,11 @@ export function install(x) {
     M.user = await loadUser().catch((e) => { M.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     M.loading = false;
     if (M.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(M.notice)}</p>` };
+    // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
+    else if (!M.user.decks.length && !M.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
+      await store.setPref(GAME + "-starters-offered", true);
+      S.modal = { kind: "mWelcome", chosen: new Set(), owned: false };
+    }
     if (S.game === GAME) render();
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOR", slots: [] }], decks: [] });
@@ -530,7 +536,26 @@ export function install(x) {
     renderModal();
   }
 
+  /** A starting deck, read from its list. */
+  function starterDeck(s) {
+    const r = importMtgDeck(s.list, M.db, parseCsv);
+    return { id: newId(), name: s.name, format: "commander", commanders: r.commanders, cards: r.cards };
+  }
+  /** First visit: pick starting decks, and whether you own their cards. */
+  function modalWelcome(m) {
+    const rows = MTG_STARTERS.map((s) => { const r = importMtgDeck(s.list, M.db, parseCsv); return { s, r, n: r.commanders.length + Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
+    need(rows.flatMap(({ r }) => r.commanders.slice(0, 1)));
+    return `<h2>Starting decks</h2>
+      <p class="muted">Want to begin with some ready-made Commander decks? You can also add them later from Decks, + New deck, Starting decks.</p>
+      ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="mWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
+        <div class="lead">${r.commanders[0] ? slotImg(r.commanders[0]) : ""}</div>
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${n} cards</div></div></label>`).join("")}
+      <label class="switch"><input type="checkbox" data-act="mWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+        <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="mWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
+  }
   const modals = {
+    mWelcome: modalWelcome,
     mPick: modalPick,
     mDeckImport: modalDeckImport,
     mMissing: modalMissing,
@@ -556,7 +581,30 @@ export function install(x) {
 
   const actions = {
     // decks
-    mNewDeckMenu: (el) => openMenu(el, [["New deck (choose a commander)", "mNewDeck"], ["Import a deck list", "mDeckImportOpen"]]),
+    mNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck (choose a commander)", "mNewDeck"], ["Starting decks ›", "mStarterMenu"], ["Import a deck list", "mDeckImportOpen"]]),
+    mStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mNewDeckMenu"], ...MTG_STARTERS.map((s) => [s.name, "mStarter", `data-id="${s.id}"`])]),
+    mStarter: (el) => {
+      closeMenu();
+      const s = MTG_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;
+      // the same starting deck again: ask first, so a double tap doesn't make a second copy
+      if (M.user.decks.some((d) => d.name === s.name)) { S.modal = { kind: "confirm", title: `Add ${s.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "mStarterGo", sid: s.id }; renderModal(); return; }
+      confirms.mStarterGo({ sid: s.id });
+    },
+    mWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
+    mWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
+    mWelcomeGo: async () => {
+      const m = S.modal; if (!m.chosen.size) return;
+      closeModal();
+      const b = ensureBinder(); // may make the first binder, so it comes before the copy below
+      let user = { ...M.user, decks: [...M.user.decks] }, added = 0;
+      for (const s of MTG_STARTERS.filter((y) => m.chosen.has(y.id))) {
+        const d = starterDeck(s);
+        user.decks.push(d);
+        if (m.owned) for (const [k, n] of [...d.commanders.map((c) => [c, 1]), ...Object.entries(d.cards)]) { user = addToBinder(user, b.id, k, n, M.db); added += n; }
+      }
+      await commit(user, "add starting decks");
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${added} cards to ${b.name}` : ""}.`);
+    },
     mNewDeck: () => { closeMenu(); S.modal = { kind: "mPick", mode: "commander", q: "", create: true }; renderModal(); $("#mPickQ")?.focus(); },
     mDeckImportOpen: () => { closeMenu(); S.modal = { kind: "mDeckImport" }; renderModal(); $("#importText")?.focus(); },
     mDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
@@ -766,6 +814,13 @@ export function install(x) {
     mRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
+    mStarterGo: async (m) => {
+      const s = MTG_STARTERS.find((y) => y.id === m.sid); if (!s) return;
+      const d = starterDeck(s);
+      await commit({ ...M.user, decks: [d, ...M.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${s.name}. ${s.source}.`);
+    },
     mDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...M.user, decks: M.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     mDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...M.user, binders: M.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     mRestoreGo: async (m) => { try { await commit(resortAll(decodeMtg(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
