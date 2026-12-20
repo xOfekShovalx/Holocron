@@ -286,7 +286,8 @@ body.sor #toast{background:#f1e7d0;color:#14110b}
 .mimg.land{aspect-ratio:1.397}
 .pocket .mimg.land,.rel.side .mimg.land{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;aspect-ratio:auto;border-radius:3.6%/5%;transform:translate(-50%,-50%) rotate(90deg)}
 /* welcome screen: one tile per game with a card picture, the last game used marked */
-.home-link{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;letter-spacing:inherit}
+.home-link{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;letter-spacing:inherit;display:block;line-height:0}
+.wordmark{display:block;height:40px;width:auto;max-width:100%}
 body.home .gname,body.home .top-actions{visibility:hidden}
 .home-wrap{padding:6px 12px 24px;max-width:900px;width:100%;margin:0 auto}
 .home-q{color:var(--dim);margin:4px 2px 12px;font-size:15px}
