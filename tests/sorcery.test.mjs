@@ -88,3 +88,17 @@ test("decks: constructed rules, text round trip", () => {
   assert.equal(back.cards["002-apprentice_wizard-b-s"], 5);
   assert.equal(back.cards["001-spire-b-s"], 3);
 });
+
+test("Beta precon starting decks have an avatar, 36 spells and 16 sites", async () => {
+  const { SORCERY_STARTERS } = await import("../js/sorcery-starters.js");
+  assert.equal(SORCERY_STARTERS.length, 4);
+  for (const s of SORCERY_STARTERS) {
+    let part = null; const n = { Avatar: 0, Spellbook: 0, Atlas: 0 };
+    for (const line of s.list.split("\n")) {
+      if (n[line] !== undefined) { part = line; continue; }
+      const m = /^(\d+) (.+)$/.exec(line); assert.ok(m && part, `${s.id}: ${line}`);
+      n[part] += Number(m[1]);
+    }
+    assert.deepEqual(n, { Avatar: 1, Spellbook: 36, Atlas: 16 }, s.id);
+  }
+});

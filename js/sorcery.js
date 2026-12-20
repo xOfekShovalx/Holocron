@@ -5,6 +5,7 @@ import {
   cardMatches, encodeSorcery, decodeSorcery, checkSorcery, importSorceryCollection,
   COPIES, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
 } from "./sorcery-logic.js";
+import { SORCERY_STARTERS } from "./sorcery-starters.js";
 import { moveSlot, parseCsv } from "./logic.js";
 
 const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup";
@@ -443,7 +444,17 @@ export function install(x) {
     soBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "soRenameBinder" }; renderModal(); },
     soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
 
-    soNewDeckMenu: (el) => openMenu(el, [["New deck", "soNewDeck"], ["Import a deck list", "soDeckImportOpen"]]),
+    soNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "soNewDeck"], ["Starting decks ›", "soStarterMenu"], ["Import a deck list", "soDeckImportOpen"]]),
+    soStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewDeckMenu"], ...SORCERY_STARTERS.map((s) => [s.name, "soStarter", `data-id="${s.id}"`])]),
+    soStarter: async (el) => {
+      closeMenu();
+      const s = SORCERY_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;
+      const r = importSorceryDeck(s.list, R.db);
+      const d = { id: newId(), name: s.name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+      await commit({ ...R.user, decks: [d, ...R.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${s.name}. ${s.source}. Precons have 36 spells and 16 sites, smaller than a Constructed deck.`);
+    },
     soNewDeck: () => { closeMenu(); S.modal = { kind: "soPick", mode: "avatar", q: "", create: true }; renderModal(); },
     soDeckImportOpen: () => { closeMenu(); S.modal = { kind: "soDeckImport" }; renderModal(); $("#importText")?.focus(); },
     soDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
