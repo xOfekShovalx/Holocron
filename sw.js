@@ -27,6 +27,16 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+// Card data is kept gzip-compressed (about a third of the size) and unpacked when it's used offline.
+function packed(r) {
+  if (typeof CompressionStream === "undefined") return r;
+  return new Response(r.body.pipeThrough(new CompressionStream("gzip")), { headers: { "content-type": "application/json", "x-gz": "1" } });
+}
+function unpacked(hit) {
+  if (!hit || !hit.headers.get("x-gz")) return hit;
+  return new Response(hit.body.pipeThrough(new DecompressionStream("gzip")), { headers: { "content-type": "application/json" } });
+}
+
 let trimming = false;
 async function trimImages() {
   if (trimming) return;
@@ -60,9 +70,9 @@ self.addEventListener("fetch", (e) => {
   const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/");
   if (isData) {
     e.respondWith(fetch(e.request).then((r) => {
-      if (r.ok) { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(e.request, copy)); }
+      if (r.ok && e.request.cache !== "no-store") { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(e.request, packed(copy))).catch(() => {}); }
       return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+    }).catch(async () => unpacked(await caches.match(e.request, { ignoreSearch: true }))));
   } else {
     // app files: cache first, refresh in the background
     e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => {

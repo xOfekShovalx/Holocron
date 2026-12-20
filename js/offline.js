@@ -5,10 +5,28 @@
 export const SAVED = "collector-saved-v1";
 const PREF = "offlineItems"; // [{key, name, urls}] what was saved, so removing one keeps pictures another still uses
 
-// Average download sizes measured on the picture servers (bytes)
-const AVG = { "cdn.swu-db.com": 260e3, "cdn.svc.asmodee.net": 260e3, "cards.scryfall.io": 92e3 };
-const DATA_AVG = { "mtg/cards.json": 11.8e6, "mtg/sets.json": 40e3 };
-const dataSize = (p) => DATA_AVG[p] ?? 20e3; // one Magic set file
+// Pictures are saved shrunk to 680 px WebP through the wsrv.nl image service (the picture servers don't let a
+// page convert them itself); if that fails, the original picture is saved. Card data is saved gzip-compressed.
+// Average saved sizes, measured (bytes):
+const AVG = { "cdn.swu-db.com": 54e3, "cdn.svc.asmodee.net": 54e3, "cards.scryfall.io": 71e3 };
+const DATA_AVG = { "mtg/cards.json": 3.8e6, "mtg/sets.json": 10e3 };
+const dataSize = (p) => DATA_AVG[p] ?? 8e3; // one Magic set file
+
+/** The shrunk-picture address for a card picture. Pure, for tests. */
+export const smallUrl = (u) => `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=680&h=680&fit=inside&output=webp&q=80`;
+
+async function getPicture(u) {
+  try { const r = await fetch(smallUrl(u), { mode: "cors", cache: "no-store" }); if (r.ok) return r; } catch { /* fall back to the original */ }
+  const cors = u.startsWith("https://cards.scryfall.io/");
+  const r = await fetch(u, { mode: cors ? "cors" : "no-cors", cache: "no-store" });
+  return r.ok || r.type === "opaque" ? r : null;
+}
+async function getData(p) {
+  const r = await fetch(p, { cache: "no-store" });
+  if (!r.ok) return null;
+  if (typeof CompressionStream === "undefined") return r;
+  return new Response(r.body.pipeThrough(new CompressionStream("gzip")), { headers: { "content-type": "application/json", "x-gz": "1" } });
+}
 
 /** Estimated bytes for the given picture urls and data paths. Pure, for tests. */
 export function estimate(pics, data = []) {
@@ -66,9 +84,8 @@ export function install({ S, store, esc, plural, toast, renderModal }) {
       while (i < todo.length) {
         const u = todo[i++];
         try {
-          const cors = u.startsWith("https://cards.scryfall.io/") || !u.startsWith("http");
-          const r = await fetch(u, { mode: cors ? "cors" : "no-cors", cache: "no-store" });
-          if (r.ok || r.type === "opaque") await c.put(u, r); else m.failed++;
+          const r = u.startsWith("http") ? await getPicture(u) : await getData(u);
+          if (r) await c.put(u, r); else m.failed++; // kept under the original address, which is what the app asks for
         } catch { m.failed++; }
         m.done++;
         if (S.modal === m && (m.done % 5 === 0 || m.done === m.total)) renderModal();
