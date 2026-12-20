@@ -16,7 +16,11 @@ const dataSize = (p) => DATA_AVG[p] ?? 8e3; // one Magic set file
 export const smallUrl = (u) => `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=680&h=680&fit=inside&output=webp&q=80`;
 
 async function getPicture(u) {
-  try { const r = await fetch(smallUrl(u), { mode: "cors", cache: "no-store" }); if (r.ok) return r; } catch { /* fall back to the original */ }
+  try {
+    const r = await fetch(smallUrl(u), { mode: "cors", cache: "no-store" });
+    // a fresh response, so the saved copy carries no wsrv.nl address of its own
+    if (r.ok) return new Response(await r.blob(), { headers: { "content-type": r.headers.get("content-type") || "image/webp" } });
+  } catch { /* fall back to the original */ }
   const cors = u.startsWith("https://cards.scryfall.io/");
   const r = await fetch(u, { mode: cors ? "cors" : "no-cors", cache: "no-store" });
   return r.ok || r.type === "opaque" ? r : null;
