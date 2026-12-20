@@ -286,6 +286,12 @@ function tabBinders() {
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
 
+/** One row of aspect circles for filtering a binder; pick several to find cards with all of them. */
+function aspectFilter(cols) {
+  const short = { Vigilance: "V", Command: "C", Aggression: "A", Cunning: "U", Heroism: "H", Villainy: "I" };
+  return `<div class="manas my6" role="group" aria-label="Aspects">${ASPECTS.map((a) => `<button class="mcol s${short[a]} ${cols.includes(a) ? "on" : ""}" data-act="binderCol" data-k="${a}" title="${a} (${COLOR_NAMES[a]})" aria-label="${a} (${COLOR_NAMES[a]})" aria-pressed="${cols.includes(a)}"></button>`).join("")}</div>`;
+}
+
 function viewBinder() {
   const b = S.user.binders.find((x) => x.id === S.view.id);
   if (!b) { S.view = null; return TABS[S.tab](); }
@@ -300,10 +306,12 @@ function viewBinder() {
       <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
     ${valueChart("swu", b.id)}
     <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
-      ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>`;
-  const q = (S.view.q || "").trim().toLowerCase();
-  if (q) {
-    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
+      ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>
+    ${aspectFilter(S.view.cols || [])}`;
+  const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
+  if (q || cols.length) {
+    // text search and aspect circles together; picking several aspects finds cards that have all of them
+    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && cols.every((a) => c.aspects.includes(a)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
     const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
     return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
   }
@@ -681,6 +689,7 @@ const A = {
   // binders
   newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"]]),
   newBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
+  binderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
   binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Save for offline", "binderOffline"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
   binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },

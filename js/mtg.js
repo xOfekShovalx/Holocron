@@ -13,6 +13,8 @@ export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Conten
 
 export function install(x) {
   const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  /** One row of W U B R G C circles; pick several to find multicolour cards (a card must have every colour picked). */
+  const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}">${k}</button>`).join("")}</div>`;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -121,13 +123,11 @@ export function install(x) {
       const rank = (c) => (c.lname === q || c.lname.split(" // ").includes(q) ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     }
-    // pick several colours to find multicolour cards (a card must have every colour picked)
-    const cs = [["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]];
     const shown = list.slice(0, f.limit);
     if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files
     return `<div class="filters">
         <input type="search" placeholder="Search name, type, rules text or set 123" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">
-        <div class="manas mt6" role="group" aria-label="Colours">${cs.map(([k, n]) => `<button class="mcol m${k} ${f.colors.has(k) ? "on" : ""}" data-act="mColor" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${f.colors.has(k)}">${k}</button>`).join("")}</div>
+        ${colourFilter([...f.colors], "mColor", "mt6")}
         <div class="row mt6">
           <select data-change="mType" aria-label="Type"><option value="">All types</option>${TYPES.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
           <select data-change="mFormat" aria-label="Format"><option value="">Any format</option>
@@ -243,10 +243,13 @@ export function install(x) {
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
       ${valueChart("mtg", b.id)}
       <div class="row wrap my8 bctl"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">
-        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>`;
-    const q = (S.view.q || "").trim().toLowerCase();
-    if (q) {
-      const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && (c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>
+      ${colourFilter(S.view.cols || [], "mBinderCol")}`;
+    const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
+    // text search and colour circles together; picking several colours finds cards that have all of them
+    const colOk = (c) => cols.every((k) => (k === "C" ? !c.colors : (c.colors || "").includes(k)));
+    if (q || cols.length) {
+      const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && colOk(c) && (!q || c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = M.db.cardOf(s.id);
@@ -657,6 +660,7 @@ export function install(x) {
     mDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "mRenameDeck" }; renderModal(); },
     mDeckDelete: () => { closeMenu(); const d = deck(); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "mDeleteDeck" }; renderModal(); },
 
+    mBinderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
     mColor: (el) => { const s = M.cards.colors, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); M.cards.limit = 60; render(); },
     mOwned: () => { M.cards.owned = !M.cards.owned; M.cards.limit = 60; render(); },
     mMore: () => { M.cards.limit += 120; render(); },
