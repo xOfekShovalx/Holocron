@@ -37,7 +37,7 @@ Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endo
 
 ## Flesh and Blood
 
-Pick the game from the menu at the top (Star Wars, Magic, Flesh and Blood). Flesh and Blood card data and printings come from
+Pick the game from the menu at the top (Star Wars, Magic, Flesh and Blood, Sorcery). Flesh and Blood card data and printings come from
 [The FaB Cube](https://github.com/the-fab-cube/flesh-and-blood-cards) open card data, built at deploy time by `tools/build_fab.py`
 into `fab/` (not committed); pictures load from Legend Story Studios' public picture server. Prices are Cardmarket trend prices in euros,
 per card and colour (not per printing). Flesh and Blood binders are kept separately from the other games, sync with Account & sync, and
@@ -46,3 +46,14 @@ Classic Constructed, Blitz and Silver Age rules (hero, class and talent, copies,
 export Fabrary-style text lists.
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios.
+
+## Sorcery: Contested Realm
+
+Sorcery card data comes from the official public card API (api.sorcerytcg.com), built at deploy time by
+`tools/build_sorcery.py` into `sorcery/` (not committed). The API asks fan sites to host the pictures themselves, so they live in
+the separate picture repository [collector-sorcery-images](https://github.com/xOfekShovalx/collector-sorcery-images), shrunk to WebP
+from the picture folder the game's makers share. Prices are Cardmarket trend prices in euros, per card. Binders group cards by element
+(sites lie on their side in a pocket); decks follow the official constructed rules: one avatar, a spellbook of at least 60 cards and
+an atlas of at least 30 sites, with up to 4 copies of an Ordinary card, 3 Exceptional, 2 Elite and 1 Unique.
+
+Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited.

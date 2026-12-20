@@ -8,14 +8,17 @@ const PREF = "offlineItems"; // [{key, name, urls}] what was saved, so removing 
 // Pictures are saved shrunk to 680 px WebP through the wsrv.nl image service (the picture servers don't let a
 // page convert them itself); if that fails, the original picture is saved. Card data is saved gzip-compressed.
 // Average saved sizes, measured (bytes):
-const AVG = { "cdn.swu-db.com": 54e3, "cdn.svc.asmodee.net": 54e3, "cards.scryfall.io": 71e3, "legendstory-production-s3-public.s3.amazonaws.com": 50e3 };
-const DATA_AVG = { "mtg/cards.json": 3.8e6, "mtg/sets.json": 10e3, "fab/cards.json": 2.1e6, "fab/prices.json": 400e3 };
+const AVG = { "cdn.swu-db.com": 54e3, "cdn.svc.asmodee.net": 54e3, "cards.scryfall.io": 71e3, "legendstory-production-s3-public.s3.amazonaws.com": 50e3, "xofekshovalx.github.io": 45e3 };
+const DATA_AVG = { "mtg/cards.json": 3.8e6, "mtg/sets.json": 10e3, "fab/cards.json": 2.1e6, "fab/prices.json": 400e3, "sorcery/cards.json": 900e3, "sorcery/prices.json": 150e3 };
 const dataSize = (p) => DATA_AVG[p] ?? 8e3; // one Magic set file
 
 /** The shrunk-picture address for a card picture. Pure, for tests. */
 export const smallUrl = (u) => `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=680&h=680&fit=inside&output=webp&q=80`;
 
+/** Sorcery pictures are already small WebP files on this site's own host, so they are saved as they are. */
+const isSmall = (u) => u.startsWith("https://xofekshovalx.github.io/collector-sorcery-images/");
 async function getPicture(u) {
+  if (isSmall(u)) { const r = await fetch(u, { cache: "no-store" }); return r.ok ? r : null; }
   try {
     const r = await fetch(smallUrl(u), { mode: "cors", cache: "no-store" });
     // a fresh response, so the saved copy carries no wsrv.nl address of its own

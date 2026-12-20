@@ -6,6 +6,7 @@ import {
 import * as store from "./store.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
+import { install as installSorcery } from "./sorcery.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 
@@ -25,9 +26,9 @@ const S = {
 };
 const isMtg = () => S.game === "mtg";
 /** The other games' modules (Star Wars is built into this file). */
-const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : null);
-const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood" };
-const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e" };
+const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : null);
+const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery" };
+const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
 
@@ -91,7 +92,7 @@ const priceTag = (eur, usd, approx = false) => {
   return (S.prefs.priceSrc === "tcg" ? u ?? e : e ?? u) ?? "–";
 };
 // ------------------------------------------------------------ binder value history (kept on this device, one entry a day)
-S.hist = { swu: {}, mtg: {}, fab: {} };
+S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {} };
 const today = () => new Date().toLocaleDateString("en-CA");
 function recordValue(game, id, eur, usd) {
   const h = (S.hist[game] ||= {}), list = (h[id] ||= []), d = today(), e = Math.round(eur * 100) / 100, u = Math.round(usd * 100) / 100;
@@ -127,9 +128,10 @@ function render() {
   const other = side(), g = S.game;
   document.body.classList.toggle("mtg", g === "mtg");
   document.body.classList.toggle("fnb", g === "fab");
+  document.body.classList.toggle("sor", g === "sorcery");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS[g]);
   const gb = $("#gname"); if (gb && gb.dataset.g !== g) { gb.dataset.g = g; gb.firstChild.textContent = GAME_NAMES[g] + " "; }
-  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : S.needsSetup || !S.db;
+  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
     b.hidden = !!other?.tabs && !other.tabs.includes(b.dataset.tab);
@@ -629,7 +631,7 @@ const A = {
   back: () => { S.view = null; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
+  menu: (el) => (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
@@ -655,7 +657,7 @@ const A = {
   },
   syncNow: async () => { await SY.syncAll(); toast(SY.st.error ? "Sync failed: " + SY.st.error : "Synced"); render(); },
   syncOut: () => { S.modal = { kind: "confirm", title: "Sign out of sync?", text: "Your data stays on this device. It just stops syncing until you sign in again.", yes: "Sign out", then: "syncOutGo" }; renderModal(); },
-  gameMenu: (el) => openMenu(el, Object.entries(GAME_NAMES).map(([k]) => [(k === S.game ? "✓ " : "") + { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood" }[k], "game", `data-g="${k}"`])),
+  gameMenu: (el) => openMenu(el, Object.entries(GAME_NAMES).map(([k]) => [(k === S.game ? "✓ " : "") + { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm" }[k], "game", `data-g="${k}"`])),
   game: (el) => {
     const g = el.dataset.g;
     closeMenu();
@@ -970,7 +972,7 @@ document.addEventListener("click", (e) => {
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
 document.addEventListener("pointerdown", (e) => {
-  if (side() && !e.target.closest(".pocket")) return; // Magic and Flesh and Blood: only binder pockets can be dragged
+  if (side() && !e.target.closest(".pocket")) return; // Magic, Flesh and Blood and Sorcery: only binder pockets can be dragged
   const handle = e.target.closest("[data-drag]");
   if (handle) { startDeckDrag(e, handle); return; }
   const pocket = e.target.closest(".pocket");
@@ -1122,7 +1124,7 @@ function viewSync() {
   }
   return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>. Sync is on.</p>
       <p class="muted">${st.busy ? "Syncing…" : st.error ? `<span class="bad">Last sync failed: ${esc(st.error)}</span>` : st.last ? `Last synced ${esc(store.fmtTime(st.last))}` : "Not synced yet"}</p>
-      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"}</p>
+      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"}</p>
       ${msg}<div class="row mt8"><button class="btn" data-act="syncNow">Sync now</button><button class="txt" data-act="syncOut">Sign out</button></div></div>
     <p class="small">Changes sync a few seconds after you make them, and when you open the app. If two devices change the same binder or deck while apart, the one syncing last keeps its version, and the other is kept under Backup &amp; restore → Earlier versions.</p>`;
 }
@@ -1132,6 +1134,7 @@ const SY = installSync({
   onRemote: async (game, text) => {
     if (game === "swu") { if (S.db) { S.user = resortAll(decodeUser(text)); S.needsSetup = false; render(); } }
     else if (game === "fab") FB.reload(text);
+    else if (game === "sorcery") SO.reload(text);
     else M.reload(text);
   },
 });
@@ -1150,6 +1153,12 @@ Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 const FB = installFab({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
+
+// ------------------------------------------------------------ Sorcery side
+
+const SO = installSorcery({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
+Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ start
 
@@ -1176,13 +1185,14 @@ async function start() {
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";
     if (S.db) S.db.priceSrc = S.prefs.priceSrc;
-    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {} };
+    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
     S.prefs.mVisual = !!(await store.getPref("mVisual"));
     S.prefs.fVisual = !!(await store.getPref("fVisual"));
-    const g = await store.getPref("game"); if (g === "mtg" || g === "fab") S.game = g;
+    S.prefs.rVisual = !!(await store.getPref("rVisual"));
+    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {
     // re-apply each binder's sort, so a changed sort rule takes effect on saved binders

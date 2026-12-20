@@ -1,0 +1,416 @@
+[
+ {
+  "id": "Sorcerer",
+  "name": "Sorcerer",
+  "slug": "sorcerer",
+  "engine": {
+   "type": "Avatar",
+   "category": "Avatar",
+   "rarity": null,
+   "slot": null,
+   "cost": null,
+   "attack": 1,
+   "defense": 1,
+   "life": 20,
+   "air": 0,
+   "earth": 0,
+   "fire": 0,
+   "water": 0,
+   "elements": [
+    "None"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": ""
+  },
+  "printings": [
+   {
+    "id": "001-sorcerer-b-s",
+    "slug": "001-sorcerer-b-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ },
+ {
+  "id": "Apprentice Wizard",
+  "name": "Apprentice Wizard",
+  "slug": "apprentice_wizard",
+  "engine": {
+   "type": "Minion",
+   "category": "Spell",
+   "rarity": "Ordinary",
+   "slot": "Ordinary",
+   "cost": 2,
+   "attack": 1,
+   "defense": 1,
+   "life": null,
+   "air": 1,
+   "earth": 0,
+   "fire": 0,
+   "water": 0,
+   "elements": [
+    "Air"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": "Spellcaster."
+  },
+  "printings": [
+   {
+    "id": "001-apprentice_wizard-b-s",
+    "slug": "001-apprentice_wizard-b-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   },
+   {
+    "id": "001-apprentice_wizard-b-f",
+    "slug": "001-apprentice_wizard-b-f",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Foil",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   },
+   {
+    "id": "002-apprentice_wizard-b-s",
+    "slug": "002-apprentice_wizard-b-s",
+    "printedAt": "2023-11-01T07:00:00.000Z",
+    "set": {
+     "name": "Beta",
+     "code": "002",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ },
+ {
+  "id": "Fireball",
+  "name": "Fireball",
+  "slug": "fireball",
+  "engine": {
+   "type": "Magic",
+   "category": "Spell",
+   "rarity": "Exceptional",
+   "slot": "Exceptional",
+   "cost": 3,
+   "attack": null,
+   "defense": null,
+   "life": null,
+   "air": 0,
+   "earth": 0,
+   "fire": 2,
+   "water": 0,
+   "elements": [
+    "Fire"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": "Deal 4 damage."
+  },
+  "printings": [
+   {
+    "id": "001-fireball-b-s",
+    "slug": "001-fireball-b-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ },
+ {
+  "id": "Mudflow",
+  "name": "Mudflow",
+  "slug": "mudflow",
+  "engine": {
+   "type": "Magic",
+   "category": "Spell",
+   "rarity": "Elite",
+   "slot": "Elite",
+   "cost": 4,
+   "attack": null,
+   "defense": null,
+   "life": null,
+   "air": 0,
+   "earth": 1,
+   "fire": 0,
+   "water": 1,
+   "elements": [
+    "Earth",
+    "Water"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": ""
+  },
+  "printings": [
+   {
+    "id": "002-mudflow-b-s",
+    "slug": "002-mudflow-b-s",
+    "printedAt": "2023-11-01T07:00:00.000Z",
+    "set": {
+     "name": "Beta",
+     "code": "002",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ },
+ {
+  "id": "Philosopher's Stone",
+  "name": "Philosopher's Stone",
+  "slug": "philosopher's_stone",
+  "engine": {
+   "type": "Artifact",
+   "category": "Spell",
+   "rarity": "Unique",
+   "slot": "Unique",
+   "cost": 5,
+   "attack": null,
+   "defense": null,
+   "life": null,
+   "air": 0,
+   "earth": 0,
+   "fire": 0,
+   "water": 0,
+   "elements": [
+    "None"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": ""
+  },
+  "printings": [
+   {
+    "id": "001-philosophers_stone-b-s",
+    "slug": "001-philosophers_stone-b-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ },
+ {
+  "id": "Spire",
+  "name": "Spire",
+  "slug": "spire",
+  "engine": {
+   "type": "Site",
+   "category": "Site",
+   "rarity": "Ordinary",
+   "slot": "Ordinary",
+   "cost": null,
+   "attack": null,
+   "defense": null,
+   "life": null,
+   "air": 1,
+   "earth": 0,
+   "fire": 0,
+   "water": 0,
+   "elements": [
+    "Air"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": ""
+  },
+  "printings": [
+   {
+    "id": "001-spire-b-s",
+    "slug": "001-spire-b-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   },
+   {
+    "id": "001-spire-p-s",
+    "slug": "001-spire-p-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Precon",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ },
+ {
+  "id": "Arid Desert",
+  "name": "Arid Desert",
+  "slug": "arid_desert",
+  "engine": {
+   "type": "Site",
+   "category": "Site",
+   "rarity": "Ordinary",
+   "slot": "Ordinary",
+   "cost": null,
+   "attack": null,
+   "defense": null,
+   "life": null,
+   "air": 0,
+   "earth": 0,
+   "fire": 1,
+   "water": 0,
+   "elements": [
+    "Fire"
+   ],
+   "subtypes": [],
+   "keywords": [],
+   "umbrellas": [],
+   "back": null,
+   "rules": ""
+  },
+  "printings": [
+   {
+    "id": "001-arid_desert-b-s",
+    "slug": "001-arid_desert-b-s",
+    "printedAt": "2023-04-01T07:00:00.000Z",
+    "set": {
+     "name": "Alpha",
+     "code": "001",
+     "releasedAt": "2026-08-25T04:32:18.603Z"
+    },
+    "meta": {
+     "finish": "Standard",
+     "product": "Booster",
+     "typeline": "",
+     "flavor": null,
+     "artist": {
+      "name": "Test Artist",
+      "slug": "t"
+     },
+     "back": null
+    }
+   }
+  ]
+ }
+]

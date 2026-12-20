@@ -273,3 +273,15 @@ body.fnb #toast{background:#f3e6e3;color:#160d0e}
 .grid.gear{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
 .gear .nm{font-size:12px}
 .gear .tile.picked .rel{outline:3px solid var(--pri);outline-offset:2px;border-radius:5%}
+/* Sorcery: dark parchment theme, element circles (air, earth, fire, water, none), sites lying on their side */
+body.sor{--bg:#14110b;--s1:#1f1a11;--s2:#2a2317;--s3:#3a3020;--line:#4a3d27;--ink:#f1e7d0;--dim:#bba98a;--pri:#d9a441;--pri-ink:#241a06}
+body.sor .pocket-grid{background:#211b12}
+body.sor .pocket{border-color:#5a4a2e}
+body.sor .fab{background:#7a5a1e;color:#fff6e0}
+body.sor .ftag,body.sor .mqty,body.sor .pbadge{background:#14110be0}
+body.sor #toast{background:#f1e7d0;color:#14110b}
+.eA{background:#8fb7d9;color:#10202e}.eE{background:#8a7a52;color:#1c170b}.eF{background:#d9542b;color:#2a0d04}.eW{background:#2f6fb5;color:#e8f2ff}.eN{background:#6b7280;border-style:dashed;border-color:#c8ccd4}
+.mcol.eA,.mcol.eE,.mcol.eF,.mcol.eW{font-size:14px}
+.edot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:2px;vertical-align:1px;border:1px solid #0006}
+.mimg.land{aspect-ratio:1.397}
+.pocket .mimg.land,.rel.side .mimg.land{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;aspect-ratio:auto;border-radius:3.6%/5%;transform:translate(-50%,-50%) rotate(90deg)}

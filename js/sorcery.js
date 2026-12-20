@@ -1,0 +1,611 @@
+// The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
+// app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
+import {
+  SorceryDb, ELEMENTS, RARITIES, SORT_MODES, FINISH, group, elementsExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
+  cardMatches, encodeSorcery, decodeSorcery, checkSorcery, importSorceryCollection,
+  COPIES, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
+} from "./sorcery-logic.js";
+import { moveSlot, parseCsv } from "./logic.js";
+
+const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup";
+export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket.";
+const ELEM_ORDER = ["A", "E", "F", "W", "N"];
+const ELEM_MARK = { A: "△", E: "▽", F: "▲", W: "▼", N: "" }; // the game's alchemical triangles
+
+export function install(x) {
+  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const R = (S.r = { db: null, user: null, err: null, loading: false, cards: { q: "", els: [], type: "", rarity: "", owned: false, limit: 60 } });
+
+  /** One row of element circles (air, earth, fire, water, none); several can be picked, and a card has to have exactly those. */
+  const elementFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Elements">${ELEM_ORDER.map((k) => `<button class="mcol e${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${ELEMENTS[k]}" aria-label="${ELEMENTS[k]}" aria-pressed="${on.includes(k)}">${ELEM_MARK[k]}</button>`).join("")}</div>`;
+  const toggle = (a, k) => { const i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); };
+
+  // ---------------------------------------------------------- data
+
+  async function load() {
+    if (R.db || R.loading) return;
+    R.loading = true;
+    try {
+      const [cards, prices] = await Promise.all([fetchJson("sorcery/cards.json"), fetchJson("sorcery/prices.json").catch(() => null)]);
+      R.db = new SorceryDb(cards, prices);
+    } catch (e) { R.err = "Couldn't load the Sorcery card data. Check your connection and reload. (" + e.message + ")"; R.loading = false; render(); return; }
+    R.user = await loadUser().catch((e) => { R.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
+    R.user = resortAll(R.user);
+    R.loading = false;
+    if (R.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(R.notice)}</p>` };
+    if (S.game === GAME) render();
+  }
+  const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "ELEMENT", slots: [] }], decks: [] });
+  async function loadUser() {
+    const text = await store.loadText(KEY);
+    if (text == null) { const u = fresh(); await store.saveText(KEY, encodeSorcery(u)); return u; }
+    try {
+      const u = decodeSorcery(text);
+      const snaps = await store.listSnapshots(GAME).catch(() => []);
+      if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshotText(text, "daily", GAME);
+      return u;
+    } catch {
+      await store.keepBroken(text);
+      for (const snap of await store.listSnapshots(GAME)) {
+        try { const u = decodeSorcery(snap.data); await store.saveText(KEY, snap.data); R.notice = `Your Sorcery data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
+      }
+      R.notice = "Your Sorcery data couldn't be read and no earlier version was found. The damaged copy was kept; you can import a backup.";
+      return fresh();
+    }
+  }
+  async function commit(user, reason) {
+    if (reason) await store.snapshotText(encodeSorcery(R.user), reason, GAME);
+    R.user = user;
+    render();
+    try { await store.saveText(KEY, encodeSorcery(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
+  }
+  /** Data that arrived from another device (sync). */
+  function reload(text) { if (R.db) { R.user = resortAll(decodeSorcery(text)); render(); } else R.user = null; }
+  const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, R.db) })) });
+  const target = () => R.user.binders.find((b) => b.id === S.prefs.rtarget) || R.user.binders.find((b) => !b.trade) || R.user.binders[0] || null;
+  function ensureBinder() {
+    if (!R.user.binders.length) R.user = fresh();
+    return target();
+  }
+
+  // ---------------------------------------------------------- pieces
+
+  /** A card picture. Sites lie on their side, as they are printed; foils get a coloured frame and a label. */
+  function img(p, name, { cls = "", play = false } = {}) {
+    const foil = p?.finish === "f", src = R.db.img(p), land = p?.card?.site ? "land" : "";
+    return `<div class="mimg ${land} ${foil ? `mfx ${play ? "play" : ""}` : ""} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil ? `<span class="ftag">Foil</span>` : ""}</div>`;
+  }
+  /** In a tile or pocket a site stands on its side, the way it fits a binder pocket. */
+  const tileImg = (p, name) => (p?.card?.site ? `<div class="rel side">${img(p, name)}</div>` : img(p, name));
+  const slotImg = (id) => { const p = R.db.printing(id); return tileImg(p, p?.card.name || id); };
+  const cardImg = (c) => tileImg(R.db.printing(c.def), c.name);
+  const badge = (id) => (S.prefs.prices ? priceBadge(eur(R.db.price(id)[0])) : "");
+  const eur = (v) => money(v, "EUR");
+  /** Small coloured dots for the card's elements. */
+  const dots = (c) => (c?.elements ? " " + [...c.elements].map((k) => `<span class="edot e${k}" title="${ELEMENTS[k]}"></span>`).join("") : "");
+  const value = (slots) => slots.reduce((a, s) => a + (R.db.price(s.id)[0] || 0) * s.qty, 0);
+  const setName = (p) => R.db.set.get(p.set)?.name || p.set;
+  const label = (p) => [setName(p), p.product, FINISH[p.finish]].filter(Boolean).join(" · ");
+  /** What "Save for offline" keeps for these cards: the card data and their pictures. */
+  async function sorcerySpec(key, name, ids) {
+    const pics = new Set();
+    for (const id of ids) { const u = R.db.img(R.db.printing(id)); if (u) pics.add(u); }
+    return { key, name, pics: [...pics], data: ["sorcery/cards.json", "sorcery/prices.json"] };
+  }
+  const threshold = (c) => ["Air", "Earth", "Fire", "Water"].map((n, i) => (c.thr[i] ? `${n} ${c.thr[i]}` : "")).filter(Boolean).join(", ");
+  const stats = (c) => [c.cost != null ? `cost ${c.cost}` : "", threshold(c) ? `threshold ${threshold(c)}` : "", c.attack != null ? `power ${c.attack}${c.defense != null && c.defense !== c.attack ? "/" + c.defense : ""}` : "", c.life != null ? `life ${c.life}` : ""].filter(Boolean).join(" · ");
+
+  // ---------------------------------------------------------- cards tab
+
+  function tabCards() {
+    const f = R.cards, own = ownedByCard(R.user, R.db);
+    let list = R.db.cards.filter((c) => cardMatches(c, f, own));
+    const q = f.q.trim().toLowerCase();
+    if (q) {
+      const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+      list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((y) => y[1]);
+    }
+    const shown = list.slice(0, f.limit);
+    return `<div class="filters">
+        <input type="search" placeholder="Search name, type or rules text" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">
+        ${elementFilter(f.els, "soEl", "mt6")}
+        <div class="row mt6">
+          <select data-change="soType" aria-label="Type"><option value="">All types</option>${R.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+          <select data-change="soRarity" aria-label="Rarity"><option value="">All rarities</option>${RARITIES.map((k) => `<option ${f.rarity === k ? "selected" : ""}>${k}</option>`).join("")}</select>
+        </div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
+      </div>
+      <div class="grid">${shown.map((c) => {
+        const n = own.get(c.i);
+        return `<div class="tile" data-act="soOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      ${list.length > f.limit ? `<button class="btn sec more" data-act="soMore">Show more (${list.length - f.limit} left)</button>` : ""}
+      <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
+  }
+
+  // ---------------------------------------------------------- card detail
+
+  function modalDetail(m) {
+    const c = R.db.cards[m.c];
+    const keys = R.db.printingKeys(c);
+    const pq = (m.pq || "").trim().toLowerCase(), o = ownedMap(R.user);
+    const match = (k) => {
+      const p = R.db.printing(k);
+      if (m.pown && !o[k]) return false;
+      return !pq || [label(p), p.artist, p.key].some((y) => y && String(y).toLowerCase().includes(pq));
+    };
+    const filtered = keys.filter(match);
+    const lim = m.lim || (pq || m.pown ? 60 : 12);
+    const shown = filtered.slice(0, lim);
+    const sel = m.key || c.def;
+    const p = R.db.printing(sel);
+    const bs = R.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
+    return `<div class="mdetail">${img(p, c.name, { play: true })}</div>
+      <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
+      <div class="muted">${esc([c.rarity, c.type, c.subtypes.join(" ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      ${c.rules ? `<p class="otext">${esc(c.rules)}</p>` : ""}
+      ${c.avatar || c.site ? "" : `<p class="small">Up to ${copiesAllowed(c)} in a deck (${esc(c.rarity || "Ordinary")}).</p>`}
+      <h3>Printings (${keys.length})</h3>
+      ${keys.length > 6 ? `<input type="search" id="soPrintQ" placeholder="Search set, product, artist or foil" value="${esc(m.pq || "")}" data-input="soPrintQ" autocomplete="off">
+        <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="soPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
+      <div class="prints">${shown.map((k) => {
+        const q = R.db.printing(k), set = R.db.set.get(q.set);
+        return `<div class="prow ${k === sel ? "on" : ""}">
+          <div class="pthumb" data-act="soPrint" data-k="${esc(k)}">${img(q, c.name)}</div>
+          <div class="pinfo"><div data-act="soPrint" data-k="${esc(k)}"><b>${esc(setName(q))}</b>
+            <div class="set">${esc([q.product, FINISH[q.finish], set?.date?.slice(0, 4)].filter(Boolean).join(" · "))}</div>
+            ${q.artist ? `<div class="small">Art: ${esc(q.artist)}</div>` : ""}</div>
+            <div class="fin"><span class="small grow">${S.prefs.prices ? eur(R.db.price(k)[0]) : ""}</span>
+              <span class="step"><button data-act="soOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">−</button><b>${o[k] || 0}</b><button data-act="soOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">+</button></span></div>
+          </div></div>`;
+      }).join("") || `<p class="muted">No printings match.</p>`}</div>
+      ${filtered.length > shown.length ? `<button class="btn sec" data-act="soAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
+      ${m.deckKey && deck() ? (() => {
+        const cur = R.db.printing(m.deckKey), isAvatar = deck().avatar === m.deckKey;
+        return `<div class="panel"><b>In this deck${isAvatar ? " (avatar)" : ""}:</b> ${esc(label(cur))}
+          <div class="row wrap mt6">${sel !== m.deckKey ? `<button class="btn sec" data-act="soDeckUsePrint" data-k="${esc(sel)}">Use the printing shown</button>` : ""}
+          ${isAvatar ? "" : `<button class="btn sec" data-act="soDeckRemove">Remove from deck</button>`}</div>
+          <p class="small m4">Tap another printing above to pick it, then "Use the printing shown".</p></div>`;
+      })() : ""}
+      <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
+        <select data-change="soDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
+      <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/Sorcery/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
+        <button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
+  // ---------------------------------------------------------- binders
+
+  function tabBinders() {
+    return `<h2>Binders</h2>${R.user.binders.map((b) => {
+      const v = value(b.slots);
+      recordValue(GAME, b.id, v, 0);
+      const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));
+      const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
+      return `<div class="list-item" data-act="soOpenBinder" data-id="${b.id}">
+        <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
+        <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
+    }).join("") || `<p class="muted">No binders yet.</p>`}
+    <button class="fab" data-act="soNewBinderMenu">+ New binder</button>`;
+  }
+
+  function viewBinder() {
+    const b = R.user.binders.find((y) => y.id === S.view.id);
+    if (!b) { S.view = null; return tabBinders(); }
+    const v = value(b.slots);
+    recordValue(GAME, b.id, v, 0);
+    const cells = layoutSlots(b.slots, b.sort, R.db);
+    const pages = Math.max(1, Math.ceil(cells.length / 9));
+    S.view.pages = pages;
+    const page = Math.min(S.view.page || 0, pages - 1);
+    const els = S.view.els || [];
+    let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${eur(v)}</div></div>
+        <button class="icon" data-act="soBinderMenu" aria-label="Binder options">⋮</button></div>
+      ${valueChart(GAME, b.id)}
+      <div class="row wrap my8 bctl"><select data-change="soBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name or type" value="${esc(S.view.q || "")}" data-input="soBinderQ" autocomplete="off">
+        ${priceSwitch()}</div>
+      ${elementFilter(els, "soBinderEl")}`;
+    const q = (S.view.q || "").trim().toLowerCase();
+    if (q || els.length) {
+      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = R.db.cardOf(s.id); return c && elementsExactly(c, els) && (!q || c.lname.includes(q) || c.ltype.includes(q)); });
+      const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
+      return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
+        const c = R.db.cardOf(s.id);
+        return `<div class="tile" data-act="soOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dots(c)} · page ${pageOf(s)}</div></div>`;
+      }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
+    }
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
+    html += `<div class="pager" id="pager">`;
+    for (let p = 0; p < pages; p++) {
+      const pc = cells.slice(p * 9, p * 9 + 9);
+      const first = pc.find(Boolean);
+      html += `<div class="page">${b.sort === "ELEMENT" && first ? `<div class="group-label">${esc(group(R.db.cardOf(first.id)))}</div>` : ""}<div class="pocket-grid">`;
+      for (let i = 0; i < 9; i++) {
+        const s = pc[i];
+        const site = s && R.db.cardOf(s.id)?.site;
+        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="soOpenSlot" data-id="${esc(s.id)}">${site ? img(R.db.printing(s.id), R.db.cardOf(s.id).name) : slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div>` : ""}</div>`;
+      }
+      html += `</div></div>`;
+    }
+    html += `</div><div class="pdots">${Array.from({ length: pages }, (_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("")}</div>`;
+    queueMicrotask(() => x.showPage(page));
+    return html;
+  }
+
+  // ---------------------------------------------------------- decks (constructed: avatar, spellbook, atlas)
+
+  const deck = () => R.user.decks.find((d) => d.id === S.view?.id);
+  const editDeck = (id, fn) => commit({ ...R.user, decks: R.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
+  const sizeText = (d) => { const { spellbook, atlas } = deckCounts(d, R.db); return `Spellbook ${spellbook}/60+ · Atlas ${atlas}/30+`; };
+  const SPELL_GROUPS = ["Minion", "Magic", "Aura", "Artifact"];
+
+  function tabDecks() {
+    const own = ownedByCard(R.user, R.db);
+    return `<h2>Decks</h2>${R.user.decks.map((d) => {
+      const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
+      const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
+      return `<div class="list-item" data-act="soOpenDeck" data-id="${d.id}">
+        <div class="lead">${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(av?.name || "No avatar yet")}</div>
+        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div></div>`;
+    }).join("") || `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`}
+    <button class="fab" data-act="soNewDeckMenu">+ New deck</button>`;
+  }
+
+  function viewDeck() {
+    const d = deck();
+    if (!d) { S.view = null; return tabDecks(); }
+    const av = d.avatar && R.db.cardOf(d.avatar), own = ownedByCard(R.user, R.db);
+    const needs = deckNeeds(d, R.db, own), missOf = new Map(needs.map((y) => [y.c.i, y.missing]));
+    const miss = needs.reduce((a, y) => a + y.missing, 0), issues = deckIssues(d, R.db);
+    const rows = Object.entries(d.cards).map(([k, n]) => ({ k, n, c: R.db.cardOf(k) })).filter((y) => y.c).sort((a, b) => (a.c.cost ?? 99) - (b.c.cost ?? 99) || a.c.name.localeCompare(b.c.name));
+    const spells = rows.filter((y) => !y.c.site);
+    const groups = [...SPELL_GROUPS.map((t) => [`${t === "Magic" ? "Magic" : t + "s"}`, spells.filter((y) => y.c.type === t)]), ["Other", spells.filter((y) => !SPELL_GROUPS.includes(y.c.type))], ["Atlas: sites", rows.filter((y) => y.c.site)]].filter(([, r]) => r.length);
+    const val = value([...(d.avatar ? [{ id: d.avatar, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
+    const vis = S.prefs.rVisual;
+    const { spellbook, atlas } = deckCounts(d, R.db);
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="soDeckMenu" aria-label="Deck options">⋮</button></div>
+      <div class="row mt8"><div class="w120" ${av ? `data-act="soOpenDeckCard" data-k="${esc(d.avatar)}"` : ""}>${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
+        <div class="grow"><div class="muted">Constructed${av ? ` · ${esc(av.name)}` : ""}</div>
+          ${av ? `<div class="small">${esc(stats(av))}</div>` : ""}
+          <button class="txt" data-act="soPickAvatar">${av ? "Change avatar" : "Choose an avatar"}</button></div></div>
+      <div class="row wrap mt8"><b class="${spellbook >= 60 ? "ok" : "warn"}">Spellbook ${spellbook}/60+</b><b class="${atlas >= 30 ? "ok" : "warn"}">Atlas ${atlas}/30+</b></div>
+      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="soShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
+      <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the constructed rules.</p>`}
+      <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="soDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="soDeckVisual" data-v="1">Visual</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="soDeckAdd" data-m="spell">+ Spells</button><button class="txt" data-act="soDeckAdd" data-m="site">+ Sites</button></div>
+      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
+        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="soOpenDeckCard" data-k="${esc(k)}"><div class="rel">${slotImg(k)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+        : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="soOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)}${c.cost != null ? ` <span class="set">${c.cost}</span>` : ""}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${S.prefs.prices ? `<span class="rprice">${eur(R.db.price(k)[0])}</span>` : ""}
+          <button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Spells and + Sites, or import a deck list from the Decks tab.</p>`}`;
+  }
+
+  /** Search for a deck: avatars, spells (spellbook) or sites (atlas). */
+  function modalPick(m) {
+    const q = (m.q || "").trim().toLowerCase();
+    const d = R.user.decks.find((y) => y.id === m.deckId);
+    const ok = { avatar: (c) => c.avatar, spell: (c) => !c.avatar && !c.site && !/token/i.test(c.type), site: (c) => c.site }[m.mode];
+    const els = m.els || [];
+    const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+    const list = R.db.cards.filter((c) => ok(c) && elementsExactly(c, els) && (!q || c.lname.includes(q) || c.ltype.includes(q) || (m.mode !== "avatar" && c.ltext.includes(q))))
+      .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, m.mode === "avatar" ? 200 : 80).map((y) => y[1]);
+    const inDeck = (c) => (d ? Object.entries(d.cards).filter(([k]) => R.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0) : 0);
+    const title = { avatar: "Choose an avatar", spell: "Add spells", site: "Add sites" }[m.mode];
+    const hint = m.mode === "avatar" ? "Every deck has one avatar." : `Tap a card to add one. Up to ${COPIES.Ordinary} of an Ordinary card, ${COPIES.Exceptional} Exceptional, ${COPIES.Elite} Elite and ${COPIES.Unique} Unique.`;
+    return `<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p>
+      <input type="search" id="soPickQ" placeholder="Search name, type${m.mode !== "avatar" ? " or rules text" : ""}" value="${esc(m.q || "")}" data-input="soPickQ" autocomplete="off">
+      ${m.mode !== "avatar" ? elementFilter(els, "soPickEl", "mt6") : ""}
+      <div class="${m.mode === "avatar" ? "grid mt8" : "mt8"}">${list.map((c) => m.mode === "avatar"
+        ? `<div class="tile" data-act="soPickGo" data-c="${c.i}"><div class="rel">${cardImg(c)}</div><div class="nm">${esc(c.name)}</div></div>`
+        : `<div class="drow" data-act="soPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)} <span class="set">${esc([c.rarity, c.type, c.cost != null ? "cost " + c.cost : ""].filter(Boolean).join(" · "))}</span></span>${inDeck(c) ? `<b>${inDeck(c)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
+  }
+
+  function modalDeckImport(m) {
+    const r = m.result, av = r?.avatar && R.db.cardOf(r.avatar);
+    const count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
+    return `<h2>Import a deck</h2>
+      <p class="muted">Paste a deck list: lines like "3 Apprentice Wizard", with or without Avatar, Spellbook and Atlas headings, as Curiosa and most Sorcery deck sites copy them. The avatar is found by its card.</p>
+      <textarea id="importText" placeholder="Avatar (1)&#10;1 Sorcerer&#10;&#10;Spellbook (60)&#10;4 Apprentice Wizard&#10;&#10;Atlas (30)&#10;3 Spire">${esc(m.paste || "")}</textarea>
+      <div class="row mt6"><button class="btn sec" data-act="soDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,text/plain" hidden data-change="soDeckFile"></label></div>
+      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+      ${r ? `<div class="panel mt8"><b>${count} cards</b> · avatar: ${av ? esc(av.name) : `<span class="warn">none found (choose it after importing)</span>`}
+          ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
+        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || r.name || av?.name || "Imported deck")}" class="mt8">
+        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="soDeckImportGo">Create deck</button></div>`
+      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+  }
+
+  function modalMissing(m) {
+    const d = R.user.decks.find((y) => y.id === m.deckId);
+    const list = deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
+    return `<h2>Missing cards (${list.reduce((a, y) => a + y.missing, 0)})</h2><p class="muted">Any printing you own of the same card counts.</p>
+      ${list.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="soOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)}</span></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="soCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
+  // ---------------------------------------------------------- backup page
+
+  function viewBackup() {
+    const v = S.view;
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Sorcery backup &amp; restore</h2></div>
+      <div class="panel"><h3 class="mt0">Export backup</h3>
+        <p class="muted">Saves your Sorcery binders and decks to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
+        <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
+        <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
+        <p class="muted" id="pwmsg"></p>
+        <button class="btn" data-act="soExport" id="expbtn">Export backup</button></div>
+      <div class="panel"><h3 class="mt0">Import backup</h3>
+        <p class="muted">Replaces your Sorcery binders and decks with the backup. Your current data is kept as an earlier version first.</p>
+        <label class="btn sec u-if">Choose backup file<input type="file" accept=".json,application/json,text/plain" hidden data-change="soBackupFile"></label>
+        ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
+          <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
+          <div class="row mt8"><button class="btn" data-act="soOpenEncrypted">Open</button><button class="txt" data-act="cancelOpen">Cancel</button></div>` : ""}</div>
+      <div class="panel"><h3 class="mt0">Earlier versions</h3>
+        <p class="muted">Kept automatically once a day and before deleting or importing. The last 10 are kept.</p>
+        <div id="snaps"><p class="muted">Loading…</p></div></div>
+      <p class="small">Your data stays in this browser on this device. Add The Collector to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
+  }
+  async function fillSnapshots() {
+    const el = $("#snaps"); if (!el) return;
+    const list = await store.listSnapshots(GAME);
+    R.snaps = list;
+    el.innerHTML = list.length ? list.map((s, i) => `<div class="drow"><span class="grow">${esc(store.fmtTime(s.time))}<br><span class="set">${esc(s.reason)}</span></span><button class="txt" data-act="soRestoreSnap" data-i="${i}">Restore</button></div>`).join("") : `<p class="muted">None yet.</p>`;
+  }
+  function previewBackup(text) {
+    try { const u = decodeSorcery(text); S.modal = { kind: "soBackupPreview", user: u, s: checkSorcery(u, R.db) }; renderModal(); }
+    catch (e) { toast(e.message); }
+  }
+
+  // ---------------------------------------------------------- main
+
+  function main() {
+    if (R.err) return `<p class="loading">${esc(R.err)}</p>`;
+    if (!R.db || !R.user) { load(); return `<p class="loading">Loading Sorcery cards…</p>`; }
+    if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks }[S.tab] || tabCards)();
+  }
+
+  const modals = {
+    soDetail: modalDetail,
+    soPick: modalPick,
+    soDeckImport: modalDeckImport,
+    soMissing: modalMissing,
+    soImport: (m) => x.importModal(m, "Sorcery", "soImportFile", "soImportPaste", "soImportTarget", "soImportGo", R.user.binders,
+      "CSV with a header (quantity and name, and optionally a foil or finish column: Curiosa and similar exports), or a text list like \"3 Apprentice Wizard\" or \"1 Apprentice Wizard (foil)\"."),
+    soBackupPreview: (m) => `<h2>Replace your Sorcery data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
+      <p class="muted">Now you have ${R.user.binders.length} binders and ${R.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
+      ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="soBackupReplace">Replace</button></div>`,
+  };
+
+  const binder = () => R.user.binders.find((b) => b.id === S.view?.id);
+  const editBinder = (id, fn) => commit({ ...R.user, binders: R.user.binders.map((b) => (b.id === id ? (() => { const n = fn(b); return { ...n, slots: sortSlots(n.slots, n.sort, R.db) }; })() : b)) });
+
+  const actions = {
+    soEl: (el) => { toggle(R.cards.els, el.dataset.k); R.cards.limit = 60; render(); },
+    soBinderEl: (el) => { toggle(S.view.els || (S.view.els = []), el.dataset.k); render(); },
+    soOwned: () => { R.cards.owned = !R.cards.owned; R.cards.limit = 60; render(); },
+    soMore: () => { R.cards.limit += 120; render(); },
+    soOpen: (el) => { S.modal = { kind: "soDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
+    soOpenSlot: (el) => {
+      const c = R.db.cardOf(el.dataset.id); if (!c) return;
+      S.modal = { kind: "soDetail", c: c.i, key: el.dataset.id, binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal();
+    },
+    soPrint: (el) => { S.modal.key = el.dataset.k; renderModal(); },
+    soAll: () => { S.modal.lim = (S.modal.lim || 12) + 60; renderModal(); },
+    soPrintOwned: () => { S.modal.pown = !S.modal.pown; renderModal(); },
+    soOwn: async (el) => {
+      ensureBinder();
+      const m = S.modal;
+      const bid = R.user.binders.some((b) => b.id === m.binderId) ? m.binderId : target().id;
+      m.binderId = bid;
+      const id = el.dataset.id, d = Number(el.dataset.d);
+      if (d < 0 && !R.user.binders.find((b) => b.id === bid).slots.some((s) => s.id === id)) { toast("None of this printing in that binder"); return; }
+      m.key = id;
+      await commit(addToBinder(R.user, bid, id, d, R.db));
+      renderModal();
+    },
+    soNewBinderMenu: (el) => openMenu(el, [["New binder", "soNewBinder"], ["Import collection (CSV, TXT)", "soImport"]]),
+    soImport: () => { closeMenu(); S.modal = { kind: "soImport" }; renderModal(); },
+    soImportPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
+    soImportTarget: (el) => { S.modal.target = el.dataset.id; },
+    soImportGo: async () => {
+      const m = S.modal, r = m.result, tgt = m.target ?? "new";
+      let user = R.user, bid;
+      if (tgt === "new" || !user.binders.some((b) => String(b.id) === String(tgt))) {
+        const b = { id: newId(), name: "Imported collection", trade: false, sort: "ELEMENT", slots: [] };
+        user = { ...user, binders: [...user.binders, b] }; bid = b.id;
+      } else bid = Number(tgt);
+      for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, R.db);
+      closeModal();
+      await commit(user, "import collection");
+      toast(`Imported ${Object.values(r.add).reduce((a, n) => a + n, 0)} cards`);
+    },
+    soNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "soCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
+    soOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.rtarget = Number(el.dataset.id); render(); },
+    soBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Save for offline", "soBinderOffline"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
+    soBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
+    soBinderCopy: async () => {
+      closeMenu();
+      const lines = [...binder().slots].sort((p, q) => p.pos - q.pos).map((s) => {
+        const p = R.db.printing(s.id), e = R.db.price(s.id)[0];
+        return p ? `${s.qty} ${p.card.name} [${label(p)}]${e != null ? ` ~€${e.toFixed(2)}` : ""}` : null;
+      }).filter(Boolean);
+      await copy(lines.join("\n"), "Card list copied");
+    },
+    soBinderOffline: () => { closeMenu(); const b = binder(); offline.open(sorcerySpec(`sorcery:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
+    soBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "soRenameBinder" }; renderModal(); },
+    soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
+
+    soNewDeckMenu: (el) => openMenu(el, [["New deck", "soNewDeck"], ["Import a deck list", "soDeckImportOpen"]]),
+    soNewDeck: () => { closeMenu(); S.modal = { kind: "soPick", mode: "avatar", q: "", create: true }; renderModal(); },
+    soDeckImportOpen: () => { closeMenu(); S.modal = { kind: "soDeckImport" }; renderModal(); $("#importText")?.focus(); },
+    soDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
+    soDeckImportGo: async () => {
+      const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
+      const d = { id: newId(), name: name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+      closeModal();
+      await commit({ ...R.user, decks: [d, ...R.user.decks] }, "import deck");
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    soOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+    soOpenDeckCard: (el) => { const k = el.dataset.k, c = R.db.cardOf(k); if (!c) return; S.modal = { kind: "soDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
+    soPickAvatar: () => { S.modal = { kind: "soPick", mode: "avatar", q: "", deckId: S.view.id }; renderModal(); },
+    soDeckAdd: (el) => { S.modal = { kind: "soPick", mode: el.dataset.m, q: "", deckId: S.view.id }; renderModal(); $("#soPickQ")?.focus(); },
+    soPickEl: (el) => { toggle(S.modal.els || (S.modal.els = []), el.dataset.k); renderModal(); },
+    soPickGo: async (el) => {
+      const m = S.modal, c = R.db.cards[Number(el.dataset.c)], k = c.def;
+      if (m.create) {
+        const d = { id: newId(), name: c.name.slice(0, 60), avatar: k, cards: {} };
+        closeModal(); await commit({ ...R.user, decks: [d, ...R.user.decks] });
+        S.view = { type: "deck", id: d.id }; render(); return;
+      }
+      const id = m.deckId;
+      if (m.mode === "avatar") { closeModal(); await editDeck(id, (d) => ({ ...d, avatar: k })); return; }
+      const d = R.user.decks.find((y) => y.id === id);
+      const have = Object.entries(d.cards).find(([kk]) => R.db.cardOf(kk)?.i === c.i);
+      const n = have ? have[1] : 0, max = copiesAllowed(c);
+      if (n >= max) { toast(`${c.name}: ${max === 1 ? "only 1 copy" : `at most ${max} copies`} (${c.rarity || "Ordinary"})`); return; }
+      await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [have ? have[0] : k]: n + 1 } }));
+      const cnt = deckCounts(R.user.decks.find((y) => y.id === id), R.db);
+      toast(`Added ${c.name} · ${c.site ? `atlas ${cnt.atlas}` : `spellbook ${cnt.spellbook}`}`);
+      renderModal(); $("#soPickQ")?.focus();
+    },
+    soDeckCount: (el) => {
+      const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = R.db.cardOf(k);
+      const total = Object.entries(d.cards).filter(([kk]) => R.db.cardOf(kk)?.i === c.i).reduce((a, [, n]) => a + n, 0);
+      if (dd > 0 && total >= copiesAllowed(c)) { toast(`At most ${copiesAllowed(c)} (${c.rarity || "Ordinary"})`); return; }
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
+    },
+    soDeckUsePrint: (el) => {
+      const from = S.modal.deckKey, to = el.dataset.k;
+      S.modal.deckKey = to; S.modal.key = to;
+      editDeck(S.view.id, (y) => {
+        if (y.avatar === from) return { ...y, avatar: to };
+        const cards = { ...y.cards }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...y, cards };
+      });
+      toast("The deck now uses this printing"); renderModal();
+    },
+    soDeckRemove: () => { const k = S.modal.deckKey; closeModal(); editDeck(S.view.id, (y) => { const cards = { ...y.cards }; delete cards[k]; return { ...y, cards }; }); },
+    soDeckVisual: (el) => { S.prefs.rVisual = el.dataset.v === "1"; store.setPref("rVisual", S.prefs.rVisual); render(); },
+    soShowMissing: () => { S.modal = { kind: "soMissing", deckId: S.view.id }; renderModal(); },
+    soCopyMissing: () => {
+      const d = R.user.decks.find((y) => y.id === S.modal.deckId);
+      copy(deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: Wants > Add Deck List, then paste.");
+    },
+    soAddDeckToBinder: async () => {
+      const d = deck(), need = deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing);
+      if (!need.length) { toast("You already own every card in this deck"); return; }
+      const b = ensureBinder();
+      let user = R.user;
+      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, R.db);
+      await commit(user, "add deck to collection");
+      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
+    },
+    soDeckMenu: (el) => openMenu(el, [["Copy deck list", "soDeckCopy"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
+    soDeckCopy: () => { closeMenu(); copy(deckText(deck(), R.db), "Deck list copied"); },
+    soDeckOffline: () => { closeMenu(); const d = deck(); offline.open(sorcerySpec(`sorcery:deck:${d.id}`, d.name, [d.avatar, ...Object.keys(d.cards)].filter(Boolean))); },
+    soDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "soRenameDeck" }; renderModal(); },
+    soDeckDelete: () => { closeMenu(); const d = deck(); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "soDeleteDeck" }; renderModal(); },
+
+    soMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "soOpenBackup"], ["About and data", "soAbout"]]),
+    soOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
+    soAbout: () => {
+      closeMenu();
+      const np = Object.keys(R.db.prices).length;
+      const pics = R.db.cards.reduce((a, c) => a + c.prints.filter((p) => p.pic).length, 0);
+      S.modal = { kind: "info", title: "About The Collector (Sorcery)", html: `<p>${esc(FAN_NOTICE)}</p>
+        <p class="muted">${R.db.cards.length.toLocaleString()} cards, ${R.db.keyCard.size.toLocaleString()} printings in ${R.db.sets.length} sets, from Sorcery's public card API, updated with each site update. Pictures for ${pics.toLocaleString()} printings, from the picture folder that the game's makers share for fan sites, made smaller for phones.</p>
+        <p class="muted">${np ? `Prices: Cardmarket trend in euros${R.db.priceDate ? ", from " + esc(R.db.priceDate.slice(0, 10)) : ""}. They are per card, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for foils.` : "Prices: not available yet."}</p>
+        <p class="muted">Your Sorcery binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
+      renderModal();
+    },
+    soExport: async () => {
+      const p1 = $("#pw1").value, p2 = $("#pw2").value;
+      if (p1 && (p1.length < 8 || p1 !== p2)) return;
+      $("#expbtn").disabled = true; $("#expbtn").textContent = "Working…";
+      try {
+        const text = await store.writeBackupText(encodeSorcery(R.user), p1 || null, BACKUP);
+        $("#pw1").value = ""; $("#pw2").value = "";
+        download(`the-collector-sorcery-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
+      } catch (e) { toast("Couldn't export: " + e.message); }
+      $("#expbtn").disabled = false; $("#expbtn").textContent = "Export backup";
+    },
+    soOpenEncrypted: async () => {
+      const pw = $("#bkpw").value; if (!pw) return;
+      try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
+    },
+    soBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    soRestoreSnap: (el) => { const s = R.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Sorcery binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "soRestoreGo", snap: s }; renderModal(); },
+  };
+
+  const prompts = {
+    soCreateBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "ELEMENT", slots: [] }; commit({ ...R.user, binders: [...R.user.binders, b] }); },
+    soRenameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
+    soRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
+  };
+  const confirms = {
+    soDeleteDeck: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
+    soDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+    soRestoreGo: async (m) => { try { await commit(resortAll(decodeSorcery(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+  };
+  const inputs = {
+    soPickQ: (v) => { S.modal.q = v; renderModal(); },
+    soPrintQ: (v) => { S.modal.pq = v; renderModal(); },
+    soCardsQ: (v) => { R.cards.q = v; R.cards.limit = 60; x.rerenderKeepFocus(); },
+    soBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
+  };
+  function readDeck(text) {
+    try { S.modal.result = importSorceryDeck(text, R.db); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
+  function readImport(text) {
+    try { S.modal.result = importSorceryCollection(text, R.db, parseCsv); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
+  const changes = {
+    soDeckFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 2e6) { S.modal.error = "That file is too big for a deck list"; renderModal(); return; }
+      S.modal.paste = await f.text(); readDeck(S.modal.paste);
+    },
+    soImportFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
+      S.modal.paste = null; readImport(await f.text());
+    },
+    soType: (v) => { R.cards.type = v; R.cards.limit = 60; render(); },
+    soRarity: (v) => { R.cards.rarity = v; R.cards.limit = 60; render(); },
+    soDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.rtarget = Number(v); renderModal(); },
+    soBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
+    soBackupFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a backup from The Collector"); return; }
+      try {
+        const o = store.openBackup(await f.text(), BACKUP);
+        if (o.encrypted) { S.view.opened = o; render(); $("#bkpw")?.focus(); } else previewBackup(await store.readBackupText(o, null));
+      } catch (e) { toast(e.message); }
+    },
+  };
+
+  /** For dragging cards between pockets (app.js runs the gesture). */
+  function dragCtx() {
+    const b = R.user.binders.find((y) => y.id === S.view?.id);
+    if (!b) return null;
+    return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, R.db),
+      apply: (from, to) => commit({ ...R.user, binders: R.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
+  }
+
+  return { reload, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+}
