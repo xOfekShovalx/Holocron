@@ -19,7 +19,7 @@ const S = {
   tab: "cards", view: null, modal: null, menu: null,
   cards: { q: "", set: "", aspect: "", type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
-  shop: null, prefs: { deckVisual: false, prices: true, tipHidden: false, target: null, mtarget: null, mset: "" },
+  shop: null, prefs: { deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
 };
 const isMtg = () => S.game === "mtg";
@@ -75,9 +75,37 @@ function cardImg(c, { play = false, effects = true, cls = "" } = {}) {
 const dots = (as) => `<span class="dots">${as.map((a) => `<i class="dot d-${esc(a)}" title="${esc(a)}"></i>`).join("")}</span>`;
 const cardSort = (a, b) => S.db.order(a, b);
 /** "Show prices" switch on deck pages (both games; off by default, remembered on this device). */
-const priceSwitch = () => `<label class="pswitch"><input type="checkbox" role="switch" data-act="togglePrices" ${S.prefs.prices ? "checked" : ""}> Show prices</label>`;
+const PRICE_SOURCES = [["off", "Prices off"], ["cm", "Cardmarket €"], ["tcg", "TCGplayer $"]];
+const priceSwitch = () => `<select class="psrc" data-change="priceSrc" aria-label="Prices">${PRICE_SOURCES.map(([k, n]) => `<option value="${k}" ${S.prefs.priceSrc === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+/** A total in the chosen price source (both when prices are off). */
+const totalText = (eur, usd, approx = "") => (S.prefs.priceSrc === "tcg" ? approx + money(usd, "USD") : S.prefs.priceSrc === "cm" ? approx + money(eur, "EUR") : `${approx}${money(eur, "EUR")} · ${money(usd, "USD")}`);
 /** One copy's price for a deck line: Cardmarket EUR (≈ when the Cardmarket match is an estimate), else TCGplayer USD. */
-const priceTag = (eur, usd, approx = false) => (eur != null ? (approx ? "≈" : "") + money(eur, "EUR") : usd != null ? money(usd, "USD") : "–");
+/** One copy's price in the chosen source; when that source has none, the other one's (≈ marks an estimated Cardmarket price). */
+const priceTag = (eur, usd, approx = false) => {
+  const e = eur != null ? (approx ? "≈" : "") + money(eur, "EUR") : null, u = usd != null ? money(usd, "USD") : null;
+  return (S.prefs.priceSrc === "tcg" ? u ?? e : e ?? u) ?? "–";
+};
+// ------------------------------------------------------------ binder value history (kept on this device, one entry a day)
+S.hist = { swu: {}, mtg: {} };
+const today = () => new Date().toLocaleDateString("en-CA");
+function recordValue(game, id, eur, usd) {
+  const h = (S.hist[game] ||= {}), list = (h[id] ||= []), d = today(), e = Math.round(eur * 100) / 100, u = Math.round(usd * 100) / 100;
+  const last = list[list.length - 1];
+  if (last && last[0] === d) { if (last[1] === e && last[2] === u) return; last[1] = e; last[2] = u; } else list.push([d, e, u]);
+  if (list.length > 400) list.splice(0, list.length - 400);
+  store.setPref("hist:" + game, h).catch(() => {});
+}
+/** A small line of a binder's value over time, in the chosen price source (€ when prices are off). */
+function valueChart(game, id) {
+  const pts = S.hist[game]?.[id] || [];
+  if (pts.length < 2) return `<p class="small m4">Value history starts today; the chart fills in from tomorrow.</p>`;
+  const k = S.prefs.priceSrc === "tcg" ? 2 : 1, cur = k === 2 ? "USD" : "EUR", vs = pts.map((p) => p[k] || 0);
+  const lo = Math.min(...vs), hi = Math.max(...vs), W = 300, H = 56, span = hi - lo || 1;
+  const xy = vs.map((v, i) => `${((i / (vs.length - 1)) * W).toFixed(1)},${(H - 4 - ((v - lo) / span) * (H - 8)).toFixed(1)}`).join(" ");
+  const diff = vs[vs.length - 1] - vs[0];
+  return `<div class="vhist"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Binder value from ${esc(pts[0][0])} to today"><polyline class="vline" points="${xy}"/></svg>
+    <div class="row small"><span>${esc(pts[0][0])}</span><span class="grow"></span><span class="${diff >= 0 ? "ok" : "bad"}">${diff >= 0 ? "+" : "−"}${money(Math.abs(diff), cur)}</span><span>now ${money(vs[vs.length - 1], cur)}</span></div></div>`;
+}
 const swuUsd = (c) => (c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil);
 const swuPrice = (c) => { const e = S.db.eur(c); return priceTag(e, swuUsd(c), e != null && !S.db.eurExact(c)); };
 /** The price badge centred at the bottom of a card picture (inside a positioned box), when Show prices is on. */
@@ -247,12 +275,13 @@ function binderValue(b) {
 function tabBinders() {
   return `<h2>Binders</h2>${S.user.binders.map((b) => {
     const [eur, usd] = binderValue(b);
+    recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
     const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
     return `<div class="list-item" data-act="openBinder" data-id="${b.id}">
       <div class="row w120">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-      <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
+      <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
   }).join("") || `<p class="muted">No binders yet.</p>`}
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
@@ -261,13 +290,15 @@ function viewBinder() {
   const b = S.user.binders.find((x) => x.id === S.view.id);
   if (!b) { S.view = null; return TABS[S.tab](); }
   const [eur, usd] = binderValue(b);
+  recordValue("swu", b.id, eur, usd);
   const cells = layoutSlots(b.slots, b.sort, S.db);
   const pages = Math.max(1, Math.ceil(cells.length / 9));
   S.view.pages = pages;
   const page = Math.min(S.view.page || 0, pages - 1);
   let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
-      <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
+      <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
       <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
+    ${valueChart("swu", b.id)}
     <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
       ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>`;
   const q = (S.view.q || "").trim().toLowerCase();
@@ -379,7 +410,7 @@ function viewDeck() {
             ${prices ? `<span class="rprice">${swuPrice(c)}</span>` : ""}
             <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${s.count}</b>
             <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join("");
-      return `<h3>${title} (${count})</h3>${body}`;
+      return side ? body : `<h3>${title} (${count})</h3>${body}`; // the sideboard's heading is drawn above, with its + Add
     }).join("");
   };
   return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
@@ -390,7 +421,7 @@ function viewDeck() {
       <div data-act="pickBase" data-hold="leaderVersion" data-k="base">${base ? cardImg(base, { effects: false }) : `<div class="panel">Choose a base</div>`}</div></div>
     <p class="muted">Tap the leader or base to change it; press and hold to change its version.</p>
     <div class="row wrap"><b class="${st.main >= 50 ? "ok" : "warn"}">${st.main}/50</b><span class="ok">Owned ${st.owned}</span>${st.missing ? `<button class="bad" data-act="showMissing">Missing ${st.missing} ›</button>` : ""}</div>
-    <p class="stat ok dvalue">Deck value ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</p>
+    <p class="stat ok dvalue">Deck value ${totalText(tEur, tUsd, "~")}</p>
     ${st.missing ? `<button class="btn sec mt8" data-act="addMissing">Add ${st.missing} missing to collection</button>` : ""}
     ${issues.length ? `<div class="issues">${issues.map((i) => "⚠ " + esc(i)).join("<br>")}</div>` : ""}
     <p class="stat">Units ${kinds.units} (ground ${kinds.ground}, space ${kinds.space}) · Events ${kinds.events} · Upgrades ${kinds.upgrades}</p>
@@ -700,7 +731,6 @@ const A = {
   deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
   deckDownload: () => { closeMenu(); const d = curDeck(); download(`${d.name.replace(/[^\w -]+/g, "").trim() || "deck"}.json`, deckExport(d)); },
   deckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: curDeck().name, then: "renameDeck" }; renderModal(); },
-  togglePrices: (el) => { S.prefs.prices = !!el.checked; store.setPref("prices", S.prefs.prices); render(); },
   deckVisual: (el) => { S.prefs.deckVisual = el.dataset.v === "1"; store.setPref("deckVisual", S.prefs.deckVisual); render(); },
   deckCount: (el) => changeDeckCount(el.dataset.id, el.dataset.side === "1", Number(el.dataset.d)),
   deckCardMenu: (el) => openMenu(el, [["+1 copy", "deckMenuCount", `data-id="${esc(el.dataset.id)}" data-side="${el.dataset.side}" data-d="1"`], ["−1 copy", "deckMenuCount", `data-id="${esc(el.dataset.id)}" data-side="${el.dataset.side}" data-d="-1"`], ["Open card", "openCard", `data-id="${esc(el.dataset.id)}"`]]),
@@ -845,6 +875,7 @@ const CHANGE = {
   cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
   cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
   cardsAspect: (v) => { S.cards.aspect = v; S.cards.limit = 60; render(); },
+  priceSrc: (v) => { S.prefs.priceSrc = ["off", "cm", "tcg"].includes(v) ? v : "cm"; S.prefs.prices = S.prefs.priceSrc !== "off"; store.setPref("priceSrc", S.prefs.priceSrc); render(); },
   detailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.target = Number(v); store.setPref("target", Number(v)); renderModal(); },
   binderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
   qaSet: (v) => { S.modal.set = v; renderModal(); },
@@ -1050,7 +1081,7 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
 
-const M = installMtg({ S, priceSwitch, priceTag, priceBadge, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
@@ -1075,7 +1106,10 @@ async function start() {
   try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
   try {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
-    S.prefs.prices = (await store.getPref("prices")) ?? true; // prices on the cards are on until the person turns them off
+    // price source: Cardmarket unless the person chose otherwise; an earlier "Show prices" off means off
+    S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
+    S.prefs.prices = S.prefs.priceSrc !== "off";
+    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";

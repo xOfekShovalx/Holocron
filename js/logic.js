@@ -212,7 +212,7 @@ export function merged(a, b) {
 
 // ---------------------------------------------------------------- binders
 
-export const SORT_MODES = { SET: "By set and number", ASPECT: "By aspect", COST: "By cost", MANUAL: "Manual (drag)" };
+export const SORT_MODES = { SET: "By set and number", ASPECT: "By aspect", COST: "By cost", VALUE: "By price, high first", MANUAL: "Manual (drag)" };
 
 /** Exact aspect combination in binder order: per color alone, + white, + black, double; then white, black, neutral. */
 export function aspectGroup(c) {
@@ -256,6 +256,11 @@ export function sortSlots(slots, mode, db) {
     (card(a) ? aspectGroup(card(a)) : 99) - (card(b) ? aspectGroup(card(b)) : 99) || typeRank(card(a)) - typeRank(card(b))
     || (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
   else if (mode === "COST") sorted = [...slots].sort((a, b) => (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
+  else if (mode === "VALUE") {
+    // one copy's price: Cardmarket, else TCGplayer; cards with no price go last
+    const v = (s) => { const c = card(s); if (!c) return -1; return db.eur?.(c) ?? (c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil) ?? -1; };
+    sorted = [...slots].sort((a, b) => v(b) - v(a) || together(a, b) || bySet(a, b));
+  }
   else sorted = [...slots].sort(bySet);
   return mode === "MANUAL" ? sorted : sorted.map((s, i) => ({ ...s, pos: i }));
 }

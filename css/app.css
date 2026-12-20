@@ -225,8 +225,11 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
 .mfan>.front{position:relative;z-index:2}
 .mfan>.c2{transform:translate(4%,-3%);z-index:1}.mfan>.c3{transform:translate(8%,-6%);z-index:0}
 /* deck prices: the "Show prices" switch, a small price line under each card (Visual) or at the end of each row (List) */
-.pswitch{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--dim);margin-left:10px;min-height:44px;cursor:pointer;white-space:nowrap}
-.pswitch input{width:20px;height:20px;margin:0;accent-color:var(--pri)}
+.psrc{width:auto;flex:none;padding:6px 10px;font-size:14px;margin-left:8px}
+/* binder value history */
+.vhist{margin:6px 4px 2px}.vhist svg{display:block;width:100%;height:56px}
+.vline{fill:none;stroke:var(--pri);stroke-width:2;vector-effect:non-scaling-stroke}
+.vhist .row{gap:10px}
 /* price badge centred at the bottom of a card picture (binders, Cards tab, deck Visual view) */
 .pbadge{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);z-index:3;background:#0b1220e0;color:#fff;font-size:11px;font-weight:700;line-height:16px;padding:0 7px;border-radius:8px;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 body.mtg .pbadge{background:#1a120ce0}

@@ -12,7 +12,7 @@ const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Pla
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
 
 export function install(x) {
-  const { S, priceSwitch, priceTag, priceBadge, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -213,15 +213,16 @@ export function install(x) {
 
   function tabBinders() {
     const all = M.user.binders.flatMap((b) => b.slots.map((s) => s.id));
-    need(all);
+    const ready = need(all); // value history only once every price has loaded
     return `<h2>Binders</h2>${M.user.binders.map((b) => {
       const [eur, usd] = value(b.slots);
+      if (ready) recordValue("mtg", b.id, eur, usd);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, M.db).length / 9));
       const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3);
       return `<div class="list-item" data-act="mOpenBinder" data-id="${b.id}">
         <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${money(eur, "EUR")} · ${money(usd, "USD")}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
     <button class="fab" data-act="mNewBinderMenu">+ New binder</button>`;
   }
@@ -229,15 +230,17 @@ export function install(x) {
   function viewBinder() {
     const b = M.user.binders.find((x) => x.id === S.view.id);
     if (!b) { S.view = null; return tabBinders(); }
-    need(b.slots.map((s) => s.id));
+    const ready = need(b.slots.map((s) => s.id));
     const [eur, usd] = value(b.slots);
+    if (ready) recordValue("mtg", b.id, eur, usd);
     const cells = layoutSlots(b.slots, b.sort, M.db);
     const pages = Math.max(1, Math.ceil(cells.length / 9));
     S.view.pages = pages;
     const page = Math.min(S.view.page || 0, pages - 1);
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
-        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
+        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
+      ${valueChart("mtg", b.id)}
       <div class="row wrap my8 bctl"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">
         ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>`;
     const q = (S.view.q || "").trim().toLowerCase();
@@ -318,7 +321,7 @@ export function install(x) {
           ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}</div></div>
       <div class="row wrap mt8"><b class="${size === 100 ? "ok" : "warn"}">${size}/100</b><span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
         <span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</p>
+      <p class="stat ok dvalue">Deck value ${totalText(tEur, tUsd, "~")}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the Commander rules.</p>`}
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>
