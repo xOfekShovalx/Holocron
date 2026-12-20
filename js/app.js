@@ -28,6 +28,15 @@ const isMtg = () => S.game === "mtg";
 /** The other games' modules (Star Wars is built into this file). */
 const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : null);
 const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery" };
+/** The welcome screen: one tile per game, with a well-known card picture from that game (card pictures are used
+ * under each publisher's fan policy; the games' logos are not). */
+const HOME_GAMES = [
+  { g: "swu", name: "Star Wars", sub: "Unlimited", key: "user", pic: "https://cdn.swu-db.com/images/cards/SOR/087.png", alt: "Darth Vader" },
+  { g: "mtg", name: "Magic", sub: "The Gathering", key: "mtg-user", pic: "https://cards.scryfall.io/normal/front/c/4/c4300d24-1cae-4dd5-be7e-38cc677cf5bd.jpg?1783948661", alt: "Sol Ring" },
+  { g: "fab", name: "Flesh and Blood", sub: "", key: "fab-user", pic: "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP138.webp", alt: "Dorinthea Ironsong" },
+  { g: "sorcery", name: "Sorcery", sub: "Contested Realm", key: "sorcery-user", pic: "https://xofekshovalx.github.io/collector-sorcery-images/img/005-adtonitum-b-s.webp", alt: "Adtonitum" },
+];
+const HOME_ON = /[?&]home\b/.test(location.search);
 const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
@@ -125,6 +134,15 @@ document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.ta
 
 function render() {
   const main = $("#main");
+  document.body.classList.toggle("home", !!S.home);
+  if (S.home) {
+    for (const c of ["mtg", "fnb", "sor"]) document.body.classList.remove(c);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
+    $("#nav").hidden = true;
+    main.innerHTML = viewHome(); main.dataset.key = "home"; main.scrollTop = 0;
+    renderModal(); renderMenu();
+    return;
+  }
   const other = side(), g = S.game;
   document.body.classList.toggle("mtg", g === "mtg");
   document.body.classList.toggle("fnb", g === "fab");
@@ -136,7 +154,10 @@ function render() {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
     b.hidden = !!other?.tabs && !other.tabs.includes(b.dataset.tab);
   });
-  if (!other && !S.db) return;
+  if (!other && !S.db) { // Star Wars data still loading (the welcome screen shows first)
+    if (main.dataset.key !== "loading") { main.innerHTML = S.swuErr ? `<p class="loading">Couldn't load the card data. Check your connection and reload. (${esc(S.swuErr)})</p>` : `<p class="loading" id="loading">Loading cards…</p>`; main.dataset.key = "loading"; }
+    return;
+  }
   const scroll = main.scrollTop;
   if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); return renderModal(); }
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
@@ -156,6 +177,31 @@ function swuSpec(key, name, ids) {
 }
 function applySizes(root) {
   root.querySelectorAll("[data-h]").forEach((e) => { e.style.height = e.dataset.h + "%"; });
+}
+
+// ------------------------------------------------------------ home (choose a game)
+
+/** How many cards each game's binders hold, read from this device's saved data without loading any card data. */
+async function loadHomeCounts() {
+  const out = {};
+  for (const h of HOME_GAMES) {
+    try { const o = JSON.parse((await store.loadText(h.key)) || "null"); out[h.g] = (o?.binders || []).reduce((a, b) => a + (b.slots || []).reduce((x, s) => x + (Number(s.qty) || 0), 0), 0); }
+    catch { out[h.g] = null; }
+  }
+  S.homeCounts = out;
+  if (S.home) render();
+}
+function viewHome() {
+  const n = S.homeCounts || {};
+  return `<div class="home-wrap"><p class="home-q">Which game today?</p><div class="home-grid">${HOME_GAMES.map((h) => {
+    const last = h.g === S.game, c = n[h.g];
+    return `<button class="home-tile ht-${h.g} ${last ? "last" : ""}" data-act="pickGame" data-g="${h.g}" aria-label="${esc(h.name)}${last ? ", last used" : ""}">
+      <span class="home-pic"><img src="${esc(h.pic)}" alt="" decoding="async"></span>
+      ${last ? `<span class="home-last">Last used</span>` : ""}
+      <span class="home-cap"><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
+        <span class="home-n">${c == null ? "" : c ? plural(c, "card") : "No cards yet"}</span></span></button>`;
+  }).join("")}</div>
+  <p class="small home-note">Card pictures belong to their publishers. Tap "The Collector" at the top to come back here.</p></div>`;
 }
 
 // ------------------------------------------------------------ welcome
@@ -657,6 +703,18 @@ const A = {
   },
   syncNow: async () => { await SY.syncAll(); toast(SY.st.error ? "Sync failed: " + SY.st.error : "Synced"); render(); },
   syncOut: () => { S.modal = { kind: "confirm", title: "Sign out of sync?", text: "Your data stays on this device. It just stops syncing until you sign in again.", yes: "Sign out", then: "syncOutGo" }; renderModal(); },
+  home: () => { if (!HOME_ON) return; closeMenu(); S.modal = null; S.view = null; S.home = true; render(); loadHomeCounts(); },
+  pickGame: (el) => {
+    const g = el.dataset.g;
+    if (!GAME_NAMES[g]) return;
+    S.home = false;
+    if (g !== S.game) {
+      S.game = g; S.view = null;
+      if (!Object.keys(TABS).includes(S.tab) || (side()?.tabs && !side().tabs.includes(S.tab))) S.tab = "cards";
+      store.setPref("game", g);
+    }
+    render();
+  },
   gameMenu: (el) => openMenu(el, Object.entries(GAME_NAMES).map(([k]) => [(k === S.game ? "✓ " : "") + { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm" }[k], "game", `data-g="${k}"`])),
   game: (el) => {
     const g = el.dataset.g;
@@ -1169,12 +1227,19 @@ async function fetchJson(path) {
 }
 
 async function start() {
+  // the site opens on the welcome screen: one tile per game, the last one used marked
+  // (for now only with ?home in the address, as a preview, until Ofek has seen it)
+  S.home = HOME_ON;
+  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery") S.game = g; } catch { /* optional */ }
+  render();
+  loadHomeCounts();
   try {
     const [cards, products, prices, decks] = await Promise.all(["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"].map(fetchJson));
     S.db = new CardDb(cards, products, prices); setCardsCache.clear(); S.db.priceSrc = S.prefs.priceSrc;
     S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
   } catch (e) {
-    $("#loading").textContent = "Couldn't load the card data. Check your connection and reload. (" + e.message + ")";
+    if ($("#loading")) $("#loading").textContent = "Couldn't load the card data. Check your connection and reload. (" + e.message + ")";
+    else S.swuErr = e.message;
     return;
   }
   let loaded;
@@ -1217,6 +1282,7 @@ window.addEventListener("popstate", () => {
   else if (S.modal) closeModal();
   else if (S.view) A.back();
   else if (S.tab !== "cards") { S.tab = "cards"; render(); }
+  else if (HOME_ON && !S.home) { S.home = true; render(); loadHomeCounts(); }
   else { history.back(); return; }
   history.pushState({ app: 1 }, "");
 });
