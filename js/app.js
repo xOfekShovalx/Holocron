@@ -630,7 +630,16 @@ const A = {
   deckFilters: () => { S.decks.filters = !S.decks.filters; render(); },
   deckStatus: (el) => { S.decks.status = S.decks.status === el.dataset.k ? null : el.dataset.k; render(); },
   deckAspect: (el) => { const s = S.decks.aspects, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); render(); },
-  newDeckMenu: (el) => openMenu(el, [["New deck", "newDeck"], ["Import JSON", "importDeck"]]),
+  newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "newDeck"], ["Starting decks ›", "starterMenu"], ["Import JSON", "importDeck"]]),
+  starterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newDeckMenu"], ...S.starterDecks.map((d) => [d.name, "addStarter", `data-id="${d.id}"`])]),
+  addStarter: async (el) => {
+    closeMenu();
+    const s = S.starterDecks.find((d) => d.id === Number(el.dataset.id)); if (!s) return;
+    const d = { ...s, id: newId(), cards: { ...s.cards }, side: { ...s.side }, check: new Set(), starter: false };
+    await commit({ ...S.user, decks: [d, ...S.user.decks] }, "add starting deck");
+    S.view = { type: "deck", id: d.id }; render();
+    toast(`${d.name} added`);
+  },
   newDeck: () => { closeMenu(); S.modal = { kind: "picker", title: "New deck: choose a leader", types: ["Leader"], q: "", then: "createDeck" }; renderModal(); },
   importDeck: () => { closeMenu(); S.modal = { kind: "importDeck", text: "" }; renderModal(); },
   importDeckGo: async () => {
