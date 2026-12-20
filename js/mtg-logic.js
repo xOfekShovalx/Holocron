@@ -168,17 +168,20 @@ export function addToBinder(user, binderId, id, delta, db) {
   };
 }
 
+/** Colour filter: the picked colours are exactly the card's colours (W alone = mono-white; C = colourless). */
+export function colorsExactly(c, picked) {
+  const cs = c.colors || "";
+  if (picked.includes("C")) return picked.length === 1 && cs === "";
+  const want = picked.filter((k) => k !== "M");
+  if (picked.includes("M") && !want.length) return cs.length >= 2; // older "Multi" choice
+  return cs.length === want.length && want.every((k) => cs.includes(k));
+}
 /** Card browser filters. f: {q, colors:Set, type, format, owned}; colors: W U B R G, C (colourless), M (multicolour). */
 export function cardMatches(c, f, owned) {
   if (f.format === "commander-cmd") { if (!isCommander(c) || !legalAt(c, "commander")) return false; }
   else if (f.format && !legalAt(c, f.format)) return false;
   if (f.type && !c.ltype.includes(f.type.toLowerCase())) return false;
-  if (f.colors?.size) {
-    const cs = c.colors;
-    for (const k of f.colors) {
-      if (k === "C" ? cs !== "" : k === "M" ? cs.length < 2 : !cs.includes(k)) return false;
-    }
-  }
+  if (f.colors?.size && !colorsExactly(c, [...f.colors])) return false;
   if (f.owned && !owned.get(c.i)) return false;
   if (f.q) {
     const q = f.q.trim().toLowerCase();

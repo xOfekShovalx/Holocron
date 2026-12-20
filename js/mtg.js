@@ -2,7 +2,7 @@
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
 import {
   MtgDb, IMG, FORMAT_NAMES, FINISH_NAMES, RARITY, SORT_MODES, GROUPS, groupLabel, colorGroup, slotId, parseSlot,
-  sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
+  sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, colorsExactly, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
   shopNeeds, commanderIssues, canPair, wantsPartner, deckSize, deckIdentity, deckNeedsMtg, mainType, DECK_GROUPS, deckText, importMtgDeck, copiesAllowed,
 } from "./mtg-logic.js";
 import { parseCsv, moveSlot } from "./logic.js";
@@ -13,7 +13,7 @@ export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Conten
 
 export function install(x) {
   const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
-  /** One row of W U B R G C circles; pick several to find multicolour cards (a card must have every colour picked). */
+  /** One row of W U B R G C circles; pick several to find multicolour cards (the card's colours must be exactly the ones picked). */
   const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}">${k}</button>`).join("")}</div>`;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
@@ -247,7 +247,7 @@ export function install(x) {
       ${colourFilter(S.view.cols || [], "mBinderCol")}`;
     const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
     // text search and colour circles together; picking several colours finds cards that have all of them
-    const colOk = (c) => cols.every((k) => (k === "C" ? !c.colors : (c.colors || "").includes(k)));
+    const colOk = (c) => !cols.length || colorsExactly(c, cols);
     if (q || cols.length) {
       const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && colOk(c) && (!q || c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
