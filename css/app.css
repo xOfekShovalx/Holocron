@@ -326,3 +326,6 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
 .deck-item.open{transform:translateX(104px)}
 .swipe-del{position:absolute;left:-104px;top:0;bottom:0;width:96px;border:0;border-radius:18px;background:#b3261e;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
 .deck-item.lifted{transition:none}
+/* inside another site's frame: nothing of the app shows or can be clicked */
+html.framed body>:not(.framed-msg){display:none!important}
+.framed-msg{display:block;margin:40px 16px;text-align:center;font-weight:700}

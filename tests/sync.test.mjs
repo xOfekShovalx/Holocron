@@ -5,7 +5,7 @@ import { install, mergeTexts } from "../js/sync.js";
 
 function fakeServer() {
   const rows = new Map(); // `${user}/${game}` -> {data, version}
-  return async (url, { method = "GET", headers = {}, body } = {}) => {
+  const fn = async (url, { method = "GET", headers = {}, body } = {}) => {
     const u = new URL(url), p = u.pathname, b = body ? JSON.parse(body) : null;
     const res = (status, obj) => ({ ok: status < 300, status, text: async () => (obj == null ? "" : JSON.stringify(obj)) });
     if (p === "/auth/v1/token") return res(200, { access_token: "t-" + b.email, refresh_token: "r", expires_in: 3600, user: { id: "U1", email: b.email } });
@@ -22,6 +22,8 @@ function fakeServer() {
       rows.set(k, { data: b.data, version: b.version }); return res(200, [rows.get(k)]);
     }
   };
+  fn.rows = rows;
+  return fn;
 }
 function device(server) {
   const kv = new Map();
@@ -61,6 +63,36 @@ test("two devices sync, merge offline edits, and keep a copy before overwriting"
   assert.equal(A.sy.st.error, null); assert.equal(B.sy.st.error, null);
   // the server never sees the plain data
   assert.ok(![...A.kv.values()].includes(undefined));
+});
+
+test("data sealed with the old 310,000-round key is read, then re-sealed with the 600,000-round key", async () => {
+  const server = fakeServer();
+  globalThis.fetch = server;
+  // what an older version of the app uploaded: envelope v1, 310,000 rounds, v1 salt
+  const te = new TextEncoder(), b64 = (u8) => btoa(String.fromCharCode(...u8));
+  const base = await crypto.subtle.importKey("raw", te.encode("correct horse battery"), "PBKDF2", false, ["deriveKey"]);
+  const k1 = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: te.encode("com.ofek.collector/sync/v1/U1"), iterations: 310000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode("collector-sync/v1/U1/swu") }, k1, te.encode(doc([{ id: 7, name: "Old" }]))));
+  server.rows.set("U1/swu", { data: JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) }), version: 1 });
+
+  // a device set up before the change has only the old key: sync waits for the passphrase
+  const Old = device(server);
+  await Old.store.setPref("sync-session", { access_token: "t-me@x.com", refresh_token: "r", expires_at: Date.now() + 3600e3, user: { id: "U1", email: "me@x.com" } });
+  await Old.store.setPref("sync-key", k1);
+  globalThis.window = { addEventListener() {} };
+  const si = globalThis.setInterval; globalThis.setInterval = () => 0; // start() sets a timer; not wanted in a test
+  try { await Old.sy.start(); } finally { globalThis.setInterval = si; }
+  assert.equal(Old.sy.st.upgrade, true, "asks for the passphrase again");
+  assert.equal(Old.sy.st.key, null, "does not sync with the old key alone");
+
+  const D = device(server);
+  await D.sy.signIn("me@x.com", "pw");
+  await assert.rejects(D.sy.setPassphrase("wrong passphrase!!"), /Wrong sync passphrase/);
+  await D.sy.setPassphrase("correct horse battery");
+  assert.equal(JSON.parse(await D.store.loadText("user")).binders[0].name, "Old", "read the v1 data");
+  assert.equal(JSON.parse(server.rows.get("U1/swu").data).v, 2, "re-sealed as v2");
+  assert.equal(D.sy.st.error, null);
 });
 
 test("merge keeps local edits and both sides' new items", () => {

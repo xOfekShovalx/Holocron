@@ -10,6 +10,16 @@ import { install as installSorcery } from "./sorcery.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 
+// Clickjacking guard: GitHub Pages can't send a frame-ancestors header, and a meta CSP can't carry it,
+// so when another site loads The Collector inside a frame the app hides itself and offers a link instead.
+if (window.top !== window.self) {
+  document.documentElement.classList.add("framed");
+  const a = document.createElement("a");
+  a.href = location.href; a.target = "_top"; a.rel = "noopener"; a.className = "framed-msg";
+  a.textContent = "Open The Collector in its own window";
+  document.body.appendChild(a);
+}
+
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (v, cur) => (v == null ? "–" : (cur === "EUR" ? "€" : "$") + v.toFixed(2));
@@ -1221,7 +1231,7 @@ function viewSync() {
   if (!st.key) {
     const first = st.hasRemote === false;
     return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>.</p>
-      <p>${first ? "Choose a sync passphrase. It encrypts your data before upload, and you'll type the same passphrase on your other devices. <b>If you lose it, synced data can't be recovered</b> (your device copies and backup files are unaffected)." : "Enter your sync passphrase (the one you chose on your first device)."}</p>
+      <p>${st.upgrade ? "Security update: please enter your sync passphrase once more. It moves your synced data to stronger encryption. Your cards on this device are safe meanwhile." : first ? "Choose a sync passphrase. It encrypts your data before upload, and you'll type the same passphrase on your other devices. <b>If you lose it, synced data can't be recovered</b> (your device copies and backup files are unaffected)." : "Enter your sync passphrase (the one you chose on your first device)."}</p>
       <input type="password" id="syP1" placeholder="Sync passphrase" autocomplete="new-password">
       ${first ? `<input type="password" id="syP2" placeholder="Passphrase again" autocomplete="new-password" class="mt6">` : ""}
       ${msg}<div class="row mt8"><button class="btn" data-act="syncPass">Turn on sync</button><button class="txt" data-act="syncOut">Sign out</button></div></div>`;

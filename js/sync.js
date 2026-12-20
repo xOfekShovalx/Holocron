@@ -1,6 +1,7 @@
 // The Collector: accounts and sync through Supabase.
 // Data is encrypted on the device before upload (AES-256-GCM; key from the user's sync passphrase with
-// PBKDF2-SHA256, 310,000 rounds, salted with the account id). The server stores ciphertext only, and
+// PBKDF2-SHA256, 600,000 rounds as OWASP advises, salted with the account id; data sealed by older versions
+// with 310,000 rounds is still read, and re-sealed the next time this device saves it). The server stores ciphertext only, and
 // row-level security limits every account to its own rows. The passphrase never leaves the device; the
 // derived key is kept as a non-extractable CryptoKey in this browser's storage.
 
@@ -8,7 +9,7 @@ export const SUPABASE_URL = "https://qvxkdcnnrhdkjqzrlobg.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_9Y6pjOHEkOp8cKzwHHFRgQ_294xQRDv"; // publishable: meant to be in the app
 const GAMES = ["swu", "mtg", "fab", "sorcery"];
 const KEYS = { swu: "user", mtg: "mtg-user", fab: "fab-user", sorcery: "sorcery-user" }; // where each game's data is stored locally
-const ROUNDS = 310000;
+const ROUNDS = 600000, OLD_ROUNDS = 310000; // envelope v2 and v1
 
 const te = new TextEncoder(), td = new TextDecoder();
 const b64 = (u8) => btoa(String.fromCharCode(...u8));
@@ -55,19 +56,22 @@ export function install({ store, toast, onRemote, render }) {
   }
 
   // ---------------------------------------------------------- crypto
-  async function deriveKey(passphrase, userId) {
+  async function deriveKey(passphrase, userId, v = 2) {
     const base = await crypto.subtle.importKey("raw", te.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: te.encode(`com.ofek.collector/sync/v1/${userId}`), iterations: ROUNDS, hash: "SHA-256" },
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: te.encode(`com.ofek.collector/sync/v${v}/${userId}`), iterations: v === 2 ? ROUNDS : OLD_ROUNDS, hash: "SHA-256" },
       base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   }
   const aad = (game) => te.encode(`collector-sync/v1/${st.session.user.id}/${game}`);
   async function seal(game, text, key = st.key) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(game) }, key, te.encode(text)));
-    return JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) });
+    return JSON.stringify({ v: 2, iv: b64(iv), ct: b64(ct) });
   }
-  async function open(game, data, key = st.key) {
+  /** Opens a sealed blob with the key for its version (v2: 600,000 rounds, v1: 310,000), or the key given. */
+  async function open(game, data, key) {
     const o = JSON.parse(data);
+    key ||= o.v === 2 ? st.key : st.oldKey;
+    if (!key) throw new Error("Enter your sync passphrase again");
     try { return td.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(o.iv), additionalData: aad(game) }, key, unb64(o.ct))); }
     catch { throw new Error("Wrong sync passphrase"); }
   }
@@ -90,7 +94,7 @@ export function install({ store, toast, onRemote, render }) {
     const text = s.dirty && local != null ? mergeTexts(local, remote, "local") : remote;
     await store.saveText(KEYS[game], text);
     s.version = row.version;
-    if (text === remote) s.dirty = false;
+    if (text === remote && JSON.parse(row.data).v === 2) s.dirty = false; // data sealed with the old key gets re-sealed on push
     await saveState();
     await onRemote(game, text);
     return row;
@@ -146,23 +150,31 @@ export function install({ store, toast, onRemote, render }) {
     return "confirm";
   }
   async function setPassphrase(passphrase) {
-    const key = await deriveKey(passphrase, st.session.user.id);
-    let game = "swu", row = await getRow("swu");
-    if (!row) { game = "mtg"; row = await getRow("mtg"); }
-    if (row) await open(game, row.data, key); // throws on a wrong passphrase
-    st.key = key;
-    await store.setPref("sync-key", key);
+    const uid = st.session.user.id;
+    const key = await deriveKey(passphrase, uid, 2), oldKey = await deriveKey(passphrase, uid, 1);
+    let found = null;
+    for (const g of GAMES) { const row = await getRow(g); if (row) { found = [g, row]; break; } }
+    if (found) { const v = JSON.parse(found[1].data).v; await open(found[0], found[1].data, v === 2 ? key : oldKey); } // throws on a wrong passphrase
+    st.key = key; st.oldKey = oldKey; st.upgrade = false;
+    await store.setPref("sync-key-v2", key); await store.setPref("sync-key", oldKey);
+    // re-seal every game with the stronger key on this sync
+    for (const g of GAMES) st.state[g].dirty = true;
+    await saveState();
     await syncAll();
   }
   async function signOut() {
     try { await api("/auth/v1/logout", { method: "POST" }); } catch { /* signed out locally either way */ }
     st.session = null; st.key = null;
-    await store.setPref("sync-session", null); await store.setPref("sync-key", null);
+    await store.setPref("sync-session", null); await store.setPref("sync-key", null); await store.setPref("sync-key-v2", null);
+    st.oldKey = null; st.upgrade = false;
   }
 
   async function start() {
     st.session = (await store.getPref("sync-session")) || null;
-    st.key = (await store.getPref("sync-key")) || null;
+    st.key = (await store.getPref("sync-key-v2")) || null;
+    st.oldKey = (await store.getPref("sync-key")) || null;
+    // a device set up before the 600,000-round key: sync waits until the passphrase is typed once more
+    st.upgrade = !!(st.session && st.oldKey && !st.key);
     st.state = (await store.getPref("sync-state")) || st.state;
     // a game added after this device first synced: its first sync merges what's on the device with the server
     for (const g of GAMES) st.state[g] ||= { version: 0, dirty: !!st.session };
