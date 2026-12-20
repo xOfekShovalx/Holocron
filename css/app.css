@@ -252,7 +252,8 @@ body.mtg .pbadge{background:#1a120ce0}
 .pocket .pbadge{font-size:10px;line-height:14px;padding:0 5px;bottom:3px}
 .pocket>div{position:relative;height:100%}
 /* leaders and bases stand on their side in a pocket, the way a real binder holds them */
-.pocket{container-type:size}
-.pocket .cimg.land{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;aspect-ratio:auto;border-radius:3.6%/5%;transform:translate(-50%,-50%) rotate(90deg)} /* badge and count sit on the card picture, also on a sideways leader or base */
+.pocket,.rel.side{container-type:size}
+.rel.side{aspect-ratio:.716}
+.pocket .cimg.land,.rel.side .cimg.land{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;aspect-ratio:auto;border-radius:3.6%/5%;transform:translate(-50%,-50%) rotate(90deg)} /* badge and count sit on the card picture, also on a sideways leader or base */
 .rprice{font-size:12px;color:var(--dim);white-space:nowrap;flex:none}
 .dvalue{margin:4px 4px 0}

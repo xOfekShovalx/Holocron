@@ -286,7 +286,7 @@ function tabBinders() {
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
 
-/** One row of aspect circles for filtering a binder; pick several to find cards with all of them. */
+/** One row of aspect circles for filtering a binder; pick several to find cards with exactly those aspects. */
 function aspectFilter(cols) {
   const short = { Vigilance: "V", Command: "C", Aggression: "A", Cunning: "U", Heroism: "H", Villainy: "I" };
   return `<div class="manas my6" role="group" aria-label="Aspects">${ASPECTS.map((a) => `<button class="mcol s${short[a]} ${cols.includes(a) ? "on" : ""}" data-act="binderCol" data-k="${a}" title="${a} (${COLOR_NAMES[a]})" aria-label="${a} (${COLOR_NAMES[a]})" aria-pressed="${cols.includes(a)}"></button>`).join("")}</div>`;
@@ -310,10 +310,11 @@ function viewBinder() {
     ${aspectFilter(S.view.cols || [])}`;
   const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
   if (q || cols.length) {
-    // text search and aspect circles together; picking several aspects finds cards that have all of them
-    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && cols.every((a) => c.aspects.includes(a)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
+    // text search and aspect circles together; the picked aspects must be exactly the card's aspects (White alone shows only white cards)
+    const exact = (c) => { const a = new Set(c.aspects); return a.size === cols.length && cols.every((x) => a.has(x)); };
+    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (!cols.length || exact(c)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
     const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
-    return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
+    return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel ${c.landscape ? "side" : ""}">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
   }
   html += `<p class="muted m4 btip">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
     <div class="pager" id="pager">`;
