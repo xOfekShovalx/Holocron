@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://cdn.swu-db.com https://cdn.svc.asmodee.net https://cards.scryfall.io https://wsrv.nl data: blob:; script-src 'self'; style-src 'self'; connect-src 'self' https://qvxkdcnnrhdkjqzrlobg.supabase.co https://cdn.swu-db.com https://cdn.svc.asmodee.net https://cards.scryfall.io https://wsrv.nl; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://cdn.swu-db.com https://cdn.svc.asmodee.net https://cards.scryfall.io https://legendstory-production-s3-public.s3.amazonaws.com https://wsrv.nl data: blob:; script-src 'self'; style-src 'self'; connect-src 'self' https://qvxkdcnnrhdkjqzrlobg.supabase.co https://cdn.swu-db.com https://cdn.svc.asmodee.net https://cards.scryfall.io https://legendstory-production-s3-public.s3.amazonaws.com https://wsrv.nl; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Collector">
 <title>The Collector</title>
-<meta name="description" content="Unofficial fan-made Star Wars: Unlimited and Magic: The Gathering collection, binder and deck tracker.">
+<meta name="description" content="Unofficial fan-made Star Wars: Unlimited, Magic: The Gathering and Flesh and Blood collection, binder and deck tracker.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -20,7 +20,7 @@
 <body>
 <header id="top">
   <h1>The Collector</h1>
-  <div class="gsw" role="group" aria-label="Game"><button data-act="game" data-g="swu" class="on">SWU</button><button data-act="game" data-g="mtg">MTG</button></div>
+  <button class="gname" id="gname" data-act="gameMenu" data-g="swu" aria-label="Choose game">Star Wars <span aria-hidden="true">▾</span></button>
   <div class="top-actions">
     <button class="icon" data-act="menu" aria-label="Menu">⋮</button>
   </div>

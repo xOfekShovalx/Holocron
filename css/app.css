@@ -173,8 +173,8 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .rel{position:relative}
 /* ---- Magic: whole card always visible (no crop, no overlay on the artist and copyright lines) */
-.gsw{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
-.gsw button{padding:6px 10px;min-height:34px}.gsw button.on{background:var(--s3);color:var(--pri);font-weight:700}
+.gname{border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:34px;font-size:13px;font-weight:700;color:var(--pri);background:var(--s2);white-space:nowrap}
+.gname span{color:var(--dim);font-size:11px}
 .mimg{position:relative;aspect-ratio:.716;border-radius:4.8%/3.4%;overflow:hidden;background:var(--s1)}
 .mimg img{width:100%;height:100%;object-fit:contain;display:block;opacity:0;transition:opacity .2s}
 .mimg.ready img{opacity:1}
@@ -258,3 +258,14 @@ body.mtg .pbadge{background:#1a120ce0}
 .pocket .cimg.land,.rel.side .cimg.land{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;aspect-ratio:auto;border-radius:3.6%/5%;transform:translate(-50%,-50%) rotate(90deg)} /* badge and count sit on the card picture, also on a sideways leader or base */
 .rprice{font-size:12px;color:var(--dim);white-space:nowrap;flex:none}
 .dvalue{margin:4px 4px 0}
+/* Flesh and Blood: dark red theme, pitch circles (red, yellow, blue, none), gold foil frame */
+body.fnb{--bg:#160d0e;--s1:#211416;--s2:#2b1a1d;--s3:#3a2327;--line:#4a2e33;--ink:#f3e6e3;--dim:#bfa3a0;--pri:#e8a85c;--pri-ink:#2a1206}
+body.fnb .pocket-grid{background:#24161a}
+body.fnb .pocket{border-color:#5a3a40}
+body.fnb .fab{background:#8a2f2f;color:#fff0ec}
+body.fnb .ftag,body.fnb .mqty,body.fnb .pbadge{background:#160d0ee0}
+body.fnb #toast{background:#f3e6e3;color:#160d0e}
+.pR{background:#d63a3a}.pY{background:#e8c53a}.pB{background:#3a7bd6}.pN{background:#6b7280;border-style:dashed;border-color:#c8ccd4}
+.pdot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:middle;border:2px solid #0006}
+.pdot.p1{background:#d63a3a}.pdot.p2{background:#e8c53a}.pdot.p3{background:#3a7bd6}
+.mimg.mfx.mgold::after{background:linear-gradient(135deg,#fff1b0,#c9962e,#fff6cf,#a8761c,#f2d27a)}

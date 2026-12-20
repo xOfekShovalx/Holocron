@@ -8,8 +8,8 @@ const PREF = "offlineItems"; // [{key, name, urls}] what was saved, so removing 
 // Pictures are saved shrunk to 680 px WebP through the wsrv.nl image service (the picture servers don't let a
 // page convert them itself); if that fails, the original picture is saved. Card data is saved gzip-compressed.
 // Average saved sizes, measured (bytes):
-const AVG = { "cdn.swu-db.com": 54e3, "cdn.svc.asmodee.net": 54e3, "cards.scryfall.io": 71e3 };
-const DATA_AVG = { "mtg/cards.json": 3.8e6, "mtg/sets.json": 10e3 };
+const AVG = { "cdn.swu-db.com": 54e3, "cdn.svc.asmodee.net": 54e3, "cards.scryfall.io": 71e3, "legendstory-production-s3-public.s3.amazonaws.com": 50e3 };
+const DATA_AVG = { "mtg/cards.json": 3.8e6, "mtg/sets.json": 10e3, "fab/cards.json": 2.1e6, "fab/prices.json": 400e3 };
 const dataSize = (p) => DATA_AVG[p] ?? 8e3; // one Magic set file
 
 /** The shrunk-picture address for a card picture. Pure, for tests. */

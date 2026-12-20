@@ -34,3 +34,13 @@ and Fantasy Flight Games. This project is not affiliated with or endorsed by the
 Switch with SWU / MTG at the top. Magic card data, images and prices come from Scryfall's daily bulk file, built at deploy time by `tools/build_mtg.py` into `mtg/` (not committed). Magic binders, earlier versions and backups are kept separately from the Star Wars data.
 
 Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+
+## Flesh and Blood
+
+Pick the game from the menu at the top (Star Wars, Magic, Flesh and Blood). Flesh and Blood card data and printings come from
+[The FaB Cube](https://github.com/the-fab-cube/flesh-and-blood-cards) open card data, built at deploy time by `tools/build_fab.py`
+into `fab/` (not committed); pictures load from Legend Story Studios' public picture server. Prices are Cardmarket trend prices in euros,
+per card and colour (not per printing). Collection and binders for now; decks come later. Flesh and Blood binders are kept separately
+and don't sync between devices yet (use its own backup).
+
+Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios.

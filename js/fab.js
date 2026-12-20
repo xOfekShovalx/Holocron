@@ -1,0 +1,381 @@
+// The Collector: the Flesh and Blood side (cards, binders, backups).
+// app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
+import {
+  FabDb, IMG, PITCH_NAMES, RARITY, SORT_MODES, TYPES, versionLabel, classGroup, sortSlots, layoutSlots, ownedMap, ownedByCard,
+  addToBinder, cardMatches, pitchOk, encodeFab, decodeFab, checkFab,
+} from "./fab-logic.js";
+import { moveSlot } from "./logic.js";
+
+const KEY = "fab-user", GAME = "fab", BACKUP = "collector-fab-backup";
+export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios. Card data: The FaB Cube (open data). Prices: Cardmarket.";
+
+export function install(x) {
+  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const F = (S.f = { db: null, user: null, err: null, loading: false, cards: { q: "", pitch: [], cls: "", type: "", owned: false, limit: 60 } });
+
+  /** One row of pitch circles (red, yellow, blue, and none for heroes and equipment); several can be picked. */
+  const pitchFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Pitch">${[[1, "pR"], [2, "pY"], [3, "pB"], [0, "pN"]].map(([k, c]) => `<button class="mcol ${c} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${PITCH_NAMES[k]}" aria-label="${PITCH_NAMES[k]}" aria-pressed="${on.includes(k)}">${k || ""}</button>`).join("")}</div>`;
+
+  // ---------------------------------------------------------- data
+
+  async function load() {
+    if (F.db || F.loading) return;
+    F.loading = true;
+    try {
+      const [cards, prices] = await Promise.all([fetchJson("fab/cards.json"), fetchJson("fab/prices.json").catch(() => null)]);
+      F.db = new FabDb(cards, prices);
+    } catch (e) { F.err = "Couldn't load the Flesh and Blood card data. Check your connection and reload. (" + e.message + ")"; F.loading = false; render(); return; }
+    F.user = await loadUser().catch((e) => { F.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
+    F.user = resortAll(F.user);
+    F.loading = false;
+    if (F.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(F.notice)}</p>` };
+    if (S.game === GAME) render();
+  }
+  const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "CLASS", slots: [] }], decks: [] });
+  async function loadUser() {
+    const text = await store.loadText(KEY);
+    if (text == null) { const u = fresh(); await store.saveText(KEY, encodeFab(u)); return u; }
+    try {
+      const u = decodeFab(text);
+      const snaps = await store.listSnapshots(GAME).catch(() => []);
+      if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshotText(text, "daily", GAME);
+      return u;
+    } catch {
+      await store.keepBroken(text);
+      for (const snap of await store.listSnapshots(GAME)) {
+        try { const u = decodeFab(snap.data); await store.saveText(KEY, snap.data); F.notice = `Your Flesh and Blood data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
+      }
+      F.notice = "Your Flesh and Blood data couldn't be read and no earlier version was found. The damaged copy was kept; you can import a backup.";
+      return fresh();
+    }
+  }
+  async function commit(user, reason) {
+    if (reason) await store.snapshotText(encodeFab(F.user), reason, GAME);
+    F.user = user;
+    render();
+    try { await store.saveText(KEY, encodeFab(user)); } catch (e) { toast("Couldn't save: " + e.message); }
+  }
+  const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, F.db) })) });
+  const target = () => F.user.binders.find((b) => b.id === S.prefs.ftarget) || F.user.binders.find((b) => !b.trade) || F.user.binders[0] || null;
+  function ensureBinder() {
+    if (!F.user.binders.length) F.user = fresh();
+    return target();
+  }
+
+  // ---------------------------------------------------------- pieces
+
+  /** A card picture. Foils get a coloured frame and a label; the picture itself is never changed. */
+  function img(p, name, { back = false, cls = "", play = false } = {}) {
+    const foil = p?.foil || "S";
+    const f = foil !== "S" ? `mfx ${foil === "C" ? "metch" : foil === "G" ? "mgold" : ""} ${play ? "play" : ""}` : "";
+    const src = IMG(back ? p?.back : p?.img);
+    return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil !== "S" ? `<span class="ftag">${{ R: "Rainbow", C: "Cold", G: "Gold" }[foil]}</span>` : ""}</div>`;
+  }
+  const slotImg = (id) => { const p = F.db.printing(id); return img(p, p?.card.name || id); };
+  const cardImg = (c) => img(F.db.printing(c.def), c.name);
+  const badge = (id) => (S.prefs.prices ? priceBadge(eur(F.db.price(id)[0])) : "");
+  const eur = (v) => money(v, "EUR");
+  const nameOf = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
+  const value = (slots) => slots.reduce((a, s) => a + (F.db.price(s.id)[0] || 0) * s.qty, 0);
+  /** What "Save for offline" keeps for these cards: the card data and their pictures. */
+  async function fabSpec(key, name, ids) {
+    const pics = new Set();
+    for (const id of ids) { const p = F.db.printing(id); if (p?.img) pics.add(IMG(p.img)); if (p?.back) pics.add(IMG(p.back)); }
+    return { key, name, pics: [...pics], data: ["fab/cards.json", "fab/prices.json"] };
+  }
+  const stats = (c) => [c.cost !== "" ? `cost ${c.cost}` : "", c.power ? `power ${c.power}` : "", c.defense ? `defense ${c.defense}` : "", c.life ? `life ${c.life}` : "", c.intellect ? `intellect ${c.intellect}` : ""].filter(Boolean).join(" · ");
+
+  // ---------------------------------------------------------- cards tab
+
+  function tabCards() {
+    const f = F.cards, own = ownedByCard(F.user, F.db);
+    let list = F.db.cards.filter((c) => cardMatches(c, f, own));
+    const q = f.q.trim().toLowerCase();
+    if (q) {
+      const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+      list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((y) => y[1]);
+    }
+    const shown = list.slice(0, f.limit);
+    return `<div class="filters">
+        <input type="search" placeholder="Search name, type, rules text or card number" value="${esc(f.q)}" data-input="fCardsQ" autocomplete="off">
+        ${pitchFilter(f.pitch, "fPitch", "mt6")}
+        <div class="row mt6">
+          <select data-change="fClass" aria-label="Class"><option value="">All classes</option>${F.db.classes.map((k) => `<option ${f.cls === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+          <select data-change="fType" aria-label="Type"><option value="">All types</option>${Object.keys(TYPES).map((k) => `<option ${f.type === k ? "selected" : ""}>${k}</option>`).join("")}</select>
+        </div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="fOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
+      </div>
+      <div class="grid">${shown.map((c) => {
+        const n = own.get(c.i);
+        return `<div class="tile" data-act="fOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      ${list.length > f.limit ? `<button class="btn sec more" data-act="fMore">Show more (${list.length - f.limit} left)</button>` : ""}
+      <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
+  }
+
+  // ---------------------------------------------------------- card detail
+
+  function modalDetail(m) {
+    const c = F.db.cards[m.c];
+    const keys = F.db.printingKeys(c);
+    const pq = (m.pq || "").trim().toLowerCase(), o = ownedMap(F.user);
+    const match = (k) => {
+      const p = F.db.printing(k), set = F.db.set.get(p.set);
+      if (m.pown && !o[k]) return false;
+      if (!pq) return true;
+      return [p.id, set?.name, set?.date?.slice(0, 4), versionLabel(k), p.artist, RARITY[p.rarity]].some((y) => y && String(y).toLowerCase().includes(pq));
+    };
+    const filtered = keys.filter(match);
+    const lim = m.lim || (pq || m.pown ? 60 : 12);
+    const shown = filtered.slice(0, lim);
+    const sel = m.key || c.def;
+    const p = F.db.printing(sel);
+    const bs = F.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
+    return `<div class="mdetail">${img(p, c.name, { back: !!m.back, play: true })}</div>
+      ${p?.back ? `<div class="row"><span class="grow"></span><button class="txt" data-act="fFlip">${m.back ? "Show front" : "Show back"}</button></div>` : ""}
+      <h2 class="m0">${esc(c.name)}${c.pitch ? ` <span class="pdot p${c.pitch}" title="${PITCH_NAMES[c.pitch]}"></span>` : ""}</h2>
+      <div class="muted">${esc(c.type)}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      ${c.text ? `<p class="otext">${esc(c.text.replace(/\{(\w)\}/g, (_, k) => ({ r: "(resource)", p: "(power)", d: "(defense)", i: "(intellect)", h: "(life)" }[k] || "")))}</p>` : ""}
+      <h3>Printings (${keys.length})</h3>
+      ${keys.length > 6 ? `<input type="search" id="fPrintQ" placeholder="Search set, number, artist or version (e.g. cold foil)" value="${esc(m.pq || "")}" data-input="fPrintQ" autocomplete="off">
+        <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="fPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
+      <div class="prints">${shown.map((k) => {
+        const q = F.db.printing(k), set = F.db.set.get(q.set), v = versionLabel(k);
+        return `<div class="prow ${k === sel ? "on" : ""}">
+          <div class="pthumb" data-act="fPrint" data-k="${esc(k)}">${img(q, c.name)}</div>
+          <div class="pinfo"><div data-act="fPrint" data-k="${esc(k)}"><b>${esc(set?.name || q.set)}</b>
+            <div class="set">${esc(q.id)} · ${esc(RARITY[q.rarity] || q.rarity)}${set?.date ? " · " + esc(set.date.slice(0, 4)) : ""}</div>
+            ${v ? `<div class="small">${esc(v)}</div>` : ""}</div>
+            <div class="fin"><span class="small grow">${S.prefs.prices ? eur(F.db.price(k)[0]) : ""}</span>
+              <span class="step"><button data-act="fOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">−</button><b>${o[k] || 0}</b><button data-act="fOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">+</button></span></div>
+          </div></div>`;
+      }).join("") || `<p class="muted">No printings match.</p>`}</div>
+      ${filtered.length > shown.length ? `<button class="btn sec" data-act="fAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
+      <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
+        <select data-change="fDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
+      <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/FleshAndBlood/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
+        <button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
+  // ---------------------------------------------------------- binders
+
+  function tabBinders() {
+    return `<h2>Binders</h2>${F.user.binders.map((b) => {
+      const v = value(b.slots);
+      recordValue(GAME, b.id, v, 0);
+      const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, F.db).length / 9));
+      const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
+      return `<div class="list-item" data-act="fOpenBinder" data-id="${b.id}">
+        <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
+        <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
+    }).join("") || `<p class="muted">No binders yet.</p>`}
+    <button class="fab" data-act="fNewBinder">+ New binder</button>`;
+  }
+
+  function viewBinder() {
+    const b = F.user.binders.find((y) => y.id === S.view.id);
+    if (!b) { S.view = null; return tabBinders(); }
+    const v = value(b.slots);
+    recordValue(GAME, b.id, v, 0);
+    const cells = layoutSlots(b.slots, b.sort, F.db);
+    const pages = Math.max(1, Math.ceil(cells.length / 9));
+    S.view.pages = pages;
+    const page = Math.min(S.view.page || 0, pages - 1);
+    const cols = S.view.pitch || [];
+    let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${eur(v)}</div></div>
+        <button class="icon" data-act="fBinderMenu" aria-label="Binder options">⋮</button></div>
+      ${valueChart(GAME, b.id)}
+      <div class="row wrap my8 bctl"><select data-change="fBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or card number" value="${esc(S.view.q || "")}" data-input="fBinderQ" autocomplete="off">
+        ${priceSwitch()}</div>
+      ${pitchFilter(cols, "fBinderPitch")}`;
+    const q = (S.view.q || "").trim().toLowerCase();
+    if (q || cols.length) {
+      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const p = F.db.printing(s.id), c = p?.card; return c && pitchOk(c, cols) && (!q || c.lname.includes(q) || c.ltype.includes(q) || p.id.toLowerCase() === q.replace(/\s+/g, "")); });
+      const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
+      return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
+        const c = F.db.cardOf(s.id);
+        return `<div class="tile" data-act="fOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
+      }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
+    }
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
+    html += `<div class="pager" id="pager">`;
+    for (let p = 0; p < pages; p++) {
+      const pc = cells.slice(p * 9, p * 9 + 9);
+      const first = pc.find(Boolean);
+      html += `<div class="page">${b.sort === "CLASS" && first ? `<div class="group-label">${esc(classGroup(F.db.cardOf(first.id)))}</div>` : ""}<div class="pocket-grid">`;
+      for (let i = 0; i < 9; i++) {
+        const s = pc[i];
+        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="fOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div>` : ""}</div>`;
+      }
+      html += `</div></div>`;
+    }
+    html += `</div><div class="pdots">${Array.from({ length: pages }, (_, i) => `<i class="${i === page ? "on" : ""}"></i>`).join("")}</div>`;
+    queueMicrotask(() => x.showPage(page));
+    return html;
+  }
+
+  // ---------------------------------------------------------- backup page
+
+  function viewBackup() {
+    const v = S.view;
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Flesh and Blood backup &amp; restore</h2></div>
+      <div class="panel"><h3 class="mt0">Export backup</h3>
+        <p class="muted">Saves your Flesh and Blood binders to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
+        <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
+        <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
+        <p class="muted" id="pwmsg"></p>
+        <button class="btn" data-act="fExport" id="expbtn">Export backup</button></div>
+      <div class="panel"><h3 class="mt0">Import backup</h3>
+        <p class="muted">Replaces your Flesh and Blood binders with the backup. Your current data is kept as an earlier version first.</p>
+        <label class="btn sec u-if">Choose backup file<input type="file" accept=".json,application/json,text/plain" hidden data-change="fBackupFile"></label>
+        ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
+          <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
+          <div class="row mt8"><button class="btn" data-act="fOpenEncrypted">Open</button><button class="txt" data-act="cancelOpen">Cancel</button></div>` : ""}</div>
+      <div class="panel"><h3 class="mt0">Earlier versions</h3>
+        <p class="muted">Kept automatically once a day and before deleting or importing. The last 10 are kept.</p>
+        <div id="snaps"><p class="muted">Loading…</p></div></div>
+      <p class="small">Your data stays in this browser on this device. Add The Collector to your Home Screen so the browser keeps it, and export a backup now and then.</p>`;
+  }
+  async function fillSnapshots() {
+    const el = $("#snaps"); if (!el) return;
+    const list = await store.listSnapshots(GAME);
+    F.snaps = list;
+    el.innerHTML = list.length ? list.map((s, i) => `<div class="drow"><span class="grow">${esc(store.fmtTime(s.time))}<br><span class="set">${esc(s.reason)}</span></span><button class="txt" data-act="fRestoreSnap" data-i="${i}">Restore</button></div>`).join("") : `<p class="muted">None yet.</p>`;
+  }
+  function previewBackup(text) {
+    try { const u = decodeFab(text); S.modal = { kind: "fBackupPreview", user: u, s: checkFab(u, F.db) }; renderModal(); }
+    catch (e) { toast(e.message); }
+  }
+
+  // ---------------------------------------------------------- main
+
+  function main() {
+    if (F.err) return `<p class="loading">${esc(F.err)}</p>`;
+    if (!F.db || !F.user) { load(); return `<p class="loading">Loading Flesh and Blood cards…</p>`; }
+    if (S.view) return ({ binder: viewBinder, backup: viewBackup }[S.view.type] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders }[S.tab] || tabCards)();
+  }
+
+  const modals = {
+    fDetail: modalDetail,
+    fBackupPreview: (m) => `<h2>Replace your Flesh and Blood data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards.</p>
+      <p class="muted">Now you have ${F.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
+      ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="fBackupReplace">Replace</button></div>`,
+  };
+
+  const binder = () => F.user.binders.find((b) => b.id === S.view?.id);
+  const editBinder = (id, fn) => commit({ ...F.user, binders: F.user.binders.map((b) => (b.id === id ? (() => { const n = fn(b); return { ...n, slots: sortSlots(n.slots, n.sort, F.db) }; })() : b)) });
+
+  const actions = {
+    fPitch: (el) => { const a = F.cards.pitch, k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); F.cards.limit = 60; render(); },
+    fBinderPitch: (el) => { const a = S.view.pitch || (S.view.pitch = []), k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); render(); },
+    fOwned: () => { F.cards.owned = !F.cards.owned; F.cards.limit = 60; render(); },
+    fMore: () => { F.cards.limit += 120; render(); },
+    fOpen: (el) => { S.modal = { kind: "fDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
+    fOpenSlot: (el) => {
+      const c = F.db.cardOf(el.dataset.id); if (!c) return;
+      S.modal = { kind: "fDetail", c: c.i, key: el.dataset.id, binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal();
+    },
+    fPrint: (el) => { S.modal.key = el.dataset.k; S.modal.back = false; renderModal(); },
+    fFlip: () => { S.modal.back = !S.modal.back; renderModal(); },
+    fAll: () => { S.modal.lim = (S.modal.lim || 12) + 60; renderModal(); },
+    fPrintOwned: () => { S.modal.pown = !S.modal.pown; renderModal(); },
+    fOwn: async (el) => {
+      ensureBinder();
+      const m = S.modal;
+      const bid = F.user.binders.some((b) => b.id === m.binderId) ? m.binderId : target().id;
+      m.binderId = bid;
+      const id = el.dataset.id, d = Number(el.dataset.d);
+      if (d < 0 && !F.user.binders.find((b) => b.id === bid).slots.some((s) => s.id === id)) { toast("None of this printing in that binder"); return; }
+      m.key = id;
+      await commit(addToBinder(F.user, bid, id, d, F.db));
+      renderModal();
+    },
+    fNewBinder: () => { S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "fCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
+    fOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.ftarget = Number(el.dataset.id); render(); },
+    fBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "fBinderTrade"], ["Copy card list", "fBinderCopy"], ["Save for offline", "fBinderOffline"], ["Rename", "fBinderRename"], ["Delete binder", "fBinderDelete"]]); },
+    fBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
+    fBinderCopy: async () => {
+      closeMenu();
+      const lines = [...binder().slots].sort((p, q) => p.pos - q.pos).map((s) => {
+        const p = F.db.printing(s.id), e = F.db.price(s.id)[0], v = versionLabel(s.id);
+        return p ? `${s.qty} ${nameOf(p.card)} ${p.id}${v ? ` [${v}]` : ""}${e != null ? ` ~€${e.toFixed(2)}` : ""}` : null;
+      }).filter(Boolean);
+      await copy(lines.join("\n"), "Card list copied");
+    },
+    fBinderOffline: () => { closeMenu(); const b = binder(); offline.open(fabSpec(`fab:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
+    fBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "fRenameBinder" }; renderModal(); },
+    fBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "fDeleteBinder" }; renderModal(); },
+
+    fMenu: (el) => openMenu(el, [["Backup & restore", "fOpenBackup"], ["About and data", "fAbout"]]),
+    fOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
+    fAbout: () => {
+      closeMenu();
+      const np = Object.keys(F.db.prices).length;
+      S.modal = { kind: "info", title: "About The Collector (Flesh and Blood)", html: `<p>${esc(FAN_NOTICE)}</p>
+        <p class="muted">${F.db.cards.length.toLocaleString()} cards, ${F.db.keyCard.size.toLocaleString()} printings in ${F.db.sets.length} sets, from The FaB Cube's open card data, updated with each site update.</p>
+        <p class="muted">${np ? `Prices: Cardmarket trend in euros${F.db.priceDate ? ", from " + esc(F.db.priceDate.slice(0, 10)) : ""}. They are per card and colour, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for rainbow foils. Cold and gold foils have no price yet.` : "Prices: not available yet."}</p>
+        <p class="muted">Your Flesh and Blood binders are stored only in this browser on this device, separately from your other games. They don't sync to other devices yet; use Backup &amp; restore to move them.</p>` };
+      renderModal();
+    },
+    fExport: async () => {
+      const p1 = $("#pw1").value, p2 = $("#pw2").value;
+      if (p1 && (p1.length < 8 || p1 !== p2)) return;
+      $("#expbtn").disabled = true; $("#expbtn").textContent = "Working…";
+      try {
+        const text = await store.writeBackupText(encodeFab(F.user), p1 || null, BACKUP);
+        $("#pw1").value = ""; $("#pw2").value = "";
+        download(`the-collector-fab-backup-${new Date().toLocaleDateString("en-CA")}.json`, text);
+      } catch (e) { toast("Couldn't export: " + e.message); }
+      $("#expbtn").disabled = false; $("#expbtn").textContent = "Export backup";
+    },
+    fOpenEncrypted: async () => {
+      const pw = $("#bkpw").value; if (!pw) return;
+      try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
+    },
+    fBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    fRestoreSnap: (el) => { const s = F.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Flesh and Blood binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "fRestoreGo", snap: s }; renderModal(); },
+  };
+
+  const prompts = {
+    fCreateBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "CLASS", slots: [] }; commit({ ...F.user, binders: [...F.user.binders, b] }); },
+    fRenameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
+  };
+  const confirms = {
+    fDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...F.user, binders: F.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+    fRestoreGo: async (m) => { try { await commit(resortAll(decodeFab(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+  };
+  const inputs = {
+    fPrintQ: (v) => { S.modal.pq = v; renderModal(); },
+    fCardsQ: (v) => { F.cards.q = v; F.cards.limit = 60; x.rerenderKeepFocus(); },
+    fBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
+  };
+  const changes = {
+    fClass: (v) => { F.cards.cls = v; F.cards.limit = 60; render(); },
+    fType: (v) => { F.cards.type = v; F.cards.limit = 60; render(); },
+    fDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.ftarget = Number(v); renderModal(); },
+    fBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
+    fBackupFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > store.MAX_BACKUP) { toast("That file is too big to be a backup from The Collector"); return; }
+      try {
+        const o = store.openBackup(await f.text(), BACKUP);
+        if (o.encrypted) { S.view.opened = o; render(); $("#bkpw")?.focus(); } else previewBackup(await store.readBackupText(o, null));
+      } catch (e) { toast(e.message); }
+    },
+  };
+
+  /** For dragging cards between pockets (app.js runs the gesture). */
+  function dragCtx() {
+    const b = F.user.binders.find((y) => y.id === S.view?.id);
+    if (!b) return null;
+    return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, F.db),
+      apply: (from, to) => commit({ ...F.user, binders: F.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
+  }
+
+  return { dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+}
