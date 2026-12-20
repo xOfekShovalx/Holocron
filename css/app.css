@@ -288,10 +288,10 @@ body.sor #toast{background:#f1e7d0;color:#14110b}
 /* welcome screen: one tile per game with a card picture, the last game used marked */
 .home-link{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;letter-spacing:inherit}
 body.home .gname,body.home .top-actions{visibility:hidden}
-.home-wrap{padding:6px 12px 24px;max-width:900px;margin:0 auto}
+.home-wrap{padding:6px 12px 24px;max-width:900px;width:100%;margin:0 auto}
 .home-q{color:var(--dim);margin:4px 2px 12px;font-size:15px}
 .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (min-width:700px){.home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:700px) and (orientation:landscape){.home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .home-tile{position:relative;display:block;aspect-ratio:.72;border-radius:16px;overflow:hidden;border:1px solid #ffffff1f;padding:0;text-align:left;color:#fff;cursor:pointer}
 .home-tile.last{border:3px solid var(--pri)}
 .ht-swu{background:#0b1220}.ht-mtg{background:#1a120c}.ht-fab{background:#160d0e}.ht-sor{background:#14110b}.ht-sorcery{background:#14110b}
@@ -309,9 +309,9 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-logo img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
 .home-logo.ready~b,.home-logo.ready~.home-sub{display:none}
 #nav[hidden],body.home #nav{display:none}
-/* phones: the four game tiles fill the screen height instead of leaving empty space below */
+/* phones and upright tablets: the four game tiles fill the screen height instead of leaving empty space below */
 body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var(--safe-b))}
-@media (max-width:699px){
+@media (max-width:699px),(orientation:portrait){
   .home-wrap{flex:1;display:flex;flex-direction:column;width:100%;padding:4px 0 8px}
   .home-grid{flex:1;grid-template-rows:repeat(2,minmax(230px,1fr))}
   .home-tile{aspect-ratio:auto}
