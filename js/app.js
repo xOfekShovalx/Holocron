@@ -1036,7 +1036,7 @@ document.addEventListener("click", (e) => {
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
 document.addEventListener("pointerdown", (e) => {
-  if (side() && !e.target.closest(".pocket")) return; // Magic, Flesh and Blood and Sorcery: only binder pockets can be dragged
+  if (side() && !e.target.closest(".pocket, [data-drag], [data-hold]")) return; // Magic, Flesh and Blood and Sorcery: binder pockets, deck handles and held decks
   const handle = e.target.closest("[data-drag]");
   if (handle) { startDeckDrag(e, handle); return; }
   const pocket = e.target.closest(".pocket");
@@ -1105,7 +1105,9 @@ function startDeckDrag(e, handle) {
   e.preventDefault();
   const item = handle.closest(".list-item");
   const list = $("#decklist");
-  const order = S.user.decks.map((d) => d.id);
+  // the deck list of the game on screen, and how to save its new order
+  const ctx = side()?.deckDragCtx?.() || { decks: S.user.decks, save: (decks) => commit({ ...S.user, decks }) };
+  const order = ctx.decks.map((d) => d.id);
   const id = Number(handle.dataset.drag);
   item.classList.add("lifted");
   let y0 = e.clientY, dy = 0;
@@ -1122,7 +1124,7 @@ function startDeckDrag(e, handle) {
     item.classList.remove("lifted"); item.style.transform = "";
     const pos = new Map(order.map((x, i) => [x, i]));
     suppressClick = true; setTimeout(() => (suppressClick = false), 50);
-    commit({ ...S.user, decks: [...S.user.decks].sort((a, b) => pos.get(a.id) - pos.get(b.id)) });
+    ctx.save([...ctx.decks].sort((a, b) => pos.get(a.id) - pos.get(b.id)));
   };
   addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }

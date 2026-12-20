@@ -280,17 +280,18 @@ export function install(x) {
   const editDeck = (id, fn) => commit({ ...M.user, decks: M.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
 
   function tabDecks() {
+    const tip = S.prefs.tipHidden || !M.user.decks.length ? "" : `<div class="banner"><span class="grow">Press and hold a deck to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(M.user, M.db);
     need(M.user.decks.flatMap((d) => d.commanders));
-    return `<h2>Commander decks</h2>${M.user.decks.map((d) => {
+    return `<h2>Commander decks</h2>${tip}<div id="decklist">${M.user.decks.map((d) => {
       const size = deckSize(d), issues = commanderIssues(d, M.db).length;
       const miss = deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0);
       const names = d.commanders.map((k) => M.db.cardOf(k)?.name).filter(Boolean).join(" + ");
-      return `<div class="list-item" data-act="mOpenDeck" data-id="${d.id}">
+      return `<div class="list-item deck-item" data-act="mOpenDeck" data-hold="mDeckDelete" data-id="${d.id}">
         <div class="lead">${d.commanders[0] ? slotImg(d.commanders[0]) : `<div class="mimg"><span class="alt">No commander</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(names || "No commander yet")}</div>
-        <div class="stat"><span class="${size === 100 ? "ok" : "warn"}">${size}/100</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div></div>`;
-    }).join("") || `<p class="muted">No decks yet. Make one by choosing a commander, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`}
+        <div class="stat"><span class="${size === 100 ? "ok" : "warn"}">${size}/100</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div><div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div></div>`;
+    }).join("") || `<p class="muted">No decks yet. Make one by choosing a commander, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`}</div>
     <button class="fab" data-act="mNewDeckMenu">+ New deck</button>`;
   }
 
@@ -658,7 +659,7 @@ export function install(x) {
       setTimeout(() => URL.revokeObjectURL(url), 30000); toast("Deck list saved");
     },
     mDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "mRenameDeck" }; renderModal(); },
-    mDeckDelete: () => { closeMenu(); const d = deck(); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "mDeleteDeck" }; renderModal(); },
+    mDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = M.user.decks.find((x) => x.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "mDeleteDeck" }; renderModal(); },
 
     mBinderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
     mColor: (el) => { const s = M.cards.colors, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); M.cards.limit = 60; render(); },
@@ -764,7 +765,7 @@ export function install(x) {
     mRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
-    mDeleteDeck: async () => { const id = S.view.id; S.view = null; await commit({ ...M.user, decks: M.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
+    mDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...M.user, decks: M.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     mDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...M.user, binders: M.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     mRestoreGo: async (m) => { try { await commit(resortAll(decodeMtg(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
@@ -813,5 +814,8 @@ export function install(x) {
       apply: (from, to) => commit({ ...M.user, binders: M.user.binders.map((x) => (x.id === b.id ? { ...x, sort: "MANUAL", slots: moveSlot(x.slots, from, to) } : x)) }) };
   }
 
-  return { resortAll, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** The deck list and how to save a new order, for dragging decks. */
+  const deckDragCtx = () => ({ decks: M.user.decks, save: (decks) => commit({ ...M.user, decks }) });
+
+  return { resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

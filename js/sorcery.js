@@ -81,6 +81,8 @@ export function install(x) {
   const slotImg = (id) => { const p = R.db.printing(id); return tileImg(p, p?.card.name || id); };
   const cardImg = (c) => tileImg(R.db.printing(c.def), c.name);
   const badge = (id) => (S.prefs.prices ? priceBadge(eur(R.db.price(id)[0])) : "");
+  /** A deck card in Visual view: one picture per copy, up to 3, fanned like the Star Wars decks. */
+  const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
   const eur = (v) => money(v, "EUR");
   /** Small coloured dots for the card's elements. */
   const dots = (c) => (c?.elements ? " " + [...c.elements].map((k) => `<span class="edot e${k}" title="${ELEMENTS[k]}"></span>`).join("") : "");
@@ -242,15 +244,16 @@ export function install(x) {
   const SPELL_GROUPS = ["Minion", "Magic", "Aura", "Artifact"];
 
   function tabDecks() {
+    const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Press and hold a deck to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(R.user, R.db);
-    return `<h2>Decks</h2>${R.user.decks.map((d) => {
+    return `<h2>Decks</h2>${tip}<div id="decklist">${R.user.decks.map((d) => {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
       const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
-      return `<div class="list-item" data-act="soOpenDeck" data-id="${d.id}">
+      return `<div class="list-item deck-item" data-act="soOpenDeck" data-hold="soDeckDelete" data-id="${d.id}">
         <div class="lead">${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(av?.name || "No avatar yet")}</div>
-        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div></div>`;
-    }).join("") || `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`}
+        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div><div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div></div>`;
+    }).join("") || `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`}</div>
     <button class="fab" data-act="soNewDeckMenu">+ New deck</button>`;
   }
 
@@ -266,6 +269,11 @@ export function install(x) {
     const val = value([...(d.avatar ? [{ id: d.avatar, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
     const vis = S.prefs.rVisual;
     const { spellbook, atlas } = deckCounts(d, R.db);
+    // counts by kind, and the cost curve of the spellbook (sites cost nothing)
+    const kindLine = [...groups.filter(([g]) => g !== "Atlas: sites"), ["Sites", rows.filter((y) => y.c.site)]].map(([g, r]) => [g, r.reduce((a, y) => a + y.n, 0)]).filter(([, n]) => n).map(([g, n]) => `${g} ${n}`).join(" · ");
+    const curve = Array(8).fill(0);
+    for (const { c, n } of spells) if (c.cost != null && Number.isFinite(Number(c.cost))) curve[Math.min(7, Math.max(0, Math.floor(Number(c.cost))))] += n;
+    const cmax = Math.max(1, ...curve);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="soDeckMenu" aria-label="Deck options">⋮</button></div>
       <div class="row mt8"><div class="w120" ${av ? `data-act="soOpenDeckCard" data-k="${esc(d.avatar)}"` : ""}>${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
@@ -276,10 +284,13 @@ export function install(x) {
       <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="soShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
       <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the constructed rules.</p>`}
+      ${rows.length ? `<p class="stat">${esc(kindLine)}</p>` : ""}
+      ${spells.length ? `<div class="muted">Cost curve (spellbook)</div>
+      <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / cmax) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>` : ""}
       <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="soDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="soDeckVisual" data-v="1">Visual</button></div>
         ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="soDeckAdd" data-m="spell">+ Spells</button><button class="txt" data-act="soDeckAdd" data-m="site">+ Sites</button></div>
       ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
-        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="soOpenDeckCard" data-k="${esc(k)}"><div class="rel">${slotImg(k)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="soOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="soOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)}${c.cost != null ? ` <span class="set">${c.cost}</span>` : ""}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
           ${S.prefs.prices ? `<span class="rprice">${eur(R.db.price(k)[0])}</span>` : ""}
           <button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Spells and + Sites, or import a deck list from the Decks tab.</p>`}`;
@@ -523,7 +534,7 @@ export function install(x) {
     soDeckCopy: () => { closeMenu(); copy(deckText(deck(), R.db), "Deck list copied"); },
     soDeckOffline: () => { closeMenu(); const d = deck(); offline.open(sorcerySpec(`sorcery:deck:${d.id}`, d.name, [d.avatar, ...Object.keys(d.cards)].filter(Boolean))); },
     soDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "soRenameDeck" }; renderModal(); },
-    soDeckDelete: () => { closeMenu(); const d = deck(); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "soDeleteDeck" }; renderModal(); },
+    soDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = R.user.decks.find((x) => x.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "soDeleteDeck" }; renderModal(); },
 
     soMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "soOpenBackup"], ["About and data", "soAbout"]]),
     soOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
@@ -562,7 +573,7 @@ export function install(x) {
     soRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
-    soDeleteDeck: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
+    soDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     soDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     soRestoreGo: async (m) => { try { await commit(resortAll(decodeSorcery(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
@@ -618,5 +629,8 @@ export function install(x) {
       apply: (from, to) => commit({ ...R.user, binders: R.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
 
-  return { reload, dragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** The deck list and how to save a new order, for dragging decks. */
+  const deckDragCtx = () => ({ decks: R.user.decks, save: (decks) => commit({ ...R.user, decks }) });
+
+  return { reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
