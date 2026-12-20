@@ -218,6 +218,7 @@ function tabCards() {
   const types = ["Leader", "Base", "Unit", "Event", "Upgrade"];
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
+  const side = f.cols.length > 0; // filtered by aspect: leaders and bases stand sideways, like in a binder
   if (f.cols.length) { const rank = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2); list = list.map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]); }
   return `<div class="filters">
       <input type="search" id="cq" placeholder="Search name, trait, text or SET 123" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">
@@ -230,7 +231,7 @@ function tabCards() {
     </div>
     <div class="grid">${list.slice(0, f.limit).map((c) => {
       const n = ownedOfIdentity(c, o);
-      return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}"><div class="rel">${cardImg(c, { effects: false })}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+      return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}"><div class="rel ${side && c.landscape ? "side" : ""}">${cardImg(c, { effects: false })}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
     }).join("")}</div>
     ${list.length > f.limit ? `<button class="btn sec more" data-act="cardsMore">Show more (${list.length - f.limit} left)</button>` : ""}`;
 }
