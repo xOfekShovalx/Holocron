@@ -82,14 +82,20 @@ export function install(x) {
   }
   const slotImg = (id) => { const p = F.db.printing(id); return img(p, p?.card.name || id); };
   const cardImg = (c) => img(F.db.printing(c.def), c.name);
-  const badge = (id) => (S.prefs.prices ? priceBadge(eur(F.db.price(id)[0])) : "");
+  const badge = (id) => (S.prefs.prices ? priceBadge(fmt(pv(id))) : "");
   /** A deck card in Visual view: one picture per copy, up to 3, fanned like the Star Wars decks. */
   const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
   const eur = (v) => money(v, "EUR");
+  // the price source chosen in the menu: Cardmarket euros, or TCGplayer dollars (which also price Cold and Gold Foil)
+  const usd = () => S.prefs.priceSrc === "tcg";
+  const pv = (k) => F.db.price(k)[usd() ? 1 : 0];
+  const fmt = (v) => money(v, usd() ? "USD" : "EUR");
   const nameOf = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
   /** A small coloured dot for the card's pitch, so the red, yellow and blue versions can be told apart by name. */
   const dot = (c) => (c?.pitch ? ` <span class="pdot p${c.pitch}" title="${PITCH_NAMES[c.pitch]}"></span>` : "");
-  const value = (slots) => slots.reduce((a, s) => a + (F.db.price(s.id)[0] || 0) * s.qty, 0);
+  const value = (slots) => slots.reduce((a, s) => a + (pv(s.id) || 0) * s.qty, 0);
+  /** Value in one currency (0 euros, 1 dollars), for the value history, which keeps both. */
+  const valueIn = (slots, i) => slots.reduce((a, s) => a + (F.db.price(s.id)[i] || 0) * s.qty, 0);
   /** What "Save for offline" keeps for these cards: the card data and their pictures. */
   async function fabSpec(key, name, ids) {
     const pics = new Set();
@@ -159,7 +165,7 @@ export function install(x) {
           <div class="pinfo"><div data-act="fPrint" data-k="${esc(k)}"><b>${esc(set?.name || q.set)}</b>
             <div class="set">${esc(q.id)} · ${esc(RARITY[q.rarity] || q.rarity)}${set?.date ? " · " + esc(set.date.slice(0, 4)) : ""}</div>
             ${v ? `<div class="small">${esc(v)}</div>` : ""}</div>
-            <div class="fin"><span class="small grow">${S.prefs.prices ? eur(F.db.price(k)[0]) : ""}</span>
+            <div class="fin"><span class="small grow">${S.prefs.prices ? fmt(pv(k)) : ""}</span>
               <span class="step"><button data-act="fOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">−</button><b>${o[k] || 0}</b><button data-act="fOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">+</button></span></div>
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
@@ -182,13 +188,13 @@ export function install(x) {
   function tabBinders() {
     return `<h2>Binders</h2>${F.user.binders.map((b) => {
       const v = value(b.slots);
-      recordValue(GAME, b.id, v, 0);
+      recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, F.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
       return `<div class="list-item" data-act="fOpenBinder" data-id="${b.id}">
         <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
     <button class="fab" data-act="fNewBinderMenu">+ New binder</button>`;
   }
@@ -197,14 +203,14 @@ export function install(x) {
     const b = F.user.binders.find((y) => y.id === S.view.id);
     if (!b) { S.view = null; return tabBinders(); }
     const v = value(b.slots);
-    recordValue(GAME, b.id, v, 0);
+    recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
     const cells = layoutSlots(b.slots, b.sort, F.db);
     const pages = Math.max(1, Math.ceil(cells.length / 9));
     S.view.pages = pages;
     const page = Math.min(S.view.page || 0, pages - 1);
     const cols = S.view.pitch || [];
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
-        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${eur(v)}</div></div>
+        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="fBinderMenu" aria-label="Binder options">⋮</button></div>
       ${valueChart(GAME, b.id)}
       <div class="row wrap my8 bctl"><select data-change="fBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or card number" value="${esc(S.view.q || "")}" data-input="fBinderQ" autocomplete="off">
@@ -302,7 +308,7 @@ export function install(x) {
           <button class="txt" data-act="fDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${issues.some((i) => /cards;|at most \d+$/.test(i)) ? "warn" : "ok"}">${esc(sizeText(d))}</b></div>
       <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="fShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="fAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
+      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(f.name)} rules.</p>`}
       ${play.length ? `<p class="stat">${esc(pitchLine)}${arena ? ` · Weapons and equipment ${arena}` : ""}</p>
       ${kindLine ? `<p class="stat">${esc(kindLine)}</p>` : ""}
@@ -316,7 +322,7 @@ export function install(x) {
     function cardsHtml(r) { return vis
         ? `<div class="spoiler">${r.map(({ k, n, c, side }) => { const m = missOf.get(c.i) || 0; return `<div data-act="fOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c, side }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="fOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dot(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
-          ${S.prefs.prices ? `<span class="rprice">${eur(F.db.price(k)[0])}</span>` : ""}
+          ${S.prefs.prices ? `<span class="rprice">${fmt(pv(k))}</span>` : ""}
           <button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join(""); }
   }
 
@@ -515,8 +521,8 @@ export function install(x) {
     fBinderCopy: async () => {
       closeMenu();
       const lines = [...binder().slots].sort((p, q) => p.pos - q.pos).map((s) => {
-        const p = F.db.printing(s.id), e = F.db.price(s.id)[0], v = versionLabel(s.id);
-        return p ? `${s.qty} ${nameOf(p.card)} ${p.id}${v ? ` [${v}]` : ""}${e != null ? ` ~€${e.toFixed(2)}` : ""}` : null;
+        const p = F.db.printing(s.id), e = pv(s.id), v = versionLabel(s.id);
+        return p ? `${s.qty} ${nameOf(p.card)} ${p.id}${v ? ` [${v}]` : ""}${e != null ? ` ~${fmt(e)}` : ""}` : null;
       }).filter(Boolean);
       await copy(lines.join("\n"), "Card list copied");
     },
@@ -642,7 +648,7 @@ export function install(x) {
       const np = Object.keys(F.db.prices).length;
       S.modal = { kind: "info", title: "About The Collector (Flesh and Blood)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${F.db.cards.length.toLocaleString()} cards, ${F.db.keyCard.size.toLocaleString()} printings in ${F.db.sets.length} sets, from The FaB Cube's open card data, updated with each site update.</p>
-        <p class="muted">${np ? `Prices: Cardmarket trend in euros${F.db.priceDate ? ", from " + esc(F.db.priceDate.slice(0, 10)) : ""}. They are per card and colour, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for rainbow foils. Cold and gold foils have no price yet.` : "Prices: not available yet."}</p>
+        <p class="muted">${np ? `Prices: Cardmarket trend in euros${F.db.priceDate ? ", from " + esc(F.db.priceDate.slice(0, 10)) : ""}. They are per card and colour, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for rainbow foils. Cold and Gold Foil are priced in TCGplayer $ only.` : "Prices: not available yet."}${Object.keys(F.db.usd).length ? " TCGplayer $: market price per printing, Cold and Gold Foil included, from TCGplayer daily data (tcgcsv.com)." : ""}</p>
         <p class="muted">Your Flesh and Blood binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },

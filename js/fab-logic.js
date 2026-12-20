@@ -44,6 +44,7 @@ export class FabDb {
     this.set = new Map(this.sets.map((s, i) => [s.code, { ...s, order: this.sets.length - i }]));
     this.keyCard = new Map();
     this.prices = prices?.p || {};
+    this.usd = prices?.u || {}; // TCGplayer market prices per printing, Cold and Gold Foil included
     this.priceDate = prices?.createdAt || "";
     this.cards = json.cards.map((a, i) => {
       const [name, pitch, cost, power, defense, life, intellect, type, text, classes, talents, side, rows, legal = "lll", flags = ""] = a;
@@ -67,7 +68,8 @@ export class FabDb {
   printing(key) { return this.keyCard.get(String(key)) || null; }
   cardOf(key) { return this.printing(key)?.card || null; }
   /** [eur, usd] for one copy (Cardmarket euros only). */
-  price(key) { const e = this.prices[key]; return [e ?? null, null]; }
+  /** [Cardmarket euros, TCGplayer dollars] for one printing. */
+  price(key) { return [this.prices[key] ?? null, this.usd[key] ?? null]; }
   /** Printings of a card: newest set first, then number, standard before foils. */
   printingKeys(c) {
     const fo = { S: 0, R: 1, C: 2, G: 3 };

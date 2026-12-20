@@ -12,7 +12,8 @@ Run during each site deploy (the output is not committed). Writes into fab/:
                key: printing id + edition + foiling + art variations, e.g. "MST131.NS", "MST095.NCFA".
                image: path under the picture server's media/cards/large/ folder ("MST131.webp"), or under
                media/ when it starts with "/".
-  prices.json  {"createdAt", "game", "matched", "p": {key: euro}}  Cardmarket trend prices, by card and pitch
+  prices.json  {"createdAt", "game", "matched", "p": {key: euro}, "u": {key: dollars}}  Cardmarket trend prices, by card
+               and pitch; TCGplayer market prices per printing, Cold and Gold Foil included
                (the lowest trend among Cardmarket's products for that card): normal for standard printings,
                foil for rainbow foils. Cold and gold foils get none. Left out when Cardmarket can't be matched.
 Back faces of double-sided cards are attached to their front printing. Standard library only.
@@ -22,13 +23,15 @@ import os
 import re
 import shutil
 import sys
+import time
 import urllib.parse
 import urllib.request
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fab")
 SRC = "https://raw.githubusercontent.com/the-fab-cube/flesh-and-blood-cards/develop/json/english/"
 CM = "https://downloads.s3.cardmarket.com/productCatalog"
-ALLOWED = {"raw.githubusercontent.com", "downloads.s3.cardmarket.com"}
+ALLOWED = {"raw.githubusercontent.com", "downloads.s3.cardmarket.com", "tcgcsv.com"}
+TCG = "https://tcgcsv.com/tcgplayer"  # TCGplayer prices, mirrored once a day (tcgcsv.com/docs: own User-Agent, 100 ms between requests)
 UA = {"User-Agent": "TheCollector/1.0 (github.com/xOfekShovalx/Holocron)", "Accept": "application/json"}
 PIC = "https://legendstory-production-s3-public.s3.amazonaws.com/media/"
 CLASSES = ["Adjudicator", "Assassin", "Bard", "Brute", "Guardian", "Illusionist", "Mechanologist", "Merchant", "Necromancer",
@@ -180,6 +183,55 @@ def build_prices(cards):
     return {"createdAt": guide.get("createdAt", ""), "game": g, "matched": matched, "p": out}
 
 
+# TCGplayer price types per printing finish (the card data's foil letter): the first one found wins
+TCG_FINISH = {"S": ["normal"], "R": ["rainbow foil", "foil"], "C": ["cold foil"], "G": ["gold cold foil", "gold foil", "cold foil"]}
+
+
+def tcg_pick(recs, foil):
+    """recs: {subTypeName lowercased: price} for one TCGplayer product; the price for this finish, or None."""
+    for want in TCG_FINISH.get(foil, []):
+        if want in recs:
+            return recs[want]
+    return None
+
+
+def build_tcg_prices(cards):
+    cats = get(f"{TCG}/categories", 5_000_000).get("results") or []
+    cat = next((c["categoryId"] for c in cats if "flesh and blood" in (c.get("name") or "").lower()), None)
+    if not cat:
+        print("  TCGplayer: no Flesh and Blood category; no dollar prices this time")
+        return None
+    want = {str(r[5]) for c in cards for r in c[12] if r[5]}
+    by = {}  # productId -> {subtype: price}
+    groups = get(f"{TCG}/{cat}/groups", 5_000_000).get("results") or []
+    for g in groups[:400]:
+        time.sleep(0.1)
+        try:
+            recs = get(f"{TCG}/{cat}/{g['groupId']}/prices", 20_000_000).get("results") or []
+        except Exception as e:
+            print(f"  TCGplayer group {g.get('groupId')} skipped: {e}")
+            continue
+        for q in recs:
+            pid = str(q.get("productId"))
+            if pid not in want:
+                continue
+            v = next((q.get(f) for f in ("marketPrice", "midPrice", "lowPrice") if isinstance(q.get(f), (int, float)) and q.get(f) > 0), None)
+            if v is not None:
+                by.setdefault(pid, {})[(q.get("subTypeName") or "").lower()] = v
+    out = {}
+    for c in cards:
+        for r in c[12]:
+            recs = by.get(str(r[5])) if r[5] else None
+            if not recs:
+                continue
+            foil = r[0].split(".")[1][1:2] if "." in r[0] else "S"
+            v = tcg_pick(recs, foil)
+            if v is not None:
+                out[r[0]] = round(v, 2)
+    print(f"  TCGplayer category {cat}: dollar prices for {len(out)} printings from {len(groups)} sets")
+    return out
+
+
 def main(src=None):
     if src:
         cards_json = json.load(open(os.path.join(src, "card.json"), encoding="utf-8"))
@@ -196,6 +248,13 @@ def main(src=None):
             prices = build_prices(cards)
         except Exception as e:
             print(f"  Cardmarket prices skipped: {e}")
+        try:
+            usd = build_tcg_prices(cards)
+            if usd:
+                prices = prices or {"createdAt": "", "game": None, "matched": 0, "p": {}}
+                prices["u"] = usd
+        except Exception as e:
+            print(f"  TCGplayer prices skipped: {e}")
     tmp = OUT + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
