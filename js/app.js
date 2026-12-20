@@ -91,7 +91,13 @@ const dots = (as) => `<span class="dots">${as.map((a) => `<i class="dot d-${esc(
 const cardSort = (a, b) => S.db.order(a, b);
 /** "Show prices" switch on deck pages (both games; off by default, remembered on this device). */
 const PRICE_SOURCES = [["off", "Prices off"], ["cm", "Cardmarket €"], ["tcg", "TCGplayer $"]];
-const priceSwitch = () => `<select class="psrc" data-change="priceSrc" aria-label="Prices">${PRICE_SOURCES.map(([k, n]) => `<option value="${k}" ${S.prefs.priceSrc === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+// euroOnly: games whose prices come from Cardmarket alone (Flesh and Blood, Sorcery) offer no TCGplayer choice
+const priceSwitch = (euroOnly = false) => {
+  const cur = euroOnly && S.prefs.priceSrc === "tcg" ? "cm" : S.prefs.priceSrc;
+  const list = euroOnly ? PRICE_SOURCES.filter(([k]) => k !== "tcg") : PRICE_SOURCES;
+  return `<select class="psrc" data-change="priceSrc" aria-label="Prices">${list.map(([k, n]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+};
+const euroSwitch = () => priceSwitch(true);
 /** A total in the chosen price source (both when prices are off). */
 const totalText = (eur, usd, approx = "") => (S.prefs.priceSrc === "tcg" ? approx + money(usd, "USD") : S.prefs.priceSrc === "cm" ? approx + money(eur, "EUR") : `${approx}${money(eur, "EUR")} · ${money(usd, "USD")}`);
 /** One copy's price for a deck line: Cardmarket EUR (≈ when the Cardmarket match is an estimate), else TCGplayer USD. */
@@ -1208,13 +1214,13 @@ Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch: euroSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, syncChanged: (g) => SY.changed(g), importModal, priceSwitch: euroSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
