@@ -267,5 +267,6 @@ body.fnb .ftag,body.fnb .mqty,body.fnb .pbadge{background:#160d0ee0}
 body.fnb #toast{background:#f3e6e3;color:#160d0e}
 .pR{background:#d63a3a}.pY{background:#e8c53a}.pB{background:#3a7bd6}.pN{background:#6b7280;border-style:dashed;border-color:#c8ccd4}
 .pdot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:middle;border:2px solid #0006}
+.nm .pdot{width:10px;height:10px;border-width:1px;margin-left:2px}
 .pdot.p1{background:#d63a3a}.pdot.p2{background:#e8c53a}.pdot.p3{background:#3a7bd6}
 .mimg.mfx.mgold::after{background:linear-gradient(135deg,#fff1b0,#c9962e,#fff6cf,#a8761c,#f2d27a)}

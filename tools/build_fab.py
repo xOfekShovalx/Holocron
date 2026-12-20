@@ -35,7 +35,7 @@ TALENTS = ["Chaos", "Draconic", "Earth", "Elemental", "Ice", "Light", "Lightning
 PITCH = {"Red": 1, "Yellow": 2, "Blue": 3}
 # Cardmarket's game number for Flesh and Blood is found by matching names (the big Magic, Yu-Gi-Oh!, Pokémon
 # and Star Wars catalogues are skipped)
-CM_GAMES = [g for g in range(2, 31) if g not in (3, 6, 21)]
+CM_GAMES = [16] + [g for g in range(2, 31) if g not in (3, 6, 16, 21)]  # 16 matched in December 2026
 
 
 def get(url, limit=200_000_000):

@@ -76,6 +76,8 @@ export function install(x) {
   const badge = (id) => (S.prefs.prices ? priceBadge(eur(F.db.price(id)[0])) : "");
   const eur = (v) => money(v, "EUR");
   const nameOf = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
+  /** A small coloured dot for the card's pitch, so the red, yellow and blue versions can be told apart by name. */
+  const dot = (c) => (c?.pitch ? ` <span class="pdot p${c.pitch}" title="${PITCH_NAMES[c.pitch]}"></span>` : "");
   const value = (slots) => slots.reduce((a, s) => a + (F.db.price(s.id)[0] || 0) * s.qty, 0);
   /** What "Save for offline" keeps for these cards: the card data and their pictures. */
   async function fabSpec(key, name, ids) {
@@ -107,7 +109,7 @@ export function install(x) {
       </div>
       <div class="grid">${shown.map((c) => {
         const n = own.get(c.i);
-        return `<div class="tile" data-act="fOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        return `<div class="tile" data-act="fOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dot(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       }).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="fMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
@@ -196,7 +198,7 @@ export function install(x) {
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = F.db.cardOf(s.id);
-        return `<div class="tile" data-act="fOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
+        return `<div class="tile" data-act="fOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dot(c)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
     if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
