@@ -17,7 +17,7 @@ const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 const S = {
   db: null, user: { binders: [], decks: [] }, needsSetup: false,
   tab: "cards", view: null, modal: null, menu: null,
-  cards: { q: "", set: "", aspect: "", type: "", owned: false, limit: 60 },
+  cards: { q: "", set: "", cols: [], type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
   shop: null, prefs: { deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
@@ -187,7 +187,7 @@ async function startWith(chosen, own) {
 function cardMatches(c, f, o) {
   if (f.set && c.set !== f.set) return false;
   if (f.type && c.type !== f.type) return false;
-  if (f.aspect === "none" ? c.aspects.length : f.aspect && !c.aspects.includes(f.aspect)) return false;
+  if (f.cols?.length && !aspectsExactly(c, f.cols)) return false;
   if (f.owned && !ownedOfIdentity(c, o)) return false;
   if (f.q) {
     const q = f.q.toLowerCase();
@@ -222,8 +222,8 @@ function tabCards() {
       <div class="row mt6">
         <select data-change="cardsSet" aria-label="Set"><option value="">All sets</option>${S.db.sets.map(([id, n]) => `<option value="${esc(id)}" ${f.set === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
         <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <select data-change="cardsAspect" aria-label="Aspect"><option value="">All aspects</option>${ASPECTS.map((a) => `<option value="${a}" ${f.aspect === a ? "selected" : ""}>${a} (${COLOR_NAMES[a]})</option>`).join("")}<option value="none" ${f.aspect === "none" ? "selected" : ""}>Neutral</option></select>
       </div>
+      ${aspectFilter(f.cols, "cardsCol", true)}
       <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
     </div>
     <div class="grid">${list.slice(0, f.limit).map((c) => {
@@ -287,9 +287,16 @@ function tabBinders() {
 }
 
 /** One row of aspect circles for filtering a binder; pick several to find cards with exactly those aspects. */
-function aspectFilter(cols) {
+function aspectFilter(cols, act = "binderCol", neutral = false) {
   const short = { Vigilance: "V", Command: "C", Aggression: "A", Cunning: "U", Heroism: "H", Villainy: "I" };
-  return `<div class="manas my6" role="group" aria-label="Aspects">${ASPECTS.map((a) => `<button class="mcol s${short[a]} ${cols.includes(a) ? "on" : ""}" data-act="binderCol" data-k="${a}" title="${a} (${COLOR_NAMES[a]})" aria-label="${a} (${COLOR_NAMES[a]})" aria-pressed="${cols.includes(a)}"></button>`).join("")}</div>`;
+  const btn = (k, cls, label) => `<button class="mcol ${cls} ${cols.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${label}" aria-label="${label}" aria-pressed="${cols.includes(k)}"></button>`;
+  return `<div class="manas my6" role="group" aria-label="Aspects">${ASPECTS.map((a) => btn(a, "s" + short[a], `${a} (${COLOR_NAMES[a]})`)).join("")}${neutral ? btn("none", "sN", "Neutral (no aspect)") : ""}</div>`;
+}
+/** Aspect filter: the picked aspects are exactly the card's aspects ("none" alone = neutral cards). */
+function aspectsExactly(c, cols) {
+  const a = new Set(c.aspects);
+  if (cols.includes("none")) return cols.length === 1 && a.size === 0;
+  return a.size === cols.length && cols.every((x) => a.has(x));
 }
 
 function viewBinder() {
@@ -311,8 +318,7 @@ function viewBinder() {
   const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
   if (q || cols.length) {
     // text search and aspect circles together; the picked aspects must be exactly the card's aspects (White alone shows only white cards)
-    const exact = (c) => { const a = new Set(c.aspects); return a.size === cols.length && cols.every((x) => a.has(x)); };
-    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (!cols.length || exact(c)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
+    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (!cols.length || aspectsExactly(c, cols)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
     const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
     return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel ${c.landscape ? "side" : ""}">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
   }
@@ -690,6 +696,7 @@ const A = {
   // binders
   newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"]]),
   newBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
+  cardsCol: (el) => { const c = S.cards.cols, k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); S.cards.limit = 60; render(); },
   binderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
   binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Save for offline", "binderOffline"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
@@ -884,7 +891,7 @@ const INPUT = {
 const CHANGE = {
   cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
   cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
-  cardsAspect: (v) => { S.cards.aspect = v; S.cards.limit = 60; render(); },
+
   priceSrc: (v) => {
     S.prefs.priceSrc = ["off", "cm", "tcg"].includes(v) ? v : "cm"; S.prefs.prices = S.prefs.priceSrc !== "off";
     store.setPref("priceSrc", S.prefs.priceSrc);

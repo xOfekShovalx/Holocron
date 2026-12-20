@@ -89,7 +89,7 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 .mW{background:#f6f1d3;color:#3a3326}.mU{background:#2f7fc4;color:#fff}.mB{background:#3b3330;color:#e9e1dc}
 .mR{background:#d8412f;color:#fff}.mG{background:#1e8a4c;color:#fff}.mC{background:#b9b2ae;color:#2a2523}
 /* Star Wars aspect circles (binder filter) */
-.sV{background:#3b82f6}.sC{background:#22c55e}.sA{background:#ef4444}.sU{background:#eab308}.sH{background:#e5e7eb}.sI{background:#111;border-color:#666}
+.sV{background:#3b82f6}.sC{background:#22c55e}.sA{background:#ef4444}.sU{background:#eab308}.sH{background:#e5e7eb}.sI{background:#111;border-color:#666}.sN{background:#6b7280}
 .filters .row{gap:6px}
 .filters select{width:auto;flex:1}
 .more{display:block;margin:16px auto;color:var(--dim)}
