@@ -13,7 +13,7 @@ const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmod
 // Sorcery pictures: the separate picture site, on this site's own host
 const isPicture = (url) => IMG_HOSTS.has(url.hostname) || (url.origin === self.location.origin && url.pathname.startsWith("/collector-sorcery-images/img/"));
 const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/sync.js", "js/offline.js", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/wordmark.png"];
+  "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);
 
