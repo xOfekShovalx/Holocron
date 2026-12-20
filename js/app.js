@@ -19,7 +19,7 @@ const S = {
   tab: "cards", view: null, modal: null, menu: null,
   cards: { q: "", set: "", aspect: "", type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
-  shop: null, prefs: { deckVisual: false, tipHidden: false, target: null, mtarget: null, mset: "" },
+  shop: null, prefs: { deckVisual: false, prices: false, tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
 };
 const isMtg = () => S.game === "mtg";
@@ -74,6 +74,12 @@ function cardImg(c, { play = false, effects = true, cls = "" } = {}) {
 }
 const dots = (as) => `<span class="dots">${as.map((a) => `<i class="dot d-${esc(a)}" title="${esc(a)}"></i>`).join("")}</span>`;
 const cardSort = (a, b) => S.db.order(a, b);
+/** "Show prices" switch on deck pages (both games; off by default, remembered on this device). */
+const priceSwitch = () => `<label class="pswitch"><input type="checkbox" role="switch" data-act="togglePrices" ${S.prefs.prices ? "checked" : ""}> Show prices</label>`;
+/** One copy's price for a deck line: Cardmarket EUR (≈ when the Cardmarket match is an estimate), else TCGplayer USD. */
+const priceTag = (eur, usd, approx = false) => (eur != null ? (approx ? "≈" : "") + money(eur, "EUR") : usd != null ? money(usd, "USD") : "–");
+const swuUsd = (c) => (c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil);
+const swuPrice = (c) => { const e = S.db.eur(c); return priceTag(e, swuUsd(c), e != null && !S.db.eurExact(c)); };
 
 // images fade in when loaded; foil sweeps start only then
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("ready"); }, true);
@@ -324,7 +330,12 @@ function viewDeck() {
     if (c.type === "Unit") { kinds.units += n; if (c.arenas.includes("Space")) kinds.space += n; else kinds.ground += n; }
     else if (c.type === "Event") kinds.events += n; else if (c.type === "Upgrade") kinds.upgrades += n;
   }
-  const visual = S.prefs.deckVisual;
+  const visual = S.prefs.deckVisual, prices = S.prefs.prices;
+  // deck value: leader, base, deck and sideboard, in the versions shown below; one copy each times its count
+  let tEur = 0, tUsd = 0;
+  const addValue = (c, n) => { if (!c) return; tEur += (S.db.eur(c) || 0) * n; tUsd += (swuUsd(c) || 0) * n; };
+  addValue(leader, 1); addValue(base, 1);
+  for (const m of [d.cards, d.side]) for (const [id, s] of shownCards(m, o, S.db)) addValue(S.db.byId.get(id), s.count);
   const part = (side) => {
     const m = side ? d.side : d.cards;
     const shown = shownCards(m, o, S.db);
@@ -340,12 +351,13 @@ function viewDeck() {
       r.sort(([a], [b]) => (realCost(a, leader, base) ?? 99) - (realCost(b, leader, base) ?? 99) || a.name.localeCompare(b.name));
       const count = r.reduce((x, [, s]) => x + s.count, 0);
       const body = visual
-        ? `<div class="spoiler">${r.map(([c, s]) => `<div class="fan" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">
+        ? `<div class="spoiler">${r.map(([c, s]) => `<div><div class="fan" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">
             ${Array.from({ length: Math.min(3, s.count) }, (_, i) => cardImg(c, { cls: i === 0 ? "front" : `c${i + 1}` })).reverse().join("")}
-            <span class="qty">x${s.count}</span>${s.missing ? `<span class="miss">missing ${s.missing}</span>` : ""}</div>`).join("")}</div>`
+            <span class="qty">x${s.count}</span>${s.missing ? `<span class="miss">missing ${s.missing}</span>` : ""}</div>${prices ? `<div class="cprice">${swuPrice(c)}</div>` : ""}</div>`).join("")}</div>`
         : r.map(([c, s]) => { const rc = realCost(c, leader, base); return `<div class="drow">
             <span class="cost ${rc != null && rc > (c.cost ?? 0) ? "up" : ""}">${rc ?? "–"}</span>
             <span class="nm" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">${esc(c.fullName)} <span class="set">${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " · " + esc(c.variant) : ""}</span>${s.missing ? ` <span class="bad stat">missing ${s.missing}</span>` : ""}</span>
+            ${prices ? `<span class="rprice">${swuPrice(c)}</span>` : ""}
             <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${s.count}</b>
             <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join("");
       return `<h3>${title} (${count})</h3>${body}`;
@@ -359,13 +371,14 @@ function viewDeck() {
       <div data-act="pickBase" data-hold="leaderVersion" data-k="base">${base ? cardImg(base, { effects: false }) : `<div class="panel">Choose a base</div>`}</div></div>
     <p class="muted">Tap the leader or base to change it; press and hold to change its version.</p>
     <div class="row wrap"><b class="${st.main >= 50 ? "ok" : "warn"}">${st.main}/50</b><span class="ok">Owned ${st.owned}</span>${st.missing ? `<button class="bad" data-act="showMissing">Missing ${st.missing} ›</button>` : ""}</div>
+    <p class="stat ok dvalue">Deck value ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</p>
     ${st.missing ? `<button class="btn sec mt8" data-act="addMissing">Add ${st.missing} missing to collection</button>` : ""}
     ${issues.length ? `<div class="issues">${issues.map((i) => "⚠ " + esc(i)).join("<br>")}</div>` : ""}
     <p class="stat">Units ${kinds.units} (ground ${kinds.ground}, space ${kinds.space}) · Events ${kinds.events} · Upgrades ${kinds.upgrades}</p>
     <div class="muted">Cost curve (real costs in this deck)</div>
     <div class="curve">${cv.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
-    <div class="row mseg"><div class="seg"><button class="${visual ? "" : "on"}" data-act="deckVisual" data-v="0">List</button><button class="${visual ? "on" : ""}" data-act="deckVisual" data-v="1">Visual</button></div>
-      <span class="grow"></span><button class="txt" data-act="deckAdd" data-side="0">+ Add</button></div>
+    <div class="row wrap mseg"><div class="seg"><button class="${visual ? "" : "on"}" data-act="deckVisual" data-v="0">List</button><button class="${visual ? "on" : ""}" data-act="deckVisual" data-v="1">Visual</button></div>
+      ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="deckAdd" data-side="0">+ Add</button></div>
     ${part(false) || `<p class="muted">No cards yet.</p>`}
     <div class="row mt10"><h3 class="grow">Sideboard (${st.side})</h3><button class="txt" data-act="deckAdd" data-side="1">+ Add</button></div>
     ${part(true)}`;
@@ -668,6 +681,7 @@ const A = {
   deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
   deckDownload: () => { closeMenu(); const d = curDeck(); download(`${d.name.replace(/[^\w -]+/g, "").trim() || "deck"}.json`, deckExport(d)); },
   deckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: curDeck().name, then: "renameDeck" }; renderModal(); },
+  togglePrices: (el) => { S.prefs.prices = !!el.checked; store.setPref("prices", S.prefs.prices); render(); },
   deckVisual: (el) => { S.prefs.deckVisual = el.dataset.v === "1"; store.setPref("deckVisual", S.prefs.deckVisual); render(); },
   deckCount: (el) => changeDeckCount(el.dataset.id, el.dataset.side === "1", Number(el.dataset.d)),
   deckCardMenu: (el) => openMenu(el, [["+1 copy", "deckMenuCount", `data-id="${esc(el.dataset.id)}" data-side="${el.dataset.side}" data-d="1"`], ["−1 copy", "deckMenuCount", `data-id="${esc(el.dataset.id)}" data-side="${el.dataset.side}" data-d="-1"`], ["Open card", "openCard", `data-id="${esc(el.dataset.id)}"`]]),
@@ -849,7 +863,9 @@ document.addEventListener("change", (e) => { const k = e.target.dataset?.change;
 
 // ------------------------------------------------------------ taps, holds and drags
 
-let hold = null, suppressClick = false;
+let hold = null, suppressClick = false, dragging = false;
+// while a card is being dragged the finger must not scroll the page (touch-action lets swipes on cards scroll)
+document.addEventListener("touchmove", (e) => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
 document.addEventListener("click", (e) => {
   if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
   if (S.menu && !e.target.closest(".menu")) { closeMenu(); if (!e.target.closest("[data-act]")) return; }
@@ -884,6 +900,8 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => { if (hold && !hold.fired && Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) > 10) { clearTimeout(hold.t); hold = null; } });
 document.addEventListener("pointerup", () => { if (hold) { clearTimeout(hold.t); if (!hold.fired) suppressClick = false; hold = null; } });
 document.addEventListener("pointercancel", () => { if (hold) { clearTimeout(hold.t); hold = null; } });
+// a hold only counts while nothing scrolls: a swipe that moved the page or turned a binder page is not a hold
+document.addEventListener("scroll", () => { if (hold && !hold.fired) { clearTimeout(hold.t); hold = null; } }, true);
 document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket")) e.preventDefault(); });
 
 function startBinderDrag(e, pocket) {
@@ -901,6 +919,7 @@ function startBinderDrag(e, pocket) {
   ghost.firstElementChild.classList.add("ready");
   document.body.appendChild(ghost);
   pocket.classList.add("dragging");
+  dragging = true;
   $("#pager").style.overflowX = "hidden";
   let over = null;
   const move = (ev) => {
@@ -912,6 +931,7 @@ function startBinderDrag(e, pocket) {
   };
   const end = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    dragging = false;
     ghost.remove(); pocket.classList.remove("dragging"); over?.classList.remove("drop");
     setTimeout(() => (suppressClick = false), 50); // the drag's own release may not produce a click; don't eat the next tap
     const pg = $("#pager"); if (pg) pg.style.overflowX = "";
@@ -1011,7 +1031,7 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
 
-const M = installMtg({ S, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, priceSwitch, priceTag, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
@@ -1036,6 +1056,7 @@ async function start() {
   try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
   try {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
+    S.prefs.prices = !!(await store.getPref("prices"));
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";

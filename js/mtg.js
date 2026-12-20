@@ -12,7 +12,7 @@ const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Pla
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
 
 export function install(x) {
-  const { S, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceTag, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -122,7 +122,7 @@ export function install(x) {
     const cs = [["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"], ["M", "Multicolour"]];
     return `<div class="filters">
         <input type="search" placeholder="Search name, type, rules text or set 123" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">
-        <div class="chips mt6">${cs.map(([k, n]) => `<button class="chip ${f.colors.has(k) ? "on" : ""}" data-act="mColor" data-k="${k}" title="${n}">${k === "C" ? "Colourless" : k === "M" ? "Multi" : n}</button>`).join("")}</div>
+        <div class="chips cchips mt6">${cs.map(([k, n]) => `<button class="chip ${f.colors.has(k) ? "on" : ""}" data-act="mColor" data-k="${k}" title="${n}">${k === "C" ? "Colourless" : k === "M" ? "Multi" : n}</button>`).join("")}</div>
         <div class="row mt6">
           <select data-change="mType" aria-label="Type"><option value="">All types</option>${TYPES.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
           <select data-change="mFormat" aria-label="Format"><option value="">Any format</option>
@@ -301,6 +301,10 @@ export function install(x) {
     }
     const max = Math.max(1, ...curve);
     const ci = [...deckIdentity(d, M.db)].join("") || "colourless";
+    const prices = S.prefs.prices;
+    const priceOf = (k) => { const [e, u] = M.db.price(k); return priceTag(e, u); };
+    // deck value: commanders and every card, in the version and finish the deck uses
+    const [tEur, tUsd] = value([...d.commanders.map((k) => ({ id: k, qty: 1 })), ...rows.map(({ k, n }) => ({ id: k, qty: n }))]);
     const groups = DECK_GROUPS.map((g) => [g, rows.filter((x) => mainType(x.c) === g).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name))]).filter(([, r]) => r.length);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">⋮</button></div>
@@ -310,18 +314,20 @@ export function install(x) {
           ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}</div></div>
       <div class="row wrap mt8"><b class="${size === 100 ? "ok" : "warn"}">${size}/100</b><span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
         <span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
+      <p class="stat ok dvalue">Deck value ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the Commander rules.</p>`}
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>
       <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
-      <div class="row mseg"><div class="seg"><button class="${S.prefs.mVisual ? "" : "on"}" data-act="mDeckVisual" data-v="0">List</button><button class="${S.prefs.mVisual ? "on" : ""}" data-act="mDeckVisual" data-v="1">Visual</button></div>
-        <span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
+      <div class="row wrap mseg"><div class="seg"><button class="${S.prefs.mVisual ? "" : "on"}" data-act="mDeckVisual" data-v="0">List</button><button class="${S.prefs.mVisual ? "on" : ""}" data-act="mDeckVisual" data-v="1">Visual</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
       ${S.prefs.mVisual ? groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>
-        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="rel" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
+        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="rel" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${m ? `<div class="bad stat">missing ${m}</div>` : ""}${prices ? `<div class="cprice">${priceOf(k)}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
       groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map(({ k, n, c }) => {
         const m = missOf.get(c.i) || 0, many = copiesAllowed(c) > 1;
         return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>
           <span class="nm" data-act="mOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${prices ? `<span class="rprice">${priceOf(k)}</span>` : ""}
           ${many || n > 1 ? `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button>`
             : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="Remove">×</button>`}</div>`;
       }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a list from the Decks tab.</p>`}`;

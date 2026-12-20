@@ -37,6 +37,8 @@ h3{font-size:16px;margin:16px 4px 6px;color:var(--pri)}
 .chip{border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:14px;min-height:36px;white-space:nowrap}
 .chip.on{background:var(--s3);border-color:var(--pri);color:var(--pri)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
+/* Magic colour filter: centred; on a narrow screen it wraps into centred lines instead of scrolling off the edge */
+.chips.cchips{flex-wrap:wrap;justify-content:center;overflow-x:visible}
 input[type=text],input[type=search],input[type=password],input[type=number],select,textarea{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
 textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
@@ -99,7 +101,8 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .pocket-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:#141c2e;border-radius:16px;padding:10px;margin:0 auto;
   /* as big as the screen allows while all 3 rows stay visible */
   max-width:min(100%,max(300px,calc((100dvh - 320px) * .716 + 36px)))}
-.pocket{aspect-ratio:.716;border:1px solid #3c4a6b;border-radius:7px;position:relative;touch-action:pan-x}
+/* pan-x pan-y: a swipe that starts on a card scrolls the page up/down or turns the page; a drag only starts after a hold (app.js) */
+.pocket{aspect-ratio:.716;border:1px solid #3c4a6b;border-radius:7px;position:relative;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none}
 .pocket.drop{outline:2px solid var(--pri)}
 .pocket.dragging{opacity:.25}
 .ghost{position:fixed;z-index:40;pointer-events:none;width:110px;transform:translate(-50%,-50%) scale(1.08);box-shadow:0 10px 30px #000c}
@@ -221,3 +224,9 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
 .mfan>div{position:absolute;inset:0}
 .mfan>.front{position:relative;z-index:2}
 .mfan>.c2{transform:translate(4%,-3%);z-index:1}.mfan>.c3{transform:translate(8%,-6%);z-index:0}
+/* deck prices: the "Show prices" switch, a small price line under each card (Visual) or at the end of each row (List) */
+.pswitch{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--dim);margin-left:10px;min-height:44px;cursor:pointer;white-space:nowrap}
+.pswitch input{width:20px;height:20px;margin:0;accent-color:var(--pri)}
+.cprice{font-size:12px;color:var(--dim);text-align:center;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rprice{font-size:12px;color:var(--dim);white-space:nowrap;flex:none}
+.dvalue{margin:4px 4px 0}
