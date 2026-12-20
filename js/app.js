@@ -168,9 +168,26 @@ function cardMatches(c, f, o) {
   return true;
 }
 
+/** One card per name for a chosen set, in that set's own version (its Normal one when it has one).
+ * Promo and event sets only hold extra versions of cards from the main sets, so the one-per-name list
+ * (main-set Normal versions) never matched them and those sets showed no cards. */
+const setCardsCache = new Map();
+function setCards(set) {
+  if (setCardsCache.has(set)) return setCardsCache.get(set);
+  const by = new Map();
+  for (const c of S.db.cards) {
+    if (c.set !== set) continue;
+    const have = by.get(c.identity);
+    if (!have || (have.variant !== "Normal" && c.variant === "Normal")) by.set(c.identity, c);
+  }
+  const list = [...by.values()].sort(S.db.order);
+  setCardsCache.set(set, list);
+  return list;
+}
+
 function tabCards() {
   const f = S.cards, o = owned();
-  const list = S.db.uniqueCards.filter((c) => cardMatches(c, f, o));
+  const list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   const types = ["Leader", "Base", "Unit", "Event", "Upgrade"];
   return `<div class="filters">
       <input type="search" id="cq" placeholder="Search name, trait, text or SET 123" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">
@@ -1048,7 +1065,7 @@ async function fetchJson(path) {
 async function start() {
   try {
     const [cards, products, prices, decks] = await Promise.all(["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"].map(fetchJson));
-    S.db = new CardDb(cards, products, prices);
+    S.db = new CardDb(cards, products, prices); setCardsCache.clear();
     S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
   } catch (e) {
     $("#loading").textContent = "Couldn't load the card data. Check your connection and reload. (" + e.message + ")";
