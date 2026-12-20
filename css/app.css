@@ -321,6 +321,15 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
   .home-pic img{object-position:50% 12%}
   .home-note{margin-top:12px}
 }
+/* computers (mouse, wide landscape screen): the four game tiles grow to fill the screen height; phones and iPads keep the layout above */
+@media (min-width:700px) and (orientation:landscape) and (hover:hover) and (pointer:fine){
+  .home-wrap{max-width:min(100%,calc((100dvh - 200px) * .72 * 4 + 60px))}
+  .home-grid{gap:18px}
+  .home-q{font-size:17px;margin-bottom:16px}
+  .home-logo.ready{height:clamp(84px,7vw,140px)}
+  .home-n{font-size:14px}
+  .home-last{font-size:13px;padding:4px 12px}
+}
 /* decks: swipe right to show Delete; holding never selects text */
 #decklist{overflow-x:clip}
 .deck-item{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .2s ease}
