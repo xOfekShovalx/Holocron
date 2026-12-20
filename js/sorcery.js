@@ -251,14 +251,28 @@ export function install(x) {
   function tabDecks() {
     const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(R.user, R.db);
-    return `<h2>Decks</h2>${tip}<div id="decklist">${R.user.decks.map((d) => {
+    // search and filters, as on the Star Wars deck list
+    const f = R.dq ||= { q: "", tags: new Set(), status: null, filters: false };
+    const tagsOf = (d) => new Set(Object.keys(d.cards).flatMap((k) => [...(R.db.cardOf(k)?.elements || "")])), missOf = (d) => deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
+    const filtering = !!(q || f.tags.size || f.status);
+    const shown = R.user.decks.filter((d) => {
+      if (q && ![d.name, d.avatar && R.db.cardOf(d.avatar)?.name].some((n) => n && n.toLowerCase().includes(q))) return false;
+      if (f.tags.size) { const t = tagsOf(d); if ([...f.tags].some((k) => !t.has(k))) return false; }
+      if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
+      return true;
+    });
+    const allTags = ["A", "E", "F", "W"];
+    const search = R.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and avatars" value="${esc(f.q)}" data-input="soDecksQ" autocomplete="off"><button class="txt" data-act="soDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="soDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="soDeckTag" data-k="${esc(k)}">${esc(ELEMENTS[k])}</button>`).join("")}</div>` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${R.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}` : "";
+    return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
       const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
       return `<div class="list-item deck-item" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         <div class="lead">${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(av?.name || "No avatar yet")}</div>
-        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div><div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div></div>`;
-    }).join("") || `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`}</div>
+        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`)}</div>
     <button class="fab" data-act="soNewDeckMenu">+ New deck</button>`;
   }
 
@@ -473,6 +487,9 @@ export function install(x) {
     soBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "soRenameBinder" }; renderModal(); },
     soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
 
+    soDeckFilters: () => { R.dq.filters = !R.dq.filters; render(); },
+    soDeckStatus: (el) => { R.dq.status = R.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
+    soDeckTag: (el) => { const t = R.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
     soNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "soNewDeck"], ["Starting decks ›", "soStarterMenu"], ["Import a deck list", "soDeckImportOpen"]]),
     soStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewDeckMenu"], ...SORCERY_STARTERS.map((s) => [s.name, "soStarter", `data-id="${s.id}"`])]),
     soWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
@@ -619,6 +636,7 @@ export function install(x) {
     soRestoreGo: async (m) => { try { await commit(resortAll(decodeSorcery(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    soDecksQ: (v) => { R.dq.q = v; x.rerenderKeepFocus(); },
     soPickQ: (v) => { S.modal.q = v; renderModal(); },
     soPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     soCardsQ: (v) => { R.cards.q = v; R.cards.limit = 60; x.rerenderKeepFocus(); },

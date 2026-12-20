@@ -245,14 +245,28 @@ export function install(x) {
   function tabDecks() {
     const tip = S.prefs.tipHidden || !F.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(F.user, F.db);
-    return `<h2>Decks</h2>${tip}<div id="decklist">${F.user.decks.map((d) => {
+    // search and filters, as on the Star Wars deck list
+    const f = F.dq ||= { q: "", tags: new Set(), status: null, filters: false };
+    const tagsOf = (d) => new Set((d.hero && F.db.cardOf(d.hero)?.classes) || []), missOf = (d) => deckNeeds(d, F.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
+    const filtering = !!(q || f.tags.size || f.status);
+    const shown = F.user.decks.filter((d) => {
+      if (q && ![d.name, d.hero && F.db.cardOf(d.hero)?.name].some((n) => n && n.toLowerCase().includes(q))) return false;
+      if (f.tags.size) { const t = tagsOf(d); if ([...f.tags].some((k) => !t.has(k))) return false; }
+      if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
+      return true;
+    });
+    const allTags = [...new Set(F.user.decks.flatMap((d) => (d.hero && F.db.cardOf(d.hero)?.classes) || []))].sort();
+    const search = F.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and heroes" value="${esc(f.q)}" data-input="fDecksQ" autocomplete="off"><button class="txt" data-act="fDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="fDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="fDeckTag" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${F.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}` : "";
+    return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const hero = d.hero && F.db.cardOf(d.hero), issues = deckIssues(d, F.db).length;
       const miss = deckNeeds(d, F.db, own).reduce((a, y) => a + y.missing, 0);
       return `<div class="list-item deck-item" data-act="fOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="fDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         <div class="lead">${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[d.format].name)} · ${esc(hero?.name || "No hero yet")}</div>
-        <div class="stat">${esc(sizeText(d).split(" · ")[0])} cards${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div><div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div></div>`;
-    }).join("") || `<p class="muted">No decks yet. Make one by choosing a format and a hero, add a starting deck, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`}</div>
+        <div class="stat">${esc(sizeText(d).split(" · ")[0])} cards${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a format and a hero, add a starting deck, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`)}</div>
     <button class="fab" data-act="fNewDeckMenu">+ New deck</button>`;
   }
 
@@ -503,6 +517,9 @@ export function install(x) {
     fBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "fRenameBinder" }; renderModal(); },
     fBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "fDeleteBinder" }; renderModal(); },
 
+    fDeckFilters: () => { F.dq.filters = !F.dq.filters; render(); },
+    fDeckStatus: (el) => { F.dq.status = F.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
+    fDeckTag: (el) => { const t = F.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
     fNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Starting decks ›", "fStarterMenu"], ["Import a deck list", "fDeckImportOpen"]]),
     fStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewDeckMenu"], ...FAB_STARTERS.map((s) => [s.name, "fStarter", `data-id="${s.id}"`])]),
     fWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
@@ -660,6 +677,7 @@ export function install(x) {
     fRestoreGo: async (m) => { try { await commit(resortAll(decodeFab(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    fDecksQ: (v) => { F.dq.q = v; x.rerenderKeepFocus(); },
     fPickQ: (v) => { S.modal.q = v; renderModal(); },
     fPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     fCardsQ: (v) => { F.cards.q = v; F.cards.limit = 60; x.rerenderKeepFocus(); },

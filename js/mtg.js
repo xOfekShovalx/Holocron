@@ -289,15 +289,29 @@ export function install(x) {
     const tip = S.prefs.tipHidden || !M.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(M.user, M.db);
     need(M.user.decks.flatMap((d) => d.commanders));
-    return `<h2>Commander decks</h2>${tip}<div id="decklist">${M.user.decks.map((d) => {
+    // search and filters, as on the Star Wars deck list
+    const f = M.dq ||= { q: "", tags: new Set(), status: null, filters: false };
+    const tagsOf = (d) => deckIdentity(d, M.db), missOf = (d) => deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0), q = f.q.trim().toLowerCase();
+    const filtering = !!(q || f.tags.size || f.status);
+    const shown = M.user.decks.filter((d) => {
+      if (q && ![d.name, ...d.commanders.map((k) => M.db.cardOf(k)?.name)].some((n) => n && n.toLowerCase().includes(q))) return false;
+      if (f.tags.size) { const t = tagsOf(d); if ([...f.tags].some((k) => !t.has(k))) return false; }
+      if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
+      return true;
+    });
+    const allTags = ["W", "U", "B", "R", "G"];
+    const search = M.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and commanders" value="${esc(f.q)}" data-input="mDecksQ" autocomplete="off"><button class="txt" data-act="mDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="mDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="mDeckTag" data-k="${esc(k)}">${esc(({ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" })[k])}</button>`).join("")}</div>` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${M.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}` : "";
+    return `<h2>Commander decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const size = deckSize(d), issues = commanderIssues(d, M.db).length;
       const miss = deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0);
       const names = d.commanders.map((k) => M.db.cardOf(k)?.name).filter(Boolean).join(" + ");
       return `<div class="list-item deck-item" data-act="mOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="mDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         <div class="lead">${d.commanders[0] ? slotImg(d.commanders[0]) : `<div class="mimg"><span class="alt">No commander</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(names || "No commander yet")}</div>
-        <div class="stat"><span class="${size === 100 ? "ok" : "warn"}">${size}/100</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div><div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div></div>`;
-    }).join("") || `<p class="muted">No decks yet. Make one by choosing a commander, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`}</div>
+        <div class="stat"><span class="${size === 100 ? "ok" : "warn"}">${size}/100</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a commander, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`)}</div>
     <button class="fab" data-act="mNewDeckMenu">+ New deck</button>`;
   }
 
@@ -581,6 +595,9 @@ export function install(x) {
 
   const actions = {
     // decks
+    mDeckFilters: () => { M.dq.filters = !M.dq.filters; render(); },
+    mDeckStatus: (el) => { M.dq.status = M.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
+    mDeckTag: (el) => { const t = M.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
     mNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck (choose a commander)", "mNewDeck"], ["Starting decks ›", "mStarterMenu"], ["Import a deck list", "mDeckImportOpen"]]),
     mStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mNewDeckMenu"], ...MTG_STARTERS.map((s) => [s.name, "mStarter", `data-id="${s.id}"`])]),
     mStarter: (el) => {
@@ -826,6 +843,7 @@ export function install(x) {
     mRestoreGo: async (m) => { try { await commit(resortAll(decodeMtg(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    mDecksQ: (v) => { M.dq.q = v; x.rerenderKeepFocus(); },
     mPickQ: (v) => { S.modal.q = v; renderModal(); },
     mPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     mCardsQ: (v) => { M.cards.q = v; M.cards.limit = 60; x.rerenderKeepFocus(); },
