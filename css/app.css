@@ -303,6 +303,7 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-pic.ready img{opacity:1}
 /* the Flesh and Blood card picture has a white rim (about 4.6% a side): zoom past it so no white shows at the tile edges */
 .ht-fab .home-pic img{transform:scale(1.11)}
+.ht-fab .home-cap{background:linear-gradient(180deg,#0000,#000000f0 40%)}
 .home-cap{position:absolute;left:0;right:0;bottom:0;padding:40px 8px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;background:linear-gradient(180deg,#0000,#000000e0 45%)}
 .home-cap b{font-size:18px;line-height:1.15}
 .home-sub{font-size:12px;color:#ffffffc0}
