@@ -121,12 +121,13 @@ export function install(x) {
       const rank = (c) => (c.lname === q || c.lname.split(" // ").includes(q) ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     }
-    const cs = [["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"], ["M", "Multicolour"]];
+    // pick several colours to find multicolour cards (a card must have every colour picked)
+    const cs = [["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]];
     const shown = list.slice(0, f.limit);
     if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files
     return `<div class="filters">
         <input type="search" placeholder="Search name, type, rules text or set 123" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">
-        <div class="chips cchips mt6">${cs.map(([k, n]) => `<button class="chip ${f.colors.has(k) ? "on" : ""}" data-act="mColor" data-k="${k}" title="${n}">${k === "C" ? "Colourless" : k === "M" ? "Multi" : n}</button>`).join("")}</div>
+        <div class="manas mt6" role="group" aria-label="Colours">${cs.map(([k, n]) => `<button class="mana m${k} ${f.colors.has(k) ? "on" : ""}" data-act="mColor" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${f.colors.has(k)}">${k}</button>`).join("")}</div>
         <div class="row mt6">
           <select data-change="mType" aria-label="Type"><option value="">All types</option>${TYPES.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
           <select data-change="mFormat" aria-label="Format"><option value="">Any format</option>

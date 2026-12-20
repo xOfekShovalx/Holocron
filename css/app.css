@@ -9,7 +9,9 @@ img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-tou
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* top bar and nav */
-#top{display:flex;align-items:center;padding:calc(10px + var(--safe-t)) 16px 8px;gap:8px}
+#top{display:flex;align-items:center;padding:calc(10px + var(--safe-t)) 16px 8px;gap:8px;transition:margin-top .2s ease}
+/* while the list scrolls down, the title bar and the pinned filters slide away; any scroll up brings them back */
+body.hidebar #top{margin-top:calc(-1 * var(--toph,64px))}
 #top h1{font-size:26px;margin:0;flex:1;letter-spacing:.2px}
 .top-actions{display:flex;gap:6px;align-items:center}
 .txt{color:var(--pri);font-weight:600;padding:10px 12px;border-radius:10px;min-height:44px}
@@ -38,7 +40,6 @@ h3{font-size:16px;margin:16px 4px 6px;color:var(--pri)}
 .chip.on{background:var(--s3);border-color:var(--pri);color:var(--pri)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
 /* Magic colour filter: centred; on a narrow screen it wraps into centred lines instead of scrolling off the edge */
-.chips.cchips{flex-wrap:wrap;justify-content:center;overflow-x:visible}
 input[type=text],input[type=search],input[type=password],input[type=number],select,textarea{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
 textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
@@ -73,7 +74,20 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .grid .tile{cursor:pointer}
 .tile .nm{font-size:12px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.filters{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0}
+.filters{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0;transition:transform .2s ease}
+body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
+/* compact filter controls so the cards get more of the screen */
+.filters input[type=search],.filters select{padding:7px 10px;border-radius:10px}
+.filters .chip{min-height:32px;padding:4px 10px}
+.filters .mt6{margin-top:5px}
+.filters .psrc{padding:5px 10px}
+/* Magic colour filter: one row of mana circles; pick several for multicolour cards */
+.manas{display:flex;justify-content:center;gap:10px;padding:2px 0}
+.mana{width:34px;height:34px;border-radius:50%;font-weight:800;font-size:15px;line-height:34px;text-align:center;opacity:.55;border:2px solid #0006;transition:opacity .15s,box-shadow .15s}
+.mana.on,.manas:not(:has(.on)) .mana{opacity:1}
+.mana.on{box-shadow:0 0 0 3px var(--ink)}
+.mW{background:#f6f1d3;color:#3a3326}.mU{background:#2f7fc4;color:#fff}.mB{background:#3b3330;color:#e9e1dc}
+.mR{background:#d8412f;color:#fff}.mG{background:#1e8a4c;color:#fff}.mC{background:#b9b2ae;color:#2a2523}
 .filters .row{gap:6px}
 .filters select{width:auto;flex:1}
 .more{display:block;margin:16px auto;color:var(--dim)}

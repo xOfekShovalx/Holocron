@@ -133,7 +133,7 @@ function render() {
   if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); return renderModal(); }
   const key = mtg ? "m:" + M.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
   main.innerHTML = mtg ? M.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
-  if (main.dataset.key === key) main.scrollTop = scroll; else main.scrollTop = 0;
+  if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); }
   main.dataset.key = key;
   applySizes(main);
   renderModal();
@@ -1041,6 +1041,27 @@ export function showPage(page) {
 }
 // the spread stays put when the iPad is turned
 addEventListener("resize", () => { if (S.view?.type === "binder") showPage(S.view.page || 0); });
+
+// the title bar and pinned filters hide while the list scrolls down and come back on any scroll up
+var barLastY = 0, barLock = 0;
+function setTopHeight() { const t = $("#top"); if (t && !document.body.classList.contains("hidebar")) document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }
+function showBar(on) {
+  const hidden = document.body.classList.contains("hidebar");
+  if (on === !hidden) return;
+  if (!on) setTopHeight();
+  document.body.classList.toggle("hidebar", !on);
+  barLock = Date.now() + 300; // the list resizes as the bar moves, which scrolls it a little; ignore that
+}
+$("#main").addEventListener("scroll", () => {
+  const y = $("#main").scrollTop, d = y - barLastY;
+  if (Date.now() < barLock) { barLastY = y; return; }
+  if (y < 40) { showBar(true); barLastY = y; return; }
+  if (Math.abs(d) < 8) return;
+  const typing = document.activeElement?.matches?.("input, select, textarea");
+  if (d < 0) showBar(true); else if (!typing && !dragging) showBar(false);
+  barLastY = y;
+}, { passive: true });
+addEventListener("resize", setTopHeight);
 
 // binder page dots follow the scroll position
 document.addEventListener("scroll", (e) => {
