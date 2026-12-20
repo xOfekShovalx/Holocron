@@ -457,14 +457,12 @@ export function install(x) {
 
     soNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "soNewDeck"], ["Starting decks ›", "soStarterMenu"], ["Import a deck list", "soDeckImportOpen"]]),
     soStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewDeckMenu"], ...SORCERY_STARTERS.map((s) => [s.name, "soStarter", `data-id="${s.id}"`])]),
-    soStarter: async (el) => {
+    soStarter: (el) => {
       closeMenu();
       const s = SORCERY_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;
-      const r = importSorceryDeck(s.list, R.db);
-      const d = { id: newId(), name: s.name.slice(0, 60), avatar: r.avatar, cards: r.cards };
-      await commit({ ...R.user, decks: [d, ...R.user.decks] }, "add starting deck");
-      S.view = { type: "deck", id: d.id }; render();
-      toast(`Added ${s.name}. ${s.source}. Precons have 36 spells and 16 sites, smaller than a Constructed deck.`);
+      // the same starting deck again: ask first, so a double tap doesn't make a second copy
+      if (R.user.decks.some((d) => d.name === s.name.slice(0, 60))) { S.modal = { kind: "confirm", title: `Add ${s.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "soStarterGo", sid: s.id }; renderModal(); return; }
+      confirms.soStarterGo({ sid: s.id });
     },
     soNewDeck: () => { closeMenu(); S.modal = { kind: "soPick", mode: "avatar", q: "", create: true }; renderModal(); },
     soDeckImportOpen: () => { closeMenu(); S.modal = { kind: "soDeckImport" }; renderModal(); $("#importText")?.focus(); },
@@ -574,6 +572,14 @@ export function install(x) {
     soRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
+    soStarterGo: async (m) => {
+      const s = SORCERY_STARTERS.find((y) => y.id === m.sid); if (!s) return;
+      const r = importSorceryDeck(s.list, R.db);
+      const d = { id: newId(), name: s.name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+      await commit({ ...R.user, decks: [d, ...R.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${s.name}. ${s.source}. Precons have 36 spells and 16 sites, smaller than a Constructed deck.`);
+    },
     soDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     soDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     soRestoreGo: async (m) => { try { await commit(resortAll(decodeSorcery(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },

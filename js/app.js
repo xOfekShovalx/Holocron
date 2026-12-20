@@ -799,13 +799,12 @@ const A = {
   deckAspect: (el) => { const s = S.decks.aspects, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); render(); },
   newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "newDeck"], ["Starting decks ›", "starterMenu"], ["Import JSON", "importDeck"]]),
   starterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newDeckMenu"], ...S.starterDecks.map((d) => [d.name, "addStarter", `data-id="${d.id}"`])]),
-  addStarter: async (el) => {
+  addStarter: (el) => {
     closeMenu();
     const s = S.starterDecks.find((d) => d.id === Number(el.dataset.id)); if (!s) return;
-    const d = { ...s, id: newId(), cards: { ...s.cards }, side: { ...s.side }, check: new Set(), starter: false };
-    await commit({ ...S.user, decks: [d, ...S.user.decks] }, "add starting deck");
-    S.view = { type: "deck", id: d.id }; render();
-    toast(`${d.name} added`);
+    // the same starting deck again: ask first, so a double tap doesn't make a second copy
+    if (S.user.decks.some((d) => d.name === s.name)) { S.modal = { kind: "confirm", title: `Add ${s.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "addStarterGo", sid: s.id }; renderModal(); return; }
+    CONFIRM.addStarterGo({ sid: s.id });
   },
   newDeck: () => { closeMenu(); S.modal = { kind: "picker", title: "New deck: choose a leader", types: ["Leader"], q: "", then: "createDeck" }; renderModal(); },
   importDeck: () => { closeMenu(); S.modal = { kind: "importDeck", text: "" }; renderModal(); },
@@ -921,6 +920,13 @@ MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
+  addStarterGo: async (m) => {
+    const s = S.starterDecks.find((d) => d.id === m.sid); if (!s) return;
+    const d = { ...s, id: newId(), cards: { ...s.cards }, side: { ...s.side }, check: new Set(), starter: false };
+    await commit({ ...S.user, decks: [d, ...S.user.decks] }, "add starting deck");
+    S.view = { type: "deck", id: d.id }; render();
+    toast(`${d.name} added`);
+  },
   syncOutGo: async () => { await SY.signOut(); render(); },
   deleteBinderGo: async () => { const id = S.view.id; S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
   deleteDeckGo: async (m) => { if (S.view?.id === m.id) S.view = null; await commit({ ...S.user, decks: S.user.decks.filter((d) => d.id !== m.id) }, "delete deck"); },

@@ -487,14 +487,12 @@ export function install(x) {
 
     fNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Starting decks ›", "fStarterMenu"], ["Import a deck list", "fDeckImportOpen"]]),
     fStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewDeckMenu"], ...FAB_STARTERS.map((s) => [s.name, "fStarter", `data-id="${s.id}"`])]),
-    fStarter: async (el) => {
+    fStarter: (el) => {
       closeMenu();
       const s = FAB_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;
-      const r = importFabDeck(s.list, F.db);
-      const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
-      await commit({ ...F.user, decks: [d, ...F.user.decks] }, "add starting deck");
-      S.view = { type: "deck", id: d.id }; render();
-      toast(`Added ${s.name}. ${s.source}.`);
+      // the same starting deck again: ask first, so a double tap doesn't make a second copy
+      if (F.user.decks.some((d) => d.name === s.name.slice(0, 60))) { S.modal = { kind: "confirm", title: `Add ${s.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "fStarterGo", sid: s.id }; renderModal(); return; }
+      confirms.fStarterGo({ sid: s.id });
     },
     fNewDeck: (el) => { closeMenu(); S.modal = { kind: "fPick", mode: "hero", format: el.dataset.f, q: "", create: true }; renderModal(); },
     fDeckImportOpen: () => { closeMenu(); S.modal = { kind: "fDeckImport" }; renderModal(); $("#importText")?.focus(); },
@@ -615,6 +613,14 @@ export function install(x) {
     fRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
+    fStarterGo: async (m) => {
+      const s = FAB_STARTERS.find((y) => y.id === m.sid); if (!s) return;
+      const r = importFabDeck(s.list, F.db);
+      const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+      await commit({ ...F.user, decks: [d, ...F.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${s.name}. ${s.source}.`);
+    },
     fDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...F.user, decks: F.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     fDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...F.user, binders: F.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     fRestoreGo: async (m) => { try { await commit(resortAll(decodeFab(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
