@@ -218,8 +218,10 @@ function tabCards() {
   const types = ["Leader", "Base", "Unit", "Event", "Upgrade"];
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
-  const side = f.cols.length > 0; // filtered by aspect: leaders and bases stand sideways, like in a binder
-  if (f.cols.length) { const rank = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2); list = list.map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]); }
+  // with aspect circles on: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
+  const side = f.cols.length > 0, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
+  if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  const shownList = list.slice(0, f.limit);
   return `<div class="filters">
       <input type="search" id="cq" placeholder="Search name, trait, text or SET 123" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">
       <div class="row mt6">
@@ -229,9 +231,10 @@ function tabCards() {
       ${aspectFilter(f.cols, "cardsCol", true)}
       <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
     </div>
-    <div class="grid">${list.slice(0, f.limit).map((c) => {
+    <div class="grid">${shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
-      return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}"><div class="rel ${side && c.landscape ? "side" : ""}">${cardImg(c, { effects: false })}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+      const first = side && i > 0 && c.landscape !== shownList[i - 1].landscape; // the rest starts a fresh row after leaders and bases
+      return `<div class="tile ${first ? "gstart" : ""}" data-act="openCard" data-id="${esc(c.id)}"><div class="rel">${cardImg(c, { effects: false })}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
     }).join("")}</div>
     ${list.length > f.limit ? `<button class="btn sec more" data-act="cardsMore">Show more (${list.length - f.limit} left)</button>` : ""}`;
 }
