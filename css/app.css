@@ -309,3 +309,12 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-logo img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
 .home-logo.ready~b,.home-logo.ready~.home-sub{display:none}
 #nav[hidden],body.home #nav{display:none}
+/* phones: the four game tiles fill the screen height instead of leaving empty space below */
+body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var(--safe-b))}
+@media (max-width:699px){
+  .home-wrap{flex:1;display:flex;flex-direction:column;width:100%;padding:4px 0 8px}
+  .home-grid{flex:1;grid-template-rows:repeat(2,minmax(230px,1fr))}
+  .home-tile{aspect-ratio:auto}
+  .home-pic img{object-position:50% 12%}
+  .home-note{margin-top:12px}
+}
