@@ -306,6 +306,6 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-note{text-align:center;margin-top:16px}
 .home-logo{display:none}
 .home-logo.ready{display:block;margin-bottom:2px}
-.home-logo img{display:block;max-width:92%;max-height:46px;object-fit:contain;object-position:left bottom}
+.home-logo img{display:block;max-width:92%;max-height:76px;object-fit:contain;object-position:left bottom}
 .home-logo.ready~b,.home-logo.ready~.home-sub{display:none}
 #nav[hidden],body.home #nav{display:none}
