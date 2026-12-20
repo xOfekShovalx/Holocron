@@ -108,10 +108,12 @@ export function install(x) {
   function tabCards() {
     const f = R.cards, own = ownedByCard(R.user, R.db);
     let list = R.db.cards.filter((c) => cardMatches(c, f, own));
+    // while filtering: avatars first, then cheapest first, then sites; a search keeps its name ranking first
+    const byCost = !!(f.els.length || f.type || f.rarity || f.owned), costKey = (c) => [c.avatar ? 0 : c.site ? 2 : 1, c.cost ?? 99];
     const q = f.q.trim().toLowerCase();
-    if (q) {
-      const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
-      list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((y) => y[1]);
+    if (q || byCost) {
+      const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+      list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
     const shown = list.slice(0, f.limit);
     return `<div class="filters">

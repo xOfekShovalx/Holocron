@@ -123,11 +123,13 @@ export function install(x) {
   function tabCards() {
     const f = M.cards, own = ownedByCard(M.user, M.db);
     let list = M.db.byName.filter((c) => cardMatches(c, f, own));
+    // while filtering: cheapest first (lands after spells), like the Star Wars Cards tab; a search keeps its name ranking first
+    const byCost = !!(f.colors.size || f.type || f.format || f.owned), costKey = (c) => [c.land ? 1 : 0, c.mv ?? 99];
     const q = f.q.trim().toLowerCase();
-    if (q) {
+    if (q || byCost) {
       // exact name first, then names starting with it, then names containing it, then type and rules text
-      const rank = (c) => (c.lname === q || c.lname.split(" // ").includes(q) ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
-      list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const rank = (c) => !q ? 0 : (c.lname === q || c.lname.split(" // ").includes(q) ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+      list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
     const shown = list.slice(0, f.limit);
     if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files
