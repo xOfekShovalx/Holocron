@@ -276,12 +276,15 @@ export function importFabCollection(text, db, parseCsv) {
 // Card-pool = deck cards plus arena cards (weapons and equipment); the hero isn't counted.
 export const FORMATS = {
   cc: { name: "Classic Constructed", short: "CC", young: false, min: 60, exact: null, pool: 80, copies: 3, li: 0 },
-  blitz: { name: "Blitz", short: "Blitz", young: true, min: 40, exact: 40, pool: 52, copies: 1, li: 1 },
+  blitz: { name: "Blitz", short: "Blitz", young: true, min: 40, exact: 40, pool: 52, copies: 1, li: 1, open: true },
   sage: { name: "Silver Age", short: "Silver Age", young: true, min: 40, exact: 40, pool: 55, copies: 2, li: 2 },
 };
 const LEGAL_WORDS = { l: "Legal", b: "Banned", x: "Living Legend", n: "Not legal" };
-export const legality = (c, f) => LEGAL_WORDS[c.legal[FORMATS[f].li]] || "Not legal";
-export const legalIn = (c, f) => c.legal[FORMATS[f].li] === "l";
+// Blitz since January 1, 2026: "All cards are legal in Blitz" (special use promos aside), with no banned list and no
+// Living Legend (fabtcg.com Blitz page); the card data may still mark old Blitz bans and Living Legends, so they're ignored
+const openOk = (c, f) => FORMATS[f].open && c.legal[FORMATS[f].li] !== "n";
+export const legality = (c, f) => (openOk(c, f) ? "Legal" : LEGAL_WORDS[c.legal[FORMATS[f].li]] || "Not legal");
+export const legalIn = (c, f) => openOk(c, f) || c.legal[FORMATS[f].li] === "l";
 /** Weapons and equipment start in the arena; they count toward the card-pool but not the deck. */
 export const isArena = (c) => c.kind === 1 || c.kind === 2;
 /** Cards with Legendary may only have 1 copy. */

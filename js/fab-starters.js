@@ -72,4 +72,62 @@ Format: Silver Age
 3x Winter's Bite (blue)
 3x Winter's Grasp (blue)`,
   },
+  {
+    id: "blitz-chane", name: "Chane (Blitz)",
+    source: "Dennis Zhang's 1st-place Blitz list from August 16, 2026, as FaB TCG Meta lists it",
+    list: `Hero: Chane
+Format: Blitz
+1x Balance of Justice
+1x Bloodsheath Skeleta
+1x Dance of Darkness
+1x Dyadic Carapace
+1x Ebon Fold
+1x Grasp of the Arknight
+1x Grimoire of Fellingsong
+1x Rosetta Thorn
+1x Scepter of Pain
+1x Spellbound Creepers
+1x Vexing Quillhand
+1x Blessing of Occult (red)
+1x Cull (red)
+1x Deadwood Dirge (red)
+1x Deathly Delight (red)
+1x Deathly Wail (red)
+1x Eloquent Eulogy (red)
+1x Envelop in Darkness (red)
+1x Funeral Moon (red)
+1x Malefic Incantation (red)
+1x Mordred Tide (red)
+1x Read the Runes (red)
+1x Revel in Runeblood (red)
+1x Runeblood Incantation (red)
+1x Shadow Puppetry (red)
+1x Sonata Arcanix (red)
+1x Soul Reaping (red)
+1x Spellblade Assault (red)
+1x Swarming Gloomveil (red)
+1x Vantom Banshee (red)
+1x Vantom Wraith (red)
+1x Widespread Ruin (red)
+1x Art of War (yellow)
+1x Deadwood Dirge (yellow)
+1x Deathly Wail (yellow)
+1x Malefic Incantation (yellow)
+1x Read the Runes (yellow)
+1x Runeblood Incantation (yellow)
+1x Seeds of Agony (yellow)
+1x Spellblade Assault (yellow)
+1x Succumb to Temptation (yellow)
+1x Vantom Wraith (yellow)
+1x Widespread Destruction (yellow)
+1x Deadwood Dirge (blue)
+1x Deathly Duet (blue)
+1x Deathly Wail (blue)
+1x Machinations of Dominion (blue)
+1x Mauvrion Skies (blue)
+1x Seeds of Agony (blue)
+1x Shadow of Ursur (blue)
+1x Spellblade Assault (blue)
+1x Widespread Annihilation (blue)`,
+  },
 ];
