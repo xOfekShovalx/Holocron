@@ -302,7 +302,7 @@ export function install(x) {
     const allTags = ["W", "U", "B", "R", "G"];
     const search = M.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and commanders" value="${esc(f.q)}" data-input="mDecksQ" autocomplete="off"><button class="txt" data-act="mDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
     ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="mDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="mDeckTag" data-k="${esc(k)}">${esc(({ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" })[k])}</button>`).join("")}</div>` : ""}
-    ${filtering ? `<p class="muted">${shown.length} of ${M.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}` : "";
+    ${filtering ? `<p class="muted">${shown.length} of ${M.user.decks.length} ${M.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Commander decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const size = deckSize(d), issues = commanderIssues(d, M.db).length;
       const miss = deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0);

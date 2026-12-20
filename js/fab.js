@@ -266,7 +266,7 @@ export function install(x) {
     const allTags = [...new Set(F.user.decks.flatMap((d) => (d.hero && F.db.cardOf(d.hero)?.classes) || []))].sort();
     const search = F.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and heroes" value="${esc(f.q)}" data-input="fDecksQ" autocomplete="off"><button class="txt" data-act="fDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
     ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="fDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="fDeckTag" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>` : ""}
-    ${filtering ? `<p class="muted">${shown.length} of ${F.user.decks.length} decks. Clear the filters to move decks.</p>` : ""}` : "";
+    ${filtering ? `<p class="muted">${shown.length} of ${F.user.decks.length} ${F.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const hero = d.hero && F.db.cardOf(d.hero), issues = deckIssues(d, F.db).length;
       const miss = deckNeeds(d, F.db, own).reduce((a, y) => a + y.missing, 0);

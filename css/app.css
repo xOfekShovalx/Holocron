@@ -39,6 +39,8 @@ h3{font-size:16px;margin:16px 4px 6px;color:var(--pri)}
 .chip{border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:14px;min-height:36px;white-space:nowrap}
 .chip.on{background:var(--s3);border-color:var(--pri);color:var(--pri)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
+.chips>.chip{flex:none;white-space:nowrap}
+.row>button.txt{white-space:nowrap;flex:none}
 /* Magic colour filter: centred; on a narrow screen it wraps into centred lines instead of scrolling off the edge */
 input[type=text],input[type=search],input[type=password],input[type=number],select,textarea{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
 textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
