@@ -12,7 +12,7 @@ const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Pla
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
 
 export function install(x) {
-  const { S, priceSwitch, priceTag, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceTag, priceBadge, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -87,6 +87,8 @@ export function install(x) {
     const f = finish !== "n" ? `mfx ${finish === "e" ? "metch" : ""} ${play ? "play" : ""}` : "";
     return `<div class="mimg ${f} ${cls}">${imageId ? `<img loading="lazy" decoding="async" src="${esc(IMG(imageId, back))}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${finish !== "n" ? `<span class="ftag">${FINISH_NAMES[finish]}</span>` : ""}</div>`;
   }
+  /** Price badge for a slot (printing and finish); its set file may still be loading. */
+  const slotBadge = (id) => { if (!S.prefs.prices) return ""; const [e, u] = M.db.price(id); return priceBadge(priceTag(e, u)); };
   const slotImg = (id) => {
     const { key, finish } = parseSlot(id);
     const p = M.db.printing(key), c = M.db.cardOf(key);
@@ -120,6 +122,8 @@ export function install(x) {
       list = list.map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     }
     const cs = [["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"], ["M", "Multicolour"]];
+    const shown = list.slice(0, f.limit);
+    if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files
     return `<div class="filters">
         <input type="search" placeholder="Search name, type, rules text or set 123" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">
         <div class="chips cchips mt6">${cs.map(([k, n]) => `<button class="chip ${f.colors.has(k) ? "on" : ""}" data-act="mColor" data-k="${k}" title="${n}">${k === "C" ? "Colourless" : k === "M" ? "Multi" : n}</button>`).join("")}</div>
@@ -129,11 +133,11 @@ export function install(x) {
             <option value="commander-cmd" ${f.format === "commander-cmd" ? "selected" : ""}>Can be a commander</option>
             ${M.db.formats.map((k) => `<option value="${k}" ${f.format === k ? "selected" : ""}>Legal in ${esc(FORMAT_NAMES[k] || k)}</option>`).join("")}</select>
         </div>
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="mOwned">Owned only</button><span class="muted grow">${list.length} cards</span></div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="mOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
       </div>
-      <div class="grid">${list.slice(0, f.limit).map((c) => {
+      <div class="grid">${shown.map((c) => {
         const n = own.get(c.i);
-        return `<div class="tile" data-act="mOpen" data-c="${c.i}">${img(c.img, c.name)}<div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        return `<div class="tile" data-act="mOpen" data-c="${c.i}"><div class="rel">${img(c.img, c.name)}${slotBadge(c.def || c.keys[0])}</div><div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       }).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="mMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
@@ -235,14 +239,14 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
       <div class="row wrap my8 bctl"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">
-        <span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>`;
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>`;
     const q = (S.view.q || "").trim().toLowerCase();
     if (q) {
       const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && (c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = M.db.cardOf(s.id);
-        return `<div class="tile" data-act="mOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
+        return `<div class="tile" data-act="mOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${slotBadge(s.id)}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
     if (!b.slots.length) return html + `<p class="muted">This binder is empty. Use + Add at the top (set and collector number), or open a card in Cards and tap +.</p>`;
@@ -253,7 +257,7 @@ export function install(x) {
       html += `<div class="page">${b.sort === "COLOR" && first ? `<div class="group-label">${esc(groupLabel(colorGroup(M.db.cardOf(first.id))))}</div>` : ""}<div class="pocket-grid">`;
       for (let i = 0; i < 9; i++) {
         const s = pc[i];
-        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="mOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}</div>` : ""}</div>`;
+        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="mOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${slotBadge(s.id)}</div>` : ""}</div>`;
       }
       html += `</div></div>`;
     }
@@ -322,7 +326,7 @@ export function install(x) {
       <div class="row wrap mseg"><div class="seg"><button class="${S.prefs.mVisual ? "" : "on"}" data-act="mDeckVisual" data-v="0">List</button><button class="${S.prefs.mVisual ? "on" : ""}" data-act="mDeckVisual" data-v="1">Visual</button></div>
         ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
       ${S.prefs.mVisual ? groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>
-        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="rel" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${m ? `<div class="bad stat">missing ${m}</div>` : ""}${prices ? `<div class="cprice">${priceOf(k)}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
+        <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="mOpenDeckCard" data-k="${esc(k)}"><div class="rel">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${slotBadge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
       groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map(({ k, n, c }) => {
         const m = missOf.get(c.i) || 0, many = copiesAllowed(c) > 1;
         return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>

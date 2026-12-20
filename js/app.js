@@ -19,7 +19,7 @@ const S = {
   tab: "cards", view: null, modal: null, menu: null,
   cards: { q: "", set: "", aspect: "", type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
-  shop: null, prefs: { deckVisual: false, prices: false, tipHidden: false, target: null, mtarget: null, mset: "" },
+  shop: null, prefs: { deckVisual: false, prices: true, tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
 };
 const isMtg = () => S.game === "mtg";
@@ -80,6 +80,8 @@ const priceSwitch = () => `<label class="pswitch"><input type="checkbox" role="s
 const priceTag = (eur, usd, approx = false) => (eur != null ? (approx ? "≈" : "") + money(eur, "EUR") : usd != null ? money(usd, "USD") : "–");
 const swuUsd = (c) => (c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil);
 const swuPrice = (c) => { const e = S.db.eur(c); return priceTag(e, swuUsd(c), e != null && !S.db.eurExact(c)); };
+/** The price badge centred at the bottom of a card picture (inside a positioned box), when Show prices is on. */
+const priceBadge = (text) => (S.prefs.prices ? `<span class="pbadge">${text}</span>` : "");
 
 // images fade in when loaded; foil sweeps start only then
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("ready"); }, true);
@@ -177,11 +179,11 @@ function tabCards() {
         <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
         <select data-change="cardsAspect" aria-label="Aspect"><option value="">All aspects</option>${ASPECTS.map((a) => `<option value="${a}" ${f.aspect === a ? "selected" : ""}>${a} (${COLOR_NAMES[a]})</option>`).join("")}<option value="none" ${f.aspect === "none" ? "selected" : ""}>Neutral</option></select>
       </div>
-      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${list.length} cards</span></div>
+      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
     </div>
     <div class="grid">${list.slice(0, f.limit).map((c) => {
       const n = ownedOfIdentity(c, o);
-      return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}">${cardImg(c, { effects: false })}<div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+      return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}"><div class="rel">${cardImg(c, { effects: false })}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
     }).join("")}</div>
     ${list.length > f.limit ? `<button class="btn sec more" data-act="cardsMore">Show more (${list.length - f.limit} left)</button>` : ""}`;
 }
@@ -250,12 +252,12 @@ function viewBinder() {
       <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${money(eur, "EUR")} · ${money(usd, "USD")}</div></div>
       <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
     <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
-      <span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>`;
+      ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>`;
   const q = (S.view.q || "").trim().toLowerCase();
   if (q) {
     const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
     const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
-    return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
+    return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
   }
   html += `<p class="muted m4 btip">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
     <div class="pager" id="pager">`;
@@ -265,7 +267,7 @@ function viewBinder() {
     html += `<div class="page">${b.sort === "ASPECT" && first ? `<div class="group-label">${esc(aspectLabel(S.db.byId.get(first.id) || { aspects: [] }))}</div>` : ""}<div class="pocket-grid">`;
     for (let i = 0; i < 9; i++) {
       const s = pc[i], idx = p * 9 + i, c = s && S.db.byId.get(s.id);
-      html += `<div class="pocket" data-cell="${idx}">${c ? `<div data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}">${cardImg(c, { play: true })}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}</div>` : ""}</div>`;
+      html += `<div class="pocket" data-cell="${idx}">${c ? `<div data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}">${cardImg(c, { play: true })}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${priceBadge(swuPrice(c))}</div>` : ""}</div>`;
     }
     html += `</div></div>`;
   }
@@ -353,7 +355,7 @@ function viewDeck() {
       const body = visual
         ? `<div class="spoiler">${r.map(([c, s]) => `<div><div class="fan" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">
             ${Array.from({ length: Math.min(3, s.count) }, (_, i) => cardImg(c, { cls: i === 0 ? "front" : `c${i + 1}` })).reverse().join("")}
-            <span class="qty">x${s.count}</span>${s.missing ? `<span class="miss">missing ${s.missing}</span>` : ""}</div>${prices ? `<div class="cprice">${swuPrice(c)}</div>` : ""}</div>`).join("")}</div>`
+            <span class="qty">x${s.count}</span>${s.missing ? `<span class="miss">missing ${s.missing}</span>` : ""}${priceBadge(swuPrice(c))}</div></div>`).join("")}</div>`
         : r.map(([c, s]) => { const rc = realCost(c, leader, base); return `<div class="drow">
             <span class="cost ${rc != null && rc > (c.cost ?? 0) ? "up" : ""}">${rc ?? "–"}</span>
             <span class="nm" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">${esc(c.fullName)} <span class="set">${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " · " + esc(c.variant) : ""}</span>${s.missing ? ` <span class="bad stat">missing ${s.missing}</span>` : ""}</span>
@@ -1031,7 +1033,7 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
 
-const M = installMtg({ S, priceSwitch, priceTag, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, priceSwitch, priceTag, priceBadge, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
@@ -1056,7 +1058,7 @@ async function start() {
   try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
   try {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
-    S.prefs.prices = !!(await store.getPref("prices"));
+    S.prefs.prices = (await store.getPref("prices")) ?? true; // prices on the cards are on until the person turns them off
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";

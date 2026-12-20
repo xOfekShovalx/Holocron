@@ -227,6 +227,10 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
 /* deck prices: the "Show prices" switch, a small price line under each card (Visual) or at the end of each row (List) */
 .pswitch{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--dim);margin-left:10px;min-height:44px;cursor:pointer;white-space:nowrap}
 .pswitch input{width:20px;height:20px;margin:0;accent-color:var(--pri)}
-.cprice{font-size:12px;color:var(--dim);text-align:center;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* price badge centred at the bottom of a card picture (binders, Cards tab, deck Visual view) */
+.pbadge{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);z-index:3;background:#0b1220e0;color:#fff;font-size:11px;font-weight:700;line-height:16px;padding:0 7px;border-radius:8px;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+body.mtg .pbadge{background:#1a120ce0}
+.pocket .pbadge{font-size:10px;line-height:14px;padding:0 5px;bottom:3px}
+.pocket>div{position:relative} /* badge and count sit on the card picture, also on a sideways leader or base */
 .rprice{font-size:12px;color:var(--dim);white-space:nowrap;flex:none}
 .dvalue{margin:4px 4px 0}
