@@ -28,8 +28,8 @@ const isMtg = () => S.game === "mtg";
 /** The other games' modules (Star Wars is built into this file). */
 const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : null);
 const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery" };
-/** The welcome screen: one tile per game, with a well-known card picture from that game (card pictures are used
- * under each publisher's fan policy; the games' logos are not). */
+/** The welcome screen: one tile per game, with a well-known card picture and the game's official logo (logos/, Ofek's
+ * choice; the written name shows until a logo has loaded, and if it can't). */
 const HOME_GAMES = [
   { g: "swu", name: "Star Wars", sub: "Unlimited", key: "user", pic: "https://cdn.swu-db.com/images/cards/SOR/087.png", alt: "Darth Vader" },
   { g: "mtg", name: "Magic", sub: "The Gathering", key: "mtg-user", pic: "https://cards.scryfall.io/normal/front/c/4/c4300d24-1cae-4dd5-be7e-38cc677cf5bd.jpg?1783948661", alt: "Sol Ring" },
@@ -198,10 +198,10 @@ function viewHome() {
     return `<button class="home-tile ht-${h.g} ${last ? "last" : ""}" data-act="pickGame" data-g="${h.g}" aria-label="${esc(h.name)}${last ? ", last used" : ""}">
       <span class="home-pic"><img src="${esc(h.pic)}" alt="" decoding="async"></span>
       ${last ? `<span class="home-last">Last used</span>` : ""}
-      <span class="home-cap"><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
+      <span class="home-cap"><span class="home-logo"><img src="logos/${h.g}.png" alt="${esc(h.name)}" decoding="async"></span><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
         <span class="home-n">${c == null ? "" : c ? plural(c, "card") : "No cards yet"}</span></span></button>`;
   }).join("")}</div>
-  <p class="small home-note">Card pictures belong to their publishers. Tap "The Collector" at the top to come back here.</p></div>`;
+  <p class="small home-note">Card pictures and logos belong to their publishers. Tap "The Collector" at the top to come back here.</p></div>`;
 }
 
 // ------------------------------------------------------------ welcome

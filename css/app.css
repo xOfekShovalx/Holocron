@@ -304,4 +304,8 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-n{font-size:12px;color:#ffffffe0;margin-top:4px;font-weight:600}
 .home-last{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:var(--pri);color:var(--pri-ink);font-size:11px;font-weight:800;padding:3px 10px;border-radius:10px;white-space:nowrap}
 .home-note{text-align:center;margin-top:16px}
+.home-logo{display:none}
+.home-logo.ready{display:block;margin-bottom:2px}
+.home-logo img{display:block;max-width:92%;max-height:46px;object-fit:contain;object-position:left bottom}
+.home-logo.ready~b,.home-logo.ready~.home-sub{display:none}
 #nav[hidden],body.home #nav{display:none}
