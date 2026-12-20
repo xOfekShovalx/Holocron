@@ -453,7 +453,7 @@ export function install(x) {
     const tot = (i) => needs.reduce((a, x) => a + (F.db.price(x.key)[i] || 0) * x.missing, 0);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
       ${F.user.decks.length ? `<div class="chips">${F.user.decks.map((d) => `<button class="chip ${F.shop.has(d.id) ? "on" : ""}" data-act="fShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tot(0), "EUR")} · ${money(tot(1), "USD")}</b>
+      <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tot(0), "EUR")}${Object.keys(F.db.usd).length ? ` · ${money(tot(1), "USD")}` : ""}</b>
         <div class="small">Prices of the printing each deck uses (Cardmarket € and TCGplayer $). Shipping not included.</div>
         <div class="row mt10"><button class="btn grow" data-act="fCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
         <a class="btn sec grow" href="https://www.cardmarket.com/en/FleshAndBlood/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div></div>
