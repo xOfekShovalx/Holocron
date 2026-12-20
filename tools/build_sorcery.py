@@ -31,7 +31,7 @@ UA = {"User-Agent": "TheCollector/1.0 (github.com/xOfekShovalx/Holocron)", "Acce
 ELEM = {"Air": "A", "Earth": "E", "Fire": "F", "Water": "W"}
 # Cardmarket's game number for Sorcery is found by matching names (the big Magic, Yu-Gi-Oh!, Pokémon, Flesh and Blood
 # and Star Wars catalogues are skipped)
-CM_GAMES = [g for g in range(2, 31) if g not in (3, 6, 16, 21)]
+CM_GAMES = [25] + [g for g in range(2, 31) if g not in (3, 6, 16, 21, 25)]  # 25 matched in December 2026
 
 
 def get(url, limit=100_000_000):

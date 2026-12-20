@@ -84,10 +84,26 @@ test("decks: hero, class, copies, size and pool rules", { skip: !have }, async (
   assert.ok(L.deckIssues(d, db).some((i) => /class or talent/.test(i)));
   const b = { ...d, format: "blitz" };
   assert.ok(L.deckIssues(b, db).some((i) => /young hero/.test(i)));
-  assert.ok(L.deckIssues({ ...b, hero: young.def }, db).some((i) => /exactly 40/.test(i)));
+  assert.ok(L.deckIssues({ ...b, hero: young.def }, db).some((i) => /allows at most 52/.test(i))); // more than 40 is a card pool, up to 52
+  assert.ok(L.deckIssues({ ...b, hero: young.def, cards: { [generic[0].def]: 2 } }, db).some((i) => /needs 40 each game/.test(i)));
+  // "Essence of Earth and Ice" lets Jarl use Earth and Ice cards
+  const jarl = db.cards.find((c) => c.name === "Jarl Vetreiði"), earth = db.cards.find((c) => c.name === "Earth Form");
+  if (jarl && earth) assert.ok(L.fitsHero(jarl, earth));
   // text round trip and save format
   const back = L.importFabDeck(L.deckText(d, db), db);
   assert.equal(back.hero, adult.def); assert.equal(back.format, "cc");
   assert.equal(Object.values(back.cards).reduce((a, n) => a + n, 0), 62);
   assert.deepEqual(decodeFab(encodeFab({ binders: [], decks: [d] })).decks[0], d);
+});
+
+test("starting decks follow their format's rules", { skip: !have }, async () => {
+  const L = await import("../js/fab-logic.js");
+  const { FAB_STARTERS } = await import("../js/fab-starters.js");
+  const db = new FabDb(JSON.parse(readFileSync(file)));
+  for (const s of FAB_STARTERS) {
+    const r = L.importFabDeck(s.list, db);
+    assert.deepEqual(r.unmatched, [], s.name);
+    assert.ok(r.hero, s.name);
+    assert.deepEqual(L.deckIssues({ id: 1, name: s.name, format: r.format, hero: r.hero, cards: r.cards }, db), [], s.name);
+  }
 });

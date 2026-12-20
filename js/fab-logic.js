@@ -286,7 +286,9 @@ export const legalIn = (c, f) => c.legal[FORMATS[f].li] === "l";
 export const isArena = (c) => c.kind === 1 || c.kind === 2;
 /** Cards with Legendary may only have 1 copy. */
 export const copiesAllowed = (c, f) => (/(^|\n)legendary\b/.test(c.ltext) ? 1 : FORMATS[f].copies);
-const supers = (c) => [...c.classes.filter((k) => k !== "Generic"), ...c.talents];
+/** A hero's "Essence of Earth and Ice" lets its deck hold cards of those talents too (Tales of Aria release notes). */
+const essence = (c) => { const m = /essence of ([a-z ,]+)/i.exec(c.text || ""); return m ? m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map((w) => w.trim()).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()) : []; };
+const supers = (c) => [...c.classes.filter((k) => k !== "Generic"), ...c.talents, ...(c.hero ? essence(c) : [])];
 /** Can this card go in a deck led by this hero? Its classes and talents must all be the hero's (Generic fits all);
  * a hybrid card ("Brute / Warrior") needs only one of its classes. */
 export function fitsHero(hero, c) {
@@ -321,7 +323,9 @@ export function deckIssues(d, db) {
     if (c.hero || /\btoken\b/.test(c.ltype)) out.push(`${nm} can't be in a deck`);
   }
   const { deck, pool } = deckCounts(d, db);
-  if (f.exact && deck !== f.exact) out.push(`The deck has ${deck} cards; ${f.name} needs exactly ${f.exact}`);
+  // Blitz and Silver Age: you play exactly 40 each game, chosen from a card pool of up to 52 or 55 with weapons and equipment,
+  // so more than 40 is fine while the whole pool fits (the official Silver Age decks come as a 55-card pool)
+  if (f.exact && deck < f.exact) out.push(`The deck has ${deck} cards; ${f.name} needs ${f.exact} each game`);
   if (!f.exact && deck < f.min) out.push(`The deck has ${deck} cards; ${f.name} needs at least ${f.min}`);
   if (pool > f.pool) out.push(`${pool} cards with weapons and equipment; ${f.name} allows at most ${f.pool}`);
   return out;

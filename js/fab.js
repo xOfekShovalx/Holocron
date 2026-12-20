@@ -6,6 +6,7 @@ import {
   FORMATS, legality, legalIn, isArena, copiesAllowed, fitsHero, deckCounts, deckIssues, deckNeeds, deckText, importFabDeck,
 } from "./fab-logic.js";
 import { moveSlot, parseCsv } from "./logic.js";
+import { FAB_STARTERS } from "./fab-starters.js";
 
 const KEY = "fab-user", GAME = "fab", BACKUP = "collector-fab-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios. Card data: The FaB Cube (open data). Prices: Cardmarket.";
@@ -232,7 +233,7 @@ export function install(x) {
 
   const deck = () => F.user.decks.find((d) => d.id === S.view?.id);
   const editDeck = (id, fn) => commit({ ...F.user, decks: F.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
-  const sizeText = (d) => { const f = FORMATS[d.format], { deck: n, pool } = deckCounts(d, F.db); return `${n}/${f.exact || f.min + "+"} · ${pool}/${f.pool} with weapons and equipment`; };
+  const sizeText = (d) => { const f = FORMATS[d.format], { deck: n, pool } = deckCounts(d, F.db); return `${n}/${f.exact || f.min + "+"}${f.exact && n > f.exact ? ` (play ${f.exact} each game)` : ""} · ${pool}/${f.pool} with weapons and equipment`; };
 
   function tabDecks() {
     const own = ownedByCard(F.user, F.db);
@@ -243,7 +244,7 @@ export function install(x) {
         <div class="lead">${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[d.format].name)} · ${esc(hero?.name || "No hero yet")}</div>
         <div class="stat">${esc(sizeText(d).split(" · ")[0])} cards${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div></div>`;
-    }).join("") || `<p class="muted">No decks yet. Make one by choosing a format and a hero, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`}
+    }).join("") || `<p class="muted">No decks yet. Make one by choosing a format and a hero, add a starting deck, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`}
     <button class="fab" data-act="fNewDeckMenu">+ New deck</button>`;
   }
 
@@ -468,7 +469,17 @@ export function install(x) {
     fBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "fRenameBinder" }; renderModal(); },
     fBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "fDeleteBinder" }; renderModal(); },
 
-    fNewDeckMenu: (el) => openMenu(el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Import a deck list", "fDeckImportOpen"]]),
+    fNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Starting decks ›", "fStarterMenu"], ["Import a deck list", "fDeckImportOpen"]]),
+    fStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewDeckMenu"], ...FAB_STARTERS.map((s) => [s.name, "fStarter", `data-id="${s.id}"`])]),
+    fStarter: async (el) => {
+      closeMenu();
+      const s = FAB_STARTERS.find((y) => y.id === el.dataset.id); if (!s) return;
+      const r = importFabDeck(s.list, F.db);
+      const d = { id: newId(), name: s.name.slice(0, 60), format: r.format || "cc", hero: r.hero, cards: r.cards };
+      await commit({ ...F.user, decks: [d, ...F.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${s.name}. ${s.source}.`);
+    },
     fNewDeck: (el) => { closeMenu(); S.modal = { kind: "fPick", mode: "hero", format: el.dataset.f, q: "", create: true }; renderModal(); },
     fDeckImportOpen: () => { closeMenu(); S.modal = { kind: "fDeckImport" }; renderModal(); $("#importText")?.focus(); },
     fDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
