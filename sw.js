@@ -17,7 +17,8 @@ const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(Promise.all([
-    caches.open(VERSION).then((c) => c.addAll(SHELL)),
+    // cache: "reload" skips the browser's own copy, so a new version never stores files from the one before
+    caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))),
     caches.open(DATA_CACHE).then((c) => c.addAll(DATA)),
   ]).then(() => self.skipWaiting()));
 });
