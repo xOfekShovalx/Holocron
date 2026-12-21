@@ -54,7 +54,10 @@ export class CardDb {
     }
     const setIdx = (s) => { const i = this.setOrder.indexOf(s); return i < 0 ? 999 : i; };
     this.order = (a, b) => setIdx(a.set) - setIdx(b.set) || numOrBig(a.number) - numOrBig(b.number);
-    for (const l of this.byIdentity.values()) l.sort(this.order);
+    // a card's versions in Ofek's order: Normal, Hyperspace, Foil, Hyperspace Foil, then the special ones (by set and number)
+    const base = { Normal: 0, Hyperspace: 1, Foil: 2, "Hyperspace Foil": 3 };
+    const rank = (c) => base[c.variant] ?? 4;
+    for (const l of this.byIdentity.values()) l.sort((a, b) => rank(a) - rank(b) || this.order(a, b));
     /** One entry per card: its Normal printing, or the first printing if there is no Normal. */
     this.uniqueCards = [...this.byIdentity.values()].map((l) => l.find((c) => c.variant === "Normal") || l[0]).sort(this.order);
     const products = parseProducts(productsJson);
@@ -396,7 +399,7 @@ export function sortSlots(slots, mode, db) {
   const setIdx = (s) => { const i = db.setOrder.indexOf(card(s)?.set); return i < 0 ? 999 : i; };
   const bySet = (a, b) => setIdx(a) - setIdx(b) || numOrBig(card(a)?.number) - numOrBig(card(b)?.number);
   // all versions of one card sit together, where its earliest printing would go, best version first
-  const anchor = (s) => { const c = card(s); if (!c) return Infinity; const p = db.printings(c)[0]; const i = db.setOrder.indexOf(p.set); return (i < 0 ? 999 : i) * 100000 + numOrBig(p.number); };
+  const anchor = (s) => { const c = card(s); if (!c) return Infinity; const p = [...db.printings(c)].sort(db.order)[0]; const i = db.setOrder.indexOf(p.set); return (i < 0 ? 999 : i) * 100000 + numOrBig(p.number); };
   const together = (a, b) => anchor(a) - anchor(b) || variantRank(card(a)?.variant) - variantRank(card(b)?.variant);
   let sorted;
   if (mode === "MANUAL") sorted = [...slots].sort((a, b) => a.pos - b.pos);

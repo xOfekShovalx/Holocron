@@ -75,7 +75,7 @@ export class FabDb {
   /** Printings of a card: newest set first, then number, standard before foils. */
   printingKeys(c) {
     const fo = { S: 0, R: 1, C: 2, G: 3 };
-    return [...c.prints].sort((a, b) => (this.set.get(b.set)?.order || 0) - (this.set.get(a.set)?.order || 0) || a.id.localeCompare(b.id) || fo[a.foil] - fo[b.foil] || a.key.localeCompare(b.key)).map((p) => p.key);
+    return [...c.prints].sort((a, b) => (this.set.get(b.set)?.order || 0) - (this.set.get(a.set)?.order || 0) || (a.arts.length > 0) - (b.arts.length > 0) || fo[a.foil] - fo[b.foil] || a.id.localeCompare(b.id) || a.key.localeCompare(b.key)).map((p) => p.key); // plain art before special art, regular before foils
   }
 }
 

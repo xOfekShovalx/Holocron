@@ -52,7 +52,7 @@ export class SorceryDb {
   /** [eur, usd] for one copy: Cardmarket trend per card, TCGplayer market price per printing. */
   price(key) { return [this.prices[key] ?? null, this.usd[key] ?? null]; }
   printingKeys(c) {
-    return [...c.prints].sort((a, b) => (this.set.get(b.set)?.order || 0) - (this.set.get(a.set)?.order || 0) || a.product.localeCompare(b.product) || a.finish.localeCompare(b.finish) || a.key.localeCompare(b.key)).map((p) => p.key);
+    return [...c.prints].sort((a, b) => (this.set.get(b.set)?.order || 0) - (this.set.get(a.set)?.order || 0) || (a.finish === "f") - (b.finish === "f") || a.product.localeCompare(b.product) || a.key.localeCompare(b.key)).map((p) => p.key);
   }
 }
 
