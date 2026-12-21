@@ -61,3 +61,11 @@ test("Sorcery: TCGplayer list reads back", () => {
   assert.equal(x.avatar, av.def); assert.equal(x.unmatched.length, 0);
   assert.equal(S.importSorceryCollection(text, db, L.parseCsv).unmatched.length, 0);
 });
+
+test("Sorcery: TCGplayer dollars sit beside Cardmarket euros", () => {
+  const json = JSON.parse(readFileSync(new URL("./fixtures/sorcery-cards.json", import.meta.url)));
+  const key = json.cards[0][12][0][0];
+  const db = new S.SorceryDb(json, { createdAt: "x", p: { [key]: 0.1 }, u: { [key]: 0.25 } });
+  assert.deepEqual(db.price(key), [0.1, 0.25]);
+  assert.deepEqual(new S.SorceryDb(json, { createdAt: "x", p: { [key]: 0.1 } }).price(key), [0.1, null]);
+});

@@ -11,7 +11,7 @@ import { SORCERY_STARTERS } from "./sorcery-starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup";
-export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket.";
+export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket and TCGplayer.";
 const ELEM_ORDER = ["A", "E", "F", "W", "N"];
 const ELEM_MARK = { A: "△", E: "▽", F: "▲", W: "▼", N: "" }; // the game's alchemical triangles
 const ELEM_FILE = { A: "air", E: "earth", F: "fire", W: "water" }; // symbols cut from real cards
@@ -93,13 +93,18 @@ export function install(x) {
   const plainImg = (id) => { const p = plainOf(id); return tileImg(p ? { ...p, finish: "s" } : p, p?.card.name || id); };
   const plainBg = (id) => { const src = R.db.img(plainOf(id)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
   const cardImg = (c) => tileImg(R.db.printing(c.def), c.name);
-  const badge = (id) => (S.prefs.prices ? priceBadge(eur(R.db.price(id)[0])) : "");
+  const badge = (id) => (S.prefs.prices ? priceBadge(fmt(pv(id))) : "");
   /** A deck card in Visual view: one picture per copy, up to 3, fanned like the Star Wars decks. */
   const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
-  const eur = (v) => money(v, "EUR");
+  // the price source chosen in the menu: Cardmarket euros, or TCGplayer dollars
+  const usd = () => S.prefs.priceSrc === "tcg";
+  const pv = (k) => R.db.price(k)[usd() ? 1 : 0];
+  const fmt = (v) => money(v, usd() ? "USD" : "EUR");
+  /** Value in one currency (0 euros, 1 dollars), for the value history, which keeps both. */
+  const valueIn = (slots, i) => slots.reduce((a, s) => a + (R.db.price(s.id)[i] || 0) * s.qty, 0);
   /** Small coloured dots for the card's elements. */
   const dots = (c) => (c?.elements ? " " + [...c.elements].map((k) => (ELEM_FILE[k] ? `<span class="eic" title="${ELEMENTS[k]}">${elemImg(k, ELEMENTS[k])}<i class="edot e${k}"></i></span>` : `<span class="edot e${k}" title="${ELEMENTS[k]}"></span>`)).join("") : "");
-  const value = (slots) => slots.reduce((a, s) => a + (R.db.price(s.id)[0] || 0) * s.qty, 0);
+  const value = (slots) => slots.reduce((a, s) => a + (pv(s.id) || 0) * s.qty, 0);
   const setName = (p) => R.db.set.get(p.set)?.name || p.set;
   const label = (p) => [setName(p), p.product, FINISH[p.finish]].filter(Boolean).join(" · ");
   /** What "Save for offline" keeps for these cards: the card data and their pictures. */
@@ -173,7 +178,7 @@ export function install(x) {
           <div class="pinfo"><div data-act="soPrint" data-k="${esc(k)}"><b>${esc(setName(q))}</b>
             <div class="set">${esc([q.product, FINISH[q.finish], set?.date?.slice(0, 4)].filter(Boolean).join(" · "))}</div>
             ${q.artist ? `<div class="small">Art: ${esc(q.artist)}</div>` : ""}</div>
-            <div class="fin"><span class="small grow">${S.prefs.prices ? eur(R.db.price(k)[0]) : ""}</span>
+            <div class="fin"><span class="small grow">${S.prefs.prices ? fmt(pv(k)) : ""}</span>
               <span class="step"><button data-act="soOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">${ICON.minus}</button><b>${o[k] || 0}</b><button data-act="soOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">${ICON.plus}</button></span></div>
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
@@ -197,13 +202,13 @@ export function install(x) {
   function tabBinders() {
     return `<h2>Binders</h2>${R.user.binders.map((b) => {
       const v = value(b.slots);
-      recordValue(GAME, b.id, v, 0);
+      recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
       return `<div class="list-item binder-item${coverClass(b)}" data-act="soOpenBinder" data-id="${b.id}">
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
     <button class="fab" data-act="soNewBinderMenu">+ New binder</button>`;
   }
@@ -212,14 +217,14 @@ export function install(x) {
     const b = R.user.binders.find((y) => y.id === S.view.id);
     if (!b) { S.view = null; return tabBinders(); }
     const v = value(b.slots);
-    recordValue(GAME, b.id, v, 0);
+    recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
     const cells = layoutSlots(b.slots, b.sort, R.db);
     const pages = Math.max(1, Math.ceil(cells.length / 9));
     S.view.pages = pages;
     const page = Math.min(S.view.page || 0, pages - 1);
     const els = S.view.els || [];
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${eur(v)}</div></div>
+        <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="soBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
       <div class="row wrap my8 bctl"><select data-change="soBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name or type" value="${esc(S.view.q || "")}" data-input="soBinderQ" autocomplete="off">
@@ -313,7 +318,7 @@ export function install(x) {
           <button class="txt" data-act="soDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${spellbook >= F.spell ? "ok" : "warn"}">Spellbook ${spellbook}/${F.spell}+</b><b class="${atlas >= F.atlas ? "ok" : "warn"}">Atlas ${atlas}/${F.atlas}+</b></div>
       <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="soShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
+      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.short || F.name)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)}</p>` : ""}
       ${spells.length ? `<div class="muted">Cost curve (spellbook)</div>
@@ -323,7 +328,7 @@ export function install(x) {
       ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
         ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="soOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="soOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)}${c.cost != null ? ` <span class="set">${c.cost}</span>` : ""}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
-          ${S.prefs.prices ? `<span class="rprice">${eur(R.db.price(k)[0])}</span>` : ""}
+          ${S.prefs.prices ? `<span class="rprice">${fmt(pv(k))}</span>` : ""}
           <button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Spells and + Sites, or import a deck list from the Decks tab.</p>`}`;
   }
 
@@ -425,11 +430,11 @@ export function install(x) {
     const tot = (i) => needs.reduce((a, x) => a + (R.db.price(x.key)[i] || 0) * x.missing, 0);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
       ${R.user.decks.length ? `<div class="chips">${R.user.decks.map((d) => `<button class="chip ${R.shop.has(d.id) ? "on" : ""}" data-act="soShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      <div class="panel"><b>${plural(needs.reduce((a, x) => a + x.missing, 0), "card")} · ~${money(tot(0), "EUR")}</b>
+      <div class="panel"><b>${plural(needs.reduce((a, x) => a + x.missing, 0), "card")} · ~${fmt(tot(usd() ? 1 : 0))}</b>
         <div class="small">Cardmarket prices of the printing each deck uses. Shipping not included.</div>
         <div class="row mt10"><button class="btn grow" data-act="soCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
         <a class="btn sec grow" href="https://www.cardmarket.com/en/Sorcery/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
-      ${needs.map((x) => { const p = R.db.price(x.key); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="soOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}${dots(x.c)}<br><span class="set">own ${x.owned} of ${x.n}</span></span><span class="p"><b>${money(p[0], "EUR")}</b></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+      ${needs.map((x) => { const p = R.db.price(x.key); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="soOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}${dots(x.c)}<br><span class="set">own ${x.owned} of ${x.n}</span></span><span class="p"><b>${fmt(p[usd() ? 1 : 0])}</b></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
   }
 
   function main() {
@@ -675,7 +680,7 @@ export function install(x) {
       const pics = R.db.cards.reduce((a, c) => a + c.prints.filter((p) => p.pic).length, 0);
       S.modal = { kind: "info", title: "About The Collector (Sorcery)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${plural(R.db.cards.length.toLocaleString(), "card")}, ${R.db.keyCard.size.toLocaleString()} printings in ${R.db.sets.length} sets, from Sorcery's public card API, updated with each site update. Pictures for ${pics.toLocaleString()} printings, from the picture folder that the game's makers share for fan sites, made smaller for phones.</p>
-        <p class="muted">${np ? `Prices: Cardmarket trend in euros${R.db.priceDate ? ", from " + esc(R.db.priceDate.slice(0, 10)) : ""}. They are per card, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for foils.` : "Prices: not available yet."}</p>
+        <p class="muted">${np ? `Prices: Cardmarket trend in euros${R.db.priceDate ? ", from " + esc(R.db.priceDate.slice(0, 10)) : ""}. They are per card, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for foils.` : "Prices: not available yet."}${Object.keys(R.db.usd).length ? " TCGplayer $: market price per printing, from TCGplayer daily data (tcgcsv.com)." : ""}</p>
         <p class="muted">Your Sorcery binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },

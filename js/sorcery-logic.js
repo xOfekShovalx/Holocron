@@ -23,6 +23,7 @@ export class SorceryDb {
     this.sets = json.sets.map(([code, name, date]) => ({ code, name, date }));
     this.set = new Map(this.sets.map((s, i) => [s.code, { ...s, order: this.sets.length - i }]));
     this.prices = prices?.p || {};
+    this.usd = prices?.u || {}; // TCGplayer market prices per printing (dollars)
     this.priceDate = prices?.createdAt || "";
     this.keyCard = new Map();
     const types = new Set();
@@ -48,7 +49,8 @@ export class SorceryDb {
   img(p) { return p?.pic ? `${this.base}${p.pic}.webp` : null; }
   printing(key) { return this.keyCard.get(String(key)) || null; }
   cardOf(key) { return this.printing(key)?.card || null; }
-  price(key) { const e = this.prices[key]; return [e ?? null, null]; }
+  /** [eur, usd] for one copy: Cardmarket trend per card, TCGplayer market price per printing. */
+  price(key) { return [this.prices[key] ?? null, this.usd[key] ?? null]; }
   printingKeys(c) {
     return [...c.prints].sort((a, b) => (this.set.get(b.set)?.order || 0) - (this.set.get(a.set)?.order || 0) || a.product.localeCompare(b.product) || a.finish.localeCompare(b.finish) || a.key.localeCompare(b.key)).map((p) => p.key);
   }
