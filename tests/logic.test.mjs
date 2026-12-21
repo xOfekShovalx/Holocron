@@ -196,8 +196,8 @@ test("shared downloads: txt adds up names, csv and json keep every row", async (
   assert.deepEqual(j.cards.map((c) => [c.section, c.quantity, c.priceEur]), [["Leader", 1, null], ["Deck", 3, 1.23]]);
 });
 
-test("a card's versions list Normal, Hyperspace, Foil, Hyperspace Foil, then the special ones", () => {
-  const order = { Normal: 0, Hyperspace: 1, Foil: 2, "Hyperspace Foil": 3 };
+test("a card's versions list Normal, Foil, Hyperspace, Hyperspace Foil, then the special ones", () => {
+  const order = { Normal: 0, Foil: 1, Hyperspace: 2, "Hyperspace Foil": 3 };
   let checked = 0;
   for (const c of db.uniqueCards) {
     const ranks = db.printings(c).map((p) => order[p.variant] ?? 4);

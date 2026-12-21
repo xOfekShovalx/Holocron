@@ -54,8 +54,8 @@ export class CardDb {
     }
     const setIdx = (s) => { const i = this.setOrder.indexOf(s); return i < 0 ? 999 : i; };
     this.order = (a, b) => setIdx(a.set) - setIdx(b.set) || numOrBig(a.number) - numOrBig(b.number);
-    // a card's versions in Ofek's order: Normal, Hyperspace, Foil, Hyperspace Foil, then the special ones (by set and number)
-    const base = { Normal: 0, Hyperspace: 1, Foil: 2, "Hyperspace Foil": 3 };
+    // a card's versions in Ofek's order: Normal, Foil, Hyperspace, Hyperspace Foil, then the special ones (by set and number)
+    const base = { Normal: 0, Foil: 1, Hyperspace: 2, "Hyperspace Foil": 3 };
     const rank = (c) => base[c.variant] ?? 4;
     for (const l of this.byIdentity.values()) l.sort((a, b) => rank(a) - rank(b) || this.order(a, b));
     /** One entry per card: its Normal printing, or the first printing if there is no Normal. */
