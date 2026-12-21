@@ -1,7 +1,7 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
   CardDb, toCsv, fileName, binderRows, deckRows, listFile, downloadItems, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
-  aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
+  aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, deckImportAny, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -673,9 +673,9 @@ const MODALS = {
       <p><b>Add to binder:</b></p>${bs.length ? bs.map((b) => `<label class="switch"><input type="radio" name="tb" data-act="addMissingTarget" data-id="${b.id}" ${b.id === target ? "checked" : ""}> ${esc(b.name)}${b.trade ? " (trade)" : ""}</label>`).join("") : `<p class="muted">A new binder "My collection" will be made.</p>`}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="addMissingGo" ${total ? "" : "disabled"}>Add</button></div>`;
   },
-  importDeck: (m) => `<h2>Import deck JSON</h2><p class="muted">Paste a deck exported from SWUDB, Karabast or The Collector, or choose a .json file.</p>
+  importDeck: (m) => `<h2>Import a deck</h2><p class="muted">Paste a deck or choose a file: SWUDB or Karabast deck JSON, or The Collector's own .txt, .csv or .json download. In a text list, leaders and the base are found by card type.</p>
     <textarea id="deckJson" placeholder='{"metadata":{"name":"…"},"leader":{"id":"LOF_003"},…}'>${esc(m.text || "")}</textarea>
-    <label class="btn sec u-if mt8">Choose file<input type="file" accept=".json,application/json,text/plain" hidden data-change="deckFile"></label>
+    <label class="btn sec u-if mt8">Choose file<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden data-change="deckFile"></label>
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="importDeckGo">Import</button></div>`,
   quickAdd: (m) => {
     const c = m.set && m.num ? S.db.byId.get(`${m.set}_${String(m.num).padStart(3, "0")}`) : null;
@@ -687,7 +687,7 @@ const MODALS = {
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="qaAdd" ${c ? "" : "disabled"}>Add 1</button></div>`;
   },
   csv: (m) => importModal(m, "Star Wars: Unlimited", "csvFile", "csvPaste", "csvTarget", "csvGo", S.user.binders,
-    "CSV (Set, CardNumber, Count, IsFoil, for example from HoloScan), JSON (SWUDB or Karabast deck, or a list of id and count), or a text list like \"3 Luke Skywalker, Faithful Friend\" or \"3x SOR 5\"."),
+    "CSV (Set, CardNumber, Count, IsFoil, for example from HoloScan), JSON (SWUDB or Karabast deck, or a list of id and count), The Collector's own .txt, .csv and .json downloads, or a text list like \"3 Luke Skywalker, Faithful Friend\" or \"3x SOR 5\"."),
   backupPreview: (m) => `<h2>Replace your data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
     <p class="muted">Now you have ${S.user.binders.length} binders and ${S.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
     ${m.s.unknown ? `<p class="warn">${m.s.unknown} card ids aren't in the card data yet; they'll show once the data has them.</p>` : ""}
@@ -873,7 +873,7 @@ const A = {
   deckFilters: () => { S.decks.filters = !S.decks.filters; render(); },
   deckStatus: (el) => { S.decks.status = S.decks.status === el.dataset.k ? null : el.dataset.k; render(); },
   deckAspect: (el) => { const s = S.decks.aspects, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); render(); },
-  newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Premier deck", "newDeck", 'data-f="premier"'], ["New Twin Suns deck", "newDeck", 'data-f="twinsuns"'], ["Starting decks ›", "starterMenu"], ["Import JSON", "importDeck"]]),
+  newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Premier deck", "newDeck", 'data-f="premier"'], ["New Twin Suns deck", "newDeck", 'data-f="twinsuns"'], ["Starting decks ›", "starterMenu"], ["Import a deck", "importDeck"]]),
   starterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newDeckMenu"], ...S.starterDecks.map((d) => [d.name, "addStarter", `data-id="${d.id}"`])]),
   addStarter: (el) => {
     closeMenu();
@@ -887,13 +887,15 @@ const A = {
   importDeckGo: async () => {
     const text = $("#deckJson").value;
     let d;
-    try { d = deckImport(text, newId()); } catch { toast("That isn't valid deck JSON"); return; }
-    if (!d.leader && !sum(d.cards)) { toast("The JSON has no leader and no cards"); return; }
+    let missed = 0;
+    try { const r = deckImportAny(text, newId(), S.db); d = r.deck; missed = r.unmatched.reduce((a, u) => a + u.count, 0); } catch (e) { toast(e.message || "That deck couldn't be read"); return; }
+    if (!d.leader && !sum(d.cards)) { toast(missed ? `None of the ${missed} cards were found` : "The deck has no leader and no cards"); return; }
     const unknown = [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)].filter((x) => x && !S.db.byId.has(x));
     closeModal();
     await commit({ ...S.user, decks: [d, ...S.user.decks] }, "import deck");
     S.view = { type: "deck", id: d.id }; render();
     if (unknown.length) toast(`${unknown.length} card ids weren't found (for example promo cards)`);
+    else if (missed) toast(`${missed} cards weren't found and were left out`);
   },
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },

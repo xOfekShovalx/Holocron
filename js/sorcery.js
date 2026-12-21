@@ -352,10 +352,10 @@ export function install(x) {
     const r = m.result, av = r?.avatar && R.db.cardOf(r.avatar);
     const count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
     return `<h2>Import a deck</h2>
-      <p class="muted">Paste a deck list: lines like "3 Apprentice Wizard", with or without Avatar, Spellbook and Atlas headings, as Curiosa and most Sorcery deck sites copy them. The avatar is found by its card.</p>
+      <p class="muted">Paste a deck list or choose a file: lines like "3 Apprentice Wizard", with or without Avatar, Spellbook and Atlas headings, as Curiosa and most Sorcery deck sites copy them, or The Collector's own .txt, .csv and .json downloads. The avatar is found by its card.</p>
       <textarea id="importText" placeholder="Avatar (1)&#10;1 Sorcerer&#10;&#10;Spellbook (60)&#10;4 Apprentice Wizard&#10;&#10;Atlas (30)&#10;3 Spire">${esc(m.paste || "")}</textarea>
       <div class="row mt6"><button class="btn sec" data-act="soDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,text/plain" hidden data-change="soDeckFile"></label></div>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="soDeckFile"></label></div>
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${count} cards</b> · avatar: ${av ? esc(av.name) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
@@ -457,7 +457,7 @@ export function install(x) {
     soDeckImport: modalDeckImport,
     soMissing: modalMissing,
     soImport: (m) => x.importModal(m, "Sorcery", "soImportFile", "soImportPaste", "soImportTarget", "soImportGo", R.user.binders,
-      "CSV with a header (quantity and name, and optionally a foil or finish column: Curiosa and similar exports), or a text list like \"3 Apprentice Wizard\" or \"1 Apprentice Wizard (foil)\"."),
+      "CSV with a header (quantity and name, and optionally finish and set columns: Curiosa and similar exports), JSON (a list of name, quantity, finish, set), The Collector's own .txt, .csv and .json downloads, or a text list like \"3 Apprentice Wizard\" or \"1 Apprentice Wizard (foil)\"."),
     soBackupPreview: (m) => `<h2>Replace your Sorcery data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
       <p class="muted">Now you have ${R.user.binders.length} binders and ${R.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}
@@ -505,7 +505,7 @@ export function install(x) {
       await commit(addToBinder(R.user, bid, id, d, R.db));
       renderModal();
     },
-    soNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "soNewBinder"], ["Import collection (CSV, TXT)", "soImport"], ["Export whole collection ›", "soCollectionDlMenu"]]),
+    soNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "soNewBinder"], ["Import collection (CSV, JSON, TXT)", "soImport"], ["Export whole collection ›", "soCollectionDlMenu"]]),
     soCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewBinderMenu"], ...downloadItems("soDl", 'data-w="all"', [["Spreadsheet with product (.csv)", "soCollectionCsv"]])]),
     soBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soBinderMenu"], ...downloadItems("soDl", 'data-w="binder"', [["Spreadsheet with product (.csv)", "soBinderCsv"]])]),
     soDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soDeckMenu"], ...downloadItems("soDl", 'data-w="deck"', [["Curiosa list (.txt)", "soDeckDownload"]])]),
@@ -591,7 +591,7 @@ export function install(x) {
     soDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
     soDeckImportGo: async () => {
       const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
-      const d = { id: newId(), name: name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+      const d = { id: newId(), name: name.slice(0, 60), avatar: r.avatar, cards: r.cards, ...(r.format && r.format !== "constructed" ? { format: r.format } : {}) };
       closeModal();
       await commit({ ...R.user, decks: [d, ...R.user.decks] }, "import deck");
       S.view = { type: "deck", id: d.id }; render();

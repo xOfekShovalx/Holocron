@@ -231,7 +231,7 @@ export function toCsv(header, rows) {
 export const fileName = (s, ext) => `${String(s).replace(/[^\w -]+/g, "").trim() || "export"}.${ext}`;
 
 // ---------------------------------------------------------------- downloads shared by every game
-// A row is {qty, name, set, number, finish, price (EUR or null), section ("" in a binder; "Deck", "Sideboard", a binder's name …)}.
+// A row is {qty, name, set, number, finish, price (EUR or null), section ("" in a binder; "Deck", "Sideboard", a binder's name …), id (The Collector's own key)}.
 
 /** "4 Card Name" lines, same names added up and no headings, so Cardmarket's "Add Deck List" and TCGplayer's Mass Entry read every line. */
 export function listTxt(rows) {
@@ -243,14 +243,15 @@ export function listTxt(rows) {
 export function listCsv(rows) {
   const sec = rows.some((r) => r.section);
   const price = (v) => (v != null && v > 0 ? Number(v.toFixed(2)) : "");
-  return toCsv(["Quantity", "Name", "Set", "Number", "Finish", "Price EUR", ...(sec ? ["Section"] : [])],
-    rows.map((r) => [r.qty, r.name, r.set ?? "", r.number ?? "", r.finish ?? "", price(r.price), ...(sec ? [r.section || ""] : [])]));
+  return toCsv(["Quantity", "Name", "Set", "Number", "Finish", "Price EUR", ...(sec ? ["Section"] : []), "ID"],
+    rows.map((r) => [r.qty, r.name, r.set ?? "", r.number ?? "", r.finish ?? "", price(r.price), ...(sec ? [r.section || ""] : []), r.id ?? ""]));
 }
 /** The same rows as JSON, with what the list is: {app, game, type, name, format?, exported, cards:[…]}. */
 export function listJson(meta, rows) {
   const cards = rows.map((r) => {
     const o = { quantity: r.qty, name: r.name, set: r.set ?? null, number: r.number ?? null, finish: r.finish ?? null, priceEur: r.price != null && r.price > 0 ? Number(r.price.toFixed(2)) : null };
     if (r.section) o.section = r.section;
+    if (r.id) o.id = r.id;
     return o;
   });
   return JSON.stringify({ app: "The Collector", ...meta, exported: new Date().toISOString().slice(0, 10), cards }, null, 2) + "\n";
@@ -261,7 +262,7 @@ export function binderRows(binders, row, byBinder = false) {
   const add = (slots, section) => {
     const n = new Map();
     for (const s of slots) n.set(s.id, (n.get(s.id) || 0) + s.qty);
-    for (const [id, q] of n) { const r = row(id, q, section); if (r) out.push(r); }
+    for (const [id, q] of n) { const r = row(id, q, section); if (r) out.push({ ...r, id }); }
   };
   if (byBinder) for (const b of binders) add(b.slots, b.name);
   else add(binders.flatMap((b) => b.slots), "");
@@ -269,7 +270,33 @@ export function binderRows(binders, row, byBinder = false) {
 }
 /** Deck sections ([[name, {key: count}], …]) as rows, in that order, names A to Z inside each. */
 export function deckRows(sections, row) {
-  return sections.flatMap(([section, m]) => Object.entries(m || {}).filter(([, q]) => q > 0).map(([k, q]) => row(k, q, section)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)));
+  return sections.flatMap(([section, m]) => Object.entries(m || {}).filter(([, q]) => q > 0).map(([k, q]) => { const r = row(k, q, section); return r && { ...r, id: k }; }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)));
+}
+/**
+ * Reads back The Collector's own .csv or .json download: {meta, rows:[{quantity, name, set, number, finish, section, id}]},
+ * or null for any other file. Each game's importer reads the rows by its own key (id) first, then by set, number and name.
+ */
+export function ourList(text) {
+  const t = String(text || "").replace(/^\uFEFF/, "").trim();
+  if (!t) return null;
+  if (t[0] === "{") {
+    let o; try { o = JSON.parse(t); } catch { return null; }
+    if (!o || o.app !== "The Collector" || !Array.isArray(o.cards)) return null;
+    const rows = o.cards.filter((x) => x && typeof x === "object").slice(0, 20000).map((x) => ({
+      quantity: Math.max(0, Math.min(999, parseInt(x.quantity, 10) || 0)), name: clip(x.name, 200), set: clip(x.set, 80), number: clip(x.number, 40),
+      finish: clip(x.finish, 60), section: clip(x.section, 80), id: clip(x.id, 80) }));
+    return { meta: { game: clip(o.game, 60), type: clip(o.type, 20), name: clip(o.name, 60), format: clip(o.format, 60) }, rows };
+  }
+  if (!/^quantity,name,set,number,finish,price eur(,section)?,id\r?\n/i.test(t + "\n")) return null;
+  const rows = parseCsv(t), head = rows[0].map((h) => h.trim().toLowerCase()), g = (r, h) => (r[head.indexOf(h)] ?? "").trim();
+  return { meta: {}, rows: rows.slice(1, 20001).map((r) => ({ quantity: Math.max(0, Math.min(999, parseInt(g(r, "quantity"), 10) || 0)), name: g(r, "name"), set: g(r, "set"),
+    number: g(r, "number"), finish: g(r, "finish"), section: head.includes("section") ? g(r, "section") : "", id: g(r, "id") })) };
+}
+/** Rows grouped by section (in file order), each group as a JSON list every game's collection import reads. */
+export function ourGroups(rows) {
+  const by = new Map();
+  for (const r of rows) { const s = r.section || ""; if (!by.has(s)) by.set(s, []); by.get(s).push(r); }
+  return [...by].map(([section, list]) => [section, JSON.stringify(list)]);
 }
 const EXT_TYPE = { txt: "text/plain", csv: "text/csv", json: "application/json" };
 /** The three shared files as [fileName, text, type]. */
@@ -513,6 +540,48 @@ export function deckImport(text, id) {
   };
 }
 
+/**
+ * Any deck file: SWUDB or Karabast deck JSON, The Collector's own .json or .csv (sections kept),
+ * or a text list (headings like "Leader", "Base", "Sideboard" are used; otherwise leaders and the base are found by card type).
+ * Returns the deck and the lines that matched no card.
+ */
+export function deckImportAny(text, id, db) {
+  const t = String(text || "").replace(/^\uFEFF/, "").trim();
+  if (!t) throw new Error("The list is empty");
+  const ours = ourList(t);
+  if (!ours && t[0] === "{") {
+    let o; try { o = JSON.parse(t); } catch { throw new Error("That isn't valid JSON"); }
+    if (o.leader || o.deck) return { deck: deckImport(t, id), unmatched: [] };
+  }
+  let groups;
+  if (ours) groups = ourGroups(ours.rows);
+  else {
+    groups = []; let sec = "", lines = [];
+    for (const raw of t.split(/\r?\n/)) {
+      const h = /^(?:\/\/\s*)?(leaders?|bases?|deck|main ?deck|sideboard)s?\s*(?:\(\d+\))?:?$/i.exec(raw.trim());
+      if (h) { if (lines.length) groups.push([sec, lines.join("\n")]); sec = h[1]; lines = []; } else lines.push(raw);
+    }
+    if (lines.join("").trim()) groups.push([sec, lines.join("\n")]);
+  }
+  const d = { id, name: clip(ours?.meta.name || "Imported deck", 60), leader: null, base: null, cards: {}, side: {}, check: new Set(), starter: false };
+  const leaders = [], unmatched = [];
+  for (const [sec, body] of groups) {
+    if (!body.trim()) continue;
+    const r = importSwuCollection(body, db);
+    unmatched.push(...r.unmatched);
+    const side = /^side/i.test(sec);
+    for (const [k, n] of Object.entries(r.add)) {
+      const c = db.byId.get(k);
+      if (!side && c?.type === "Leader" && leaders.length < 2) leaders.push(k);
+      else if (!side && c?.type === "Base" && !d.base) d.base = k;
+      else { const into = side ? d.side : d.cards; into[k] = Math.min(99, (into[k] || 0) + n); }
+    }
+  }
+  d.leader = leaders[0] || null;
+  const twinsuns = leaders.length > 1 || /twin/i.test(ours?.meta.format || "");
+  return { deck: { ...d, ...twin({ format: twinsuns ? "twinsuns" : "premier", leader2: leaders[1] || null }) }, unmatched };
+}
+
 // ---------------------------------------------------------------- collection CSV import (HoloScan and similar)
 
 /** Minimal CSV parser (quoted fields, commas, CRLF). Returns rows of strings. */
@@ -619,7 +688,7 @@ function swuJson(text, db) {
   else {
     // SWUDB / Karabast deck JSON: leader, base, deck and sideboard all count as cards you have
     if (!o.deck && !o.leader) throw new Error("This JSON has no cards in a format The Collector knows");
-    one(o.leader); one(o.base);
+    one(o.leader); one(o.secondleader); one(o.base);
     (o.deck || []).forEach((x) => one(x)); (o.sideboard || []).forEach((x) => one(x));
   }
   if (!items.length) throw new Error("No cards found in this JSON");

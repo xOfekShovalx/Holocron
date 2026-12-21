@@ -1,4 +1,5 @@
 import { withCover } from "./covers.js";
+import { ourList, ourGroups } from "./logic.js";
 // The Collector, Flesh and Blood side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -231,7 +232,7 @@ export function importFabCollection(text, db, parseCsv) {
   const take = (o, label) => {
     const n = Math.max(1, Math.min(999, parseInt(o.qty, 10) || 1));
     out.lines++; out.cards += n;
-    const k = fabFind(db, o);
+    const k = (o.key && db.printing(o.key) ? String(o.key) : null) || fabFind(db, o);
     if (k) out.add[k] = (out.add[k] || 0) + n;
     else out.unmatched.push({ label, count: n });
   };
@@ -240,7 +241,16 @@ export function importFabCollection(text, db, parseCsv) {
   if (t[0] === "[" || t[0] === "{") {
     let o; try { o = JSON.parse(t); } catch { throw new Error("That JSON couldn't be read"); }
     const list = Array.isArray(o) ? o : o.cards || [];
-    for (const r of list) take({ name: r.name, pitch: r.pitch ?? r.color, id: r.id ?? r.cardId ?? r.number, qty: r.quantity ?? r.qty ?? r.count, foil: foilOf(r.foiling ?? r.foil ?? r.printing), edition: editionOf(r.edition) }, r.name || r.id || "?");
+    for (const r of list) {
+      if (!r || typeof r !== "object") continue;
+      // "Aether Dart (Red)" carries the pitch in the name; The Collector's own files put foiling and edition in "finish" and the printing key in "id"
+      let name = r.name, pitch = r.pitch ?? r.color;
+      const m = /^(.*?)\s*\((red|yellow|blue)\)\s*$/i.exec(String(name ?? ""));
+      if (m) { name = m[1]; pitch ??= m[2]; }
+      const fin = r.foiling ?? r.foil ?? r.printing ?? r.finish;
+      const key = typeof r.id === "string" && r.id.includes(".") ? r.id : null;
+      take({ key, name, pitch, id: key ? r.number : r.id ?? r.cardId ?? r.number, qty: r.quantity ?? r.qty ?? r.count, foil: foilOf(fin), edition: editionOf(r.edition ?? r.finish) }, r.name || r.id || "?");
+    }
     return out;
   }
   const first = t.split(/\r?\n/)[0].toLowerCase();
@@ -249,7 +259,8 @@ export function importFabCollection(text, db, parseCsv) {
     const head = rows[0].map((h) => h.trim().toLowerCase());
     const col = (...names) => head.findIndex((h) => names.some((n) => h === n || h.replace(/[^a-z]/g, "") === n.replace(/[^a-z]/g, "")));
     const ci = { qty: col("quantity", "qty", "count", "amount", "total quantity"), name: col("name", "card name", "product name", "card"), pitch: col("pitch", "color", "colour"),
-      id: col("id", "card id", "identifier", "number", "collector number", "card number"), set: col("set", "set code", "set id"), foil: col("foiling", "foil", "printing", "finish"), ed: col("edition") };
+      id: col("card id", "identifier", "number", "collector number", "card number", "id"), set: col("set", "set code", "set id"), foil: col("foiling", "foil", "printing", "finish"), ed: col("edition"),
+      key: head.indexOf("id") };
     if (ci.name < 0 && ci.id < 0) throw new Error("The file needs a name or card id column");
     for (const r of rows.slice(1)) {
       if (!r.some((x) => x && x.trim())) continue;
@@ -258,7 +269,8 @@ export function importFabCollection(text, db, parseCsv) {
       const m = /^(.*?)\s*\((red|yellow|blue)\)\s*$/i.exec(name);
       if (m) { name = m[1]; pitch ||= m[2]; }
       if (id && /^\d+$/.test(id) && ci.set >= 0) id = get(ci.set) + id.padStart(3, "0");
-      take({ name, pitch, id, qty: get(ci.qty), foil: foilOf(get(ci.foil)), edition: editionOf(get(ci.ed)) }, name || id);
+      const key = ci.key >= 0 && get(ci.key).includes(".") ? get(ci.key) : null;
+      take({ key, name, pitch, id, qty: get(ci.qty), foil: foilOf(get(ci.foil)), edition: editionOf(ci.ed >= 0 ? get(ci.ed) : get(ci.foil)) }, name || id);
     }
     return out;
   }
@@ -369,6 +381,22 @@ export function deckText(d, db) {
 /** Reads a deck list: "Hero: …", "Format: …" and "3x Name (red)" lines (Fabrary, FaBDB and plain lists). */
 export function importFabDeck(text, db) {
   const out = { hero: null, format: null, name: null, cards: {}, side: {}, unmatched: [] };
+  const ours = ourList(text);
+  if (ours) {
+    // The Collector's own .csv / .json: sections Hero, Deck and Sideboard
+    for (const [sec, json] of ourGroups(ours.rows)) {
+      const r = importFabCollection(json, db, null);
+      out.unmatched.push(...r.unmatched);
+      for (const [k, n] of Object.entries(r.add)) {
+        if (db.cardOf(k)?.hero && !/^side/i.test(sec) && !out.hero) { out.hero = k; continue; }
+        const into = /^side/i.test(sec) ? out.side : out.cards;
+        into[k] = Math.min(99, (into[k] || 0) + n);
+      }
+    }
+    out.name = ours.meta.name || null;
+    out.format = Object.entries(FORMATS).find(([, f]) => f.name.toLowerCase() === (ours.meta.format || "").toLowerCase())?.[0] || (out.hero ? (db.cardOf(out.hero).young ? "blitz" : "cc") : null);
+    return out;
+  }
   let inSide = false;
   for (const raw of String(text || "").split(/\r?\n/)) {
     const line = raw.trim(); if (!line) continue;

@@ -390,10 +390,10 @@ export function install(x) {
     const r = m.result, hero = r?.hero && F.db.cardOf(r.hero);
     const count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
     return `<h2>Import a deck</h2>
-      <p class="muted">Paste a deck list: Fabrary's text export, or lines like "3x Snatch (red)". Put the hero on a "Hero: …" line or as a "1x" line; the format comes from a "Format: …" line or the hero.</p>
+      <p class="muted">Paste a deck list or choose a file: Fabrary's text export, lines like "3x Snatch (red)", or The Collector's own .txt, .csv and .json downloads. Put the hero on a "Hero: …" line or as a "1x" line; the format comes from a "Format: …" line or the hero.</p>
       <textarea id="importText" placeholder="Hero: Dorinthea Ironsong&#10;Format: Classic Constructed&#10;1x Dawnblade&#10;3x Snatch (red)">${esc(m.paste || "")}</textarea>
       <div class="row mt6"><button class="btn sec" data-act="fDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,text/plain" hidden data-change="fDeckFile"></label></div>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="fDeckFile"></label></div>
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${count} cards</b> · ${esc(FORMATS[r.format || "cc"].name)} · hero: ${hero ? esc(hero.name) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
@@ -496,7 +496,7 @@ export function install(x) {
     fDeckImport: modalDeckImport,
     fMissing: modalMissing,
     fImport: (m) => x.importModal(m, "Flesh and Blood", "fImportFile", "fImportPaste", "fImportTarget", "fImportGo", F.user.binders,
-      "CSV with a header (quantity, name, pitch or colour, card id such as WTR158, foiling, edition: Fabrary, TCGplayer and similar), JSON (a list of name, pitch, id, quantity, foiling), or a text list like \"3x Snatch (Red)\" or \"1 Snatch (Red) WTR158 Rainbow Foil\". A name without a colour is skipped when the card comes in red, yellow and blue."),
+      "CSV with a header (quantity, name, pitch or colour, card id such as WTR158, foiling, edition: Fabrary, TCGplayer and similar), JSON (a list of name, pitch, id, quantity, foiling), The Collector's own .txt, .csv and .json downloads, or a text list like \"3x Snatch (Red)\" or \"1 Snatch (Red) WTR158 Rainbow Foil\". A name without a colour is skipped when the card comes in red, yellow and blue."),
     fBackupPreview: (m) => `<h2>Replace your Flesh and Blood data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
       <p class="muted">Now you have ${F.user.binders.length} binders and ${F.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}

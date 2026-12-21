@@ -1,4 +1,5 @@
 import { withCover } from "./covers.js";
+import { ourList, ourGroups } from "./logic.js";
 // The Collector, Sorcery: Contested Realm side: card data, owned cards, binder sorting and layout, decks.
 // No DOM here, so it runs under node for tests.
 
@@ -174,20 +175,45 @@ function parseLine(line, db) {
 }
 const keyFor = (c, foil) => (foil ? c.prints.find((p) => p.finish === "f")?.key : null) || c.def;
 
+/** The printing for an import row: its own key when the file has one, else the named set (by name or code) and finish, else the usual default. */
+function printFor(db, c, foil, set, key) {
+  const p = key && db.printing(key);
+  if (p && p.card === c) return p.key;
+  const s = String(set || "").trim().toLowerCase();
+  if (s) {
+    const hit = c.prints.filter((x) => (x.finish === "f") === foil && (x.set.toLowerCase() === s || (db.set.get(x.set)?.name || "").toLowerCase() === s)).sort((a, b) => db.score(b) - db.score(a))[0];
+    if (hit) return hit.key;
+  }
+  return keyFor(c, foil);
+}
 export function importSorceryCollection(text, db, parseCsv) {
   const out = { add: {}, unmatched: [], lines: 0, cards: 0 };
   const t = String(text || "").trim();
   if (!t) throw new Error("The list is empty");
-  const take = (n, c, foil, label) => { out.lines++; out.cards += n; if (c) { const k = keyFor(c, foil); out.add[k] = (out.add[k] || 0) + n; } else out.unmatched.push({ label, count: n }); };
+  const take = (n, c, foil, label, set, key) => { out.lines++; out.cards += n; if (c) { const k = printFor(db, c, foil, set, key); out.add[k] = (out.add[k] || 0) + n; } else out.unmatched.push({ label, count: n }); };
+  const foilish = (v) => /foil|true|yes/i.test(String(v ?? ""));
+  if (t[0] === "[" || t[0] === "{") {
+    let o; try { o = JSON.parse(t); } catch { throw new Error("That JSON couldn't be read"); }
+    const list = Array.isArray(o) ? o : Array.isArray(o.cards) ? o.cards : null;
+    if (!list) throw new Error("This JSON has no cards in a format The Collector knows");
+    for (const r of list) {
+      if (!r || typeof r !== "object") continue;
+      const key = typeof r.id === "string" ? r.id : null, byKey = key && db.printing(key);
+      const name = String(r.name ?? byKey?.card.name ?? "").trim();
+      take(Math.max(1, Math.min(999, parseInt(r.quantity ?? r.qty ?? r.count, 10) || 1)), byKey?.card || names(db).get(name.toLowerCase()) || null,
+        r.foil === true || foilish(r.finish ?? r.foil), name || key || "?", r.set, key);
+    }
+    return out;
+  }
   const first = t.split(/\r?\n/)[0].toLowerCase();
   if (/[,;\t]/.test(first) && /(name|quantity|qty|count)/.test(first)) {
     const rows = parseCsv(t), head = rows[0].map((h) => h.trim().toLowerCase());
     const col = (...ns) => head.findIndex((h) => ns.includes(h));
-    const ci = { n: col("quantity", "qty", "count", "amount"), name: col("name", "card name", "card"), foil: col("foil", "finish", "printing") };
+    const ci = { n: col("quantity", "qty", "count", "amount"), name: col("name", "card name", "card"), foil: col("foil", "finish", "printing"), set: col("set", "set name", "edition"), key: col("id") };
     if (ci.name < 0) throw new Error("The file needs a name column");
     for (const r of rows.slice(1)) {
       const name = (r[ci.name] || "").trim(); if (!name) continue;
-      take(Math.max(1, parseInt(r[ci.n], 10) || 1), names(db).get(name.toLowerCase()) || null, /foil|true|yes/i.test(r[ci.foil] || ""), name);
+      take(Math.max(1, parseInt(r[ci.n], 10) || 1), names(db).get(name.toLowerCase()) || null, foilish(r[ci.foil]), name, ci.set >= 0 ? r[ci.set] : "", ci.key >= 0 ? (r[ci.key] || "").trim() : "");
     }
     return out;
   }
@@ -247,7 +273,22 @@ export function deckText(d, db) {
   return [...(av ? ["Avatar (1)", `1 ${av.name}`, ""] : []), ...sec("Spellbook", rows.filter(([c]) => !c.site)), ...sec("Atlas", rows.filter(([c]) => c.site))].join("\n").trim();
 }
 export function importSorceryDeck(text, db) {
-  const out = { avatar: null, name: null, cards: {}, unmatched: [] };
+  const out = { avatar: null, name: null, format: null, cards: {}, unmatched: [] };
+  const ours = ourList(text);
+  if (ours) {
+    // The Collector's own .csv / .json: sections Avatar, Spellbook and Atlas
+    for (const [, json] of ourGroups(ours.rows)) {
+      const r = importSorceryCollection(json, db, null);
+      out.unmatched.push(...r.unmatched);
+      for (const [k, n] of Object.entries(r.add)) {
+        if (db.cardOf(k)?.avatar && !out.avatar) { out.avatar = k; continue; }
+        out.cards[k] = Math.min(99, (out.cards[k] || 0) + n);
+      }
+    }
+    out.name = ours.meta.name || null;
+    out.format = Object.entries(FORMATS).find(([, f]) => f.name.toLowerCase() === (ours.meta.format || "").toLowerCase())?.[0] || null;
+    return out;
+  }
   for (const raw of String(text || "").split(/\r?\n/)) {
     const line = raw.trim(); if (!line) continue;
     const nm = /^name\s*:\s*(.+)$/i.exec(line); if (nm) { out.name = nm[1].trim().slice(0, 60); continue; }

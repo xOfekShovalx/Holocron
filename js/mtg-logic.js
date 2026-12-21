@@ -1,4 +1,5 @@
 import { withCover } from "./covers.js";
+import { ourList, ourGroups } from "./logic.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -291,7 +292,7 @@ export function importMtgCollection(text, db, parseCsv, allowEmpty = false) {
       return { name: x.name ?? x.card?.name, set: x.set ?? x.set_code ?? x.setCode ?? x.card?.set, num: num ?? x.card?.collector_number, count: n(x.quantity ?? x.count ?? x.qty),
         finish: x.finish ? finishOf(x.finish) : finishOf(x.foil ?? x.isFoil), label: `${x.name ?? ""} ${x.set ?? ""} ${num ?? ""}`.trim() || "?" };
     });
-    if (!items.length) throw new Error("No cards found in this JSON");
+    if (!items.length && !allowEmpty) throw new Error("No cards found in this JSON");
     return mtgCollect(items, db);
   }
   const first = text.split(/\r?\n/, 1)[0].toLowerCase();
@@ -466,14 +467,26 @@ export function deckText(d, db) {
 export function importMtgDeck(text, db, parseCsv) {
   text = text.replace(/^\uFEFF/, "").trim();
   if (!text) throw new Error("The list is empty");
+  const ours = ourList(text);
+  if (ours) {
+    // The Collector's own .csv / .json: sections Commander, Deck and Sideboard
+    const read = (sec) => importMtgCollection(JSON.stringify(ourGroups(ours.rows).filter(([s]) => sec.test(s)).flatMap(([, j]) => JSON.parse(j))), db, parseCsv, true);
+    const r = finishDeck(read(/^commanders?$/i), read(/^(deck|main.*|)$/i)), sr = read(/^side/i);
+    r.side = sr.add; r.unmatched.push(...sr.unmatched);
+    const f = Object.entries(MTG_FORMATS).find(([, x]) => x.name.toLowerCase() === (ours.meta.format || "").toLowerCase());
+    return { ...r, name: ours.meta.name || null, format: f ? f[0] : r.commanders.length ? "commander" : null };
+  }
   let cmdText = [], mainText = [];
   if (/^[[{]/.test(text)) {
     let o;
     try { o = JSON.parse(text); } catch { throw new Error("That isn't valid JSON"); }
     const isCmd = (x) => x.commander === true || /^commanders?$/i.test(String(x.board ?? x.section ?? ""));
     const list = Array.isArray(o) ? o : [...(o.commanders || []).map((x) => ({ ...x, commander: true })), ...(o.cards || o.mainboard || [])];
-    const a = importMtgCollection(JSON.stringify(list.filter(isCmd)), db, parseCsv), b = importMtgCollection(JSON.stringify(list.filter((x) => !isCmd(x))), db, parseCsv);
-    return finishDeck(a, b);
+    const isSide = (x) => /^side/i.test(String(x.board ?? x.section ?? ""));
+    const a = importMtgCollection(JSON.stringify(list.filter(isCmd)), db, parseCsv, true), b = importMtgCollection(JSON.stringify(list.filter((x) => !isCmd(x) && !isSide(x))), db, parseCsv, true);
+    const r = finishDeck(a, b), sl = list.filter(isSide);
+    if (sl.length) { const sr = importMtgCollection(JSON.stringify(sl), db, parseCsv, true); r.side = sr.add; r.unmatched.push(...sr.unmatched); }
+    return r;
   }
   let section = "main";
   const side = [], blocks = [[]];

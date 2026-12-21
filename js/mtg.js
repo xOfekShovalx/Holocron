@@ -446,15 +446,15 @@ export function install(x) {
     const r = m.result;
     const names = r ? r.commanders.map((k) => M.db.cardOf(k)?.name).filter(Boolean) : [];
     const count = r ? r.commanders.length + Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
-    return `<h2>Import a Commander deck</h2>
-      <p class="muted">Paste a deck list or choose a file: Moxfield or Archidekt exports, "1 Sol Ring" or "1 Sol Ring (C21) 263" lines, or JSON. Put the commander under a "Commander" line, or tag it [Commander]; you can also choose it after importing.</p>
+    return `<h2>Import a deck</h2>
+      <p class="muted">Paste a deck list or choose a file: Moxfield or Archidekt exports, "1 Sol Ring" or "1 Sol Ring (C21) 263" lines, JSON, or The Collector's own .txt, .csv and .json downloads (these keep the format and sideboard). Put the commander under a "Commander" line, or tag it [Commander]; you can also choose it after importing.</p>
       <textarea id="importText" placeholder="Commander&#10;1 Atraxa, Praetors' Voice&#10;&#10;Deck&#10;1 Sol Ring&#10;…">${esc(m.paste || "")}</textarea>
       <div class="row mt6"><button class="btn sec" data-act="mDeckRead">Read the list</button>
         <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.dek,.json,.csv,text/plain,application/json" hidden data-change="mDeckFile"></label></div>
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${count} cards</b> · commander: ${names.length ? esc(names.join(" + ")) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
-        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || names[0] || "Imported deck")}" class="mt8">
+        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || r.name || names[0] || "Imported deck")}" class="mt8">
         <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="mDeckImportGo">Create deck</button></div>`
       : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
   }
@@ -611,7 +611,7 @@ export function install(x) {
     mMissing: modalMissing,
     mAddDeck: modalAddDeck,
     mImport: (m) => importModal(m, "Magic", "mImportFile", "mImportPaste", "mImportTarget", "mImportGo", M.user.binders,
-      "CSV (ManaBox, Deckbox, Moxfield and similar: Name, Set code, Collector number, Quantity, Foil), JSON (a list of name, set, collector_number, quantity, foil), or a text list like \"1 Sol Ring\" or \"1 Sol Ring (C21) 263 *F*\"."),
+      "CSV (ManaBox, Deckbox, Moxfield and similar: Name, Set code, Collector number, Quantity, Foil), JSON (a list of name, set, collector_number, quantity, foil), The Collector's own .txt, .csv and .json downloads, or a text list like \"1 Sol Ring\" or \"1 Sol Ring (C21) 263 *F*\"."),
     mDetail: modalDetail,
     mQuickAdd: modalQuick,
     mBackupPreview: (m) => `<h2>Replace your Magic data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
@@ -680,7 +680,10 @@ export function install(x) {
     mDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
     mDeckImportGo: async () => {
       const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
-      const d = { id: newId(), name: name.slice(0, 60), format: "commander", commanders: r.commanders, cards: r.cards, ...(Object.keys(r.side || {}).length ? { side: r.side } : {}) };
+      const sixty = r.format && MTG_FORMATS[r.format]?.sixty;
+      const cards = { ...r.cards }; if (sixty) for (const k of r.commanders) cards[k] = (cards[k] || 0) + 1;
+      const d = sixty ? { id: newId(), name: name.slice(0, 60), format: r.format, commanders: [], cards, side: r.side || {} }
+        : { id: newId(), name: name.slice(0, 60), format: "commander", commanders: r.commanders, cards: r.cards, ...(Object.keys(r.side || {}).length ? { side: r.side } : {}) };
       closeModal();
       await commit({ ...M.user, decks: [d, ...M.user.decks] }, "import deck");
       S.view = { type: "deck", id: d.id }; render();
