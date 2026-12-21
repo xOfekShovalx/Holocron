@@ -206,3 +206,24 @@ test("a card's versions list Normal, Foil, Hyperspace, Hyperspace Foil, then the
   }
   assert.ok(checked > 10);
 });
+
+test("Cardmarket: a leader's Hyperspace and Showcase products are told apart by their foil prices", async () => {
+  const { cmMatch } = await import("../js/logic.js");
+  const card = (id, set, number, variant) => ({ id, set, number, variant, identity: "chewbacca, walking carpet" });
+  const filler = Array.from({ length: 3 }, (_, i) => ({ id: `F${i}`, set: "SOR", number: String(100 + i), variant: "Normal", identity: `filler ${i}` }));
+  const cards = [card("N", "SOR", "003", "Normal"), card("S", "SOR", "255", "Showcase"), card("H", "SOR", "271", "Hyperspace"), ...filler];
+  const names = ["Chewbacca, Walking Carpet", "Filler 0", "Filler 1", "Filler 2"];
+  const products = [
+    ...names.map((name, i) => ({ id: 10 + i, name, expansion: 1, added: "2024-01-01" })),
+    ...names.map((name, i) => ({ id: 20 + i, name, expansion: 2, added: "2024-02-01" })),
+    { id: 30, name: "Chewbacca, Walking Carpet", expansion: 2, added: "2024-02-01" },
+  ];
+  // in this set the Showcase product comes first; in others it comes second
+  for (const [showcase, hyper] of [[20, 30], [30, 20]]) {
+    const prices = new Map([[showcase, { trend: 197, trendFoil: 40 }], [hyper, { trend: 0.09 }]]);
+    const m = cmMatch(cards, products, prices);
+    assert.equal(m.get("S").productId, showcase);
+    assert.equal(m.get("H").productId, hyper);
+    assert.equal(m.get("N").productId, 10);
+  }
+});

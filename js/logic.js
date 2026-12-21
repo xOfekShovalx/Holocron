@@ -64,7 +64,7 @@ export class CardDb {
     const { date, prices } = parsePrices(pricesJson);
     this.prices = prices;
     this.pricesDate = date;
-    this.cm = cmMatch(this.cards, products);
+    this.cm = cmMatch(this.cards, products, prices);
   }
   printings(c) { return this.byIdentity.get(c.identity) || [c]; }
   eur(c) { return cmEur(c, this.cm.get(c.id), this.prices); }
@@ -93,7 +93,7 @@ const FAMILY = { Hyperspace: "H", "Hyperspace Foil": "H", Showcase: "S", Prestig
  * expansions match sets by card-name overlap, earliest added = main. One product with the card's
  * name = exact; several = lowest id, marked approximate.
  */
-export function cmMatch(cards, products) {
+export function cmMatch(cards, products, prices = new Map()) {
   const normalNames = new Map();
   for (const c of cards) if (c.variant === "Normal") {
     if (!normalNames.has(c.set)) normalNames.set(c.set, new Set());
@@ -121,10 +121,15 @@ export function cmMatch(cards, products) {
     const sorted = [...exps].sort((a, b) => (firstAdded.get(a) < firstAdded.get(b) ? -1 : firstAdded.get(a) > firstAdded.get(b) ? 1 : 0));
     const main = sorted[0], second = sorted[1];
     const setCards = cards.filter((c) => c.set === set);
+    const guess = [];
     for (const c of setCards) {
       let ps = null;
       if (c.variant === "Normal" || c.variant === "Foil") ps = index.get(`${main}|${c.identity}`);
-      else if ((c.variant === "Hyperspace" || c.variant === "Hyperspace Foil") && second != null) ps = index.get(`${second}|${c.identity}`);
+      else if ((c.variant === "Hyperspace" || c.variant === "Hyperspace Foil") && second != null) {
+        ps = index.get(`${second}|${c.identity}`);
+        // several products with this name (Hyperspace beside Showcase or Prestige): the grouping below tells them apart
+        if (ps && ps.length > 1) { ps = null; guess.push(c); }
+      }
       if (ps) out.set(c.id, { productId: ps[0].id, exact: ps.length === 1 });
     }
     if (second != null) {
@@ -139,9 +144,22 @@ export function cmMatch(cards, products) {
         const fams = [...famMin].sort((a, b) => a[1] - b[1]).map((e) => e[0]);
         const ps = index.get(`${second}|${ident}`);
         if (!ps || ps.length !== fams.length || fams.length <= 1) continue;
+        // Hyperspace beside Showcase: Cardmarket sells the Showcase only as foil, so the product with foil prices is the
+        // Showcase and the one without is the Hyperspace (their product order differs from set to set)
+        if (fams.length === 2 && fams.includes("H") && fams.includes("S")) {
+          const foil = (p) => { const x = prices.get(p.id); return !!(x && (x.trendFoil || x.lowFoil)); };
+          const f = ps.filter(foil);
+          if (f.length === 1) {
+            const pick = { S: f[0], H: ps.find((p) => p !== f[0]) };
+            for (const p of prints) if (!out.has(p.id)) out.set(p.id, { productId: pick[FAMILY[p.variant]].id, exact: false });
+            continue;
+          }
+        }
         fams.forEach((fam, i) => { for (const p of prints) if (FAMILY[p.variant] === fam && !out.has(p.id)) out.set(p.id, { productId: ps[i].id, exact: false }); });
       }
     }
+    // a Hyperspace printing the grouping couldn't place keeps the old guess: the first product, marked approximate
+    for (const c of guess) if (!out.has(c.id)) out.set(c.id, { productId: index.get(`${second}|${c.identity}`)[0].id, exact: false });
   }
   return out;
 }
