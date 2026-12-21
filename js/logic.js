@@ -213,6 +213,22 @@ export function curve(cards, byId, leader, base) {
 
 export const sum = (m) => Object.values(m).reduce((a, b) => a + b, 0);
 
+/**
+ * A CSV file (spreadsheet) from a header and rows. Text that a spreadsheet would run as a formula (starting with
+ * = + - @, tab or carriage return) gets a leading ' so opening the file can't run anything; numbers stay numbers.
+ */
+export function toCsv(header, rows) {
+  const cell = (v) => {
+    if (v == null) return "";
+    if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+    let t = String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+export const fileName = (s, ext) => `${String(s).replace(/[^\w -]+/g, "").trim() || "export"}.${ext}`;
+
 /** Everything a deck needs to be built: main deck + sideboard + its leader and base (one each). */
 export function deckNeeds(d) {
   const m = merged(d.cards, d.side);

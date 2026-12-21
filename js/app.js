@@ -1,6 +1,6 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
-  CardDb, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
+  CardDb, toCsv, fileName, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
   aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
@@ -831,12 +831,14 @@ const A = {
   },
 
   // binders
-  newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"]]),
+  newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"], ["Export whole collection (SWUDB CSV)", "collectionCsv"]]),
+  collectionCsv: () => { closeMenu(); download(fileName(`star-wars-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), swuCsv(S.user.binders), "text/csv"); },
+  binderCsv: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); download(fileName(b.name, "csv"), swuCsv([b]), "text/csv"); },
   newBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
   cardsCol: (el) => { const c = S.cards.cols, k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); S.cards.limit = 60; render(); },
   binderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
-  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Save for offline", "binderOffline"], ["Cover colour", "binderCover"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
+  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Download binder (SWUDB CSV)", "binderCsv"], ["Save for offline", "binderOffline"], ["Cover colour", "binderCover"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
   binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
   binderShare: async () => {
     closeMenu();
@@ -1017,8 +1019,16 @@ async function copy(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); }
   catch { S.modal = { kind: "info", title: "Copy this", html: `<textarea readonly>${esc(text)}</textarea>` }; renderModal(); }
 }
-function download(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+/** Star Wars cards as SWUDB's collection CSV (Set,CardNumber,Count,IsFoil, True/False), which this app imports too. Same cards are added up. */
+function swuCsv(binders) {
+  const n = new Map();
+  for (const b of binders) for (const s of b.slots) if (S.db.byId.has(s.id)) n.set(s.id, (n.get(s.id) || 0) + s.qty);
+  const rows = [...n].map(([id, q]) => { const c = S.db.byId.get(id), num = parseInt(c.number, 10); return [c.set, Number.isFinite(num) ? num : c.number, q, c.foil ? "True" : "False"]; })
+    .sort((x, y) => String(x[0]).localeCompare(String(y[0])) || x[1] - y[1]);
+  return toCsv(["Set", "CardNumber", "Count", "IsFoil"], rows);
+}
+function download(name, text, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   toast(`Saved ${name}`);

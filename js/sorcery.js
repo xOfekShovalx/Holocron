@@ -7,7 +7,7 @@ import {
   COPIES, FORMATS, formatOf, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
 } from "./sorcery-logic.js";
 import { SORCERY_STARTERS } from "./sorcery-starters.js";
-import { moveSlot, parseCsv } from "./logic.js";
+import { moveSlot, parseCsv, toCsv, fileName } from "./logic.js";
 
 const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket.";
@@ -464,6 +464,14 @@ export function install(x) {
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="soBackupReplace">Replace</button></div>`,
   };
 
+  /** Sorcery cards as a CSV (Quantity, Name, Finish, Set, Product, price), which this app and most trackers import. */
+  function sorceryCsv(binders) {
+    const n = new Map();
+    for (const b of binders) for (const sl of b.slots) if (R.db.cardOf(sl.id)) n.set(sl.id, (n.get(sl.id) || 0) + sl.qty);
+    const rows = [...n].map(([id, q]) => { const p = R.db.printing(id), [e] = R.db.price(id); return [q, p.card.name, FINISH[p.finish] || "Standard", R.db.set.get(p.set)?.name || p.set, p.product || "", e != null ? Number(e.toFixed(2)) : ""]; })
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+    return toCsv(["Quantity", "Name", "Finish", "Set", "Product", "Price EUR"], rows);
+  }
   const binder = () => R.user.binders.find((b) => b.id === S.view?.id);
   const editBinder = (id, fn) => commit({ ...R.user, binders: R.user.binders.map((b) => (b.id === id ? (() => { const n = fn(b); return { ...n, slots: sortSlots(n.slots, n.sort, R.db) }; })() : b)) });
 
@@ -491,7 +499,9 @@ export function install(x) {
       await commit(addToBinder(R.user, bid, id, d, R.db));
       renderModal();
     },
-    soNewBinderMenu: (el) => openMenu(el, [["New binder", "soNewBinder"], ["Import collection (CSV, TXT)", "soImport"]]),
+    soNewBinderMenu: (el) => openMenu(el, [["New binder", "soNewBinder"], ["Import collection (CSV, TXT)", "soImport"], ["Export whole collection (CSV)", "soCollectionCsv"]]),
+    soCollectionCsv: () => { closeMenu(); download(fileName(`sorcery-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), sorceryCsv(R.user.binders), "text/csv"); },
+    soBinderCsv: () => { closeMenu(); const b = binder(); download(fileName(b.name, "csv"), sorceryCsv([b]), "text/csv"); },
     soImport: () => { closeMenu(); S.modal = { kind: "soImport" }; renderModal(); },
     soImportPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
     soImportTarget: (el) => { S.modal.target = el.dataset.id; },
@@ -509,7 +519,7 @@ export function install(x) {
     },
     soNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "soCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     soOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.rtarget = Number(el.dataset.id); render(); },
-    soBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Save for offline", "soBinderOffline"], ["Cover colour", "soBinderCover"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
+    soBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Download binder (CSV)", "soBinderCsv"], ["Save for offline", "soBinderOffline"], ["Cover colour", "soBinderCover"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
     soBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     soBinderCopy: async () => {
       closeMenu();
@@ -621,8 +631,9 @@ export function install(x) {
       await commit(user, "add deck to collection");
       toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
     },
-    soDeckMenu: (el) => openMenu(el, [["Copy deck list", "soDeckCopy"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
+    soDeckMenu: (el) => openMenu(el, [["Copy deck list (Curiosa)", "soDeckCopy"], ["Download deck list (.txt)", "soDeckDownload"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
     soDeckCopy: () => { closeMenu(); copy(deckText(deck(), R.db), "Deck list copied"); },
+    soDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, R.db), "text/plain"); },
     soDeckOffline: () => { closeMenu(); const d = deck(); offline.open(sorcerySpec(`sorcery:deck:${d.id}`, d.name, [d.avatar, ...Object.keys(d.cards)].filter(Boolean))); },
     soDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "soRenameDeck" }; renderModal(); },
     soDeleteDeckNow: (el) => { const d = R.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; confirms.soDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },

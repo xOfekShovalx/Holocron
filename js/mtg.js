@@ -8,7 +8,7 @@ import {
   MTG_FORMATS, mtgFormat, isSixty, copiesFor, copies60, deckIssuesMtg,
 } from "./mtg-logic.js";
 import { MTG_STARTERS } from "./mtg-starters.js";
-import { parseCsv, moveSlot } from "./logic.js";
+import { parseCsv, moveSlot, toCsv, fileName } from "./logic.js";
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
 const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle", "Legendary"];
@@ -400,6 +400,15 @@ export function install(x) {
   }
 
   /** Card search for a deck: commanders, partners, or cards in the commander's colours. */
+  /** Magic cards as Moxfield's collection CSV (its header; Edition is the set code, Foil is "foil", "etched" or blank). Same versions are added up. */
+  function moxCsv(binders) {
+    const n = new Map();
+    for (const b of binders) for (const sl of b.slots) if (M.db.cardOf(sl.id)) n.set(sl.id, (n.get(sl.id) || 0) + sl.qty);
+    const rows = [...n].map(([id, q]) => { const c = M.db.cardOf(id), p = parseSlot(id); return [q, 0, c.name, p.set, "Near Mint", "English", p.finish === "f" ? "foil" : p.finish === "e" ? "etched" : "", "", "", p.num, "False", "False", ""]; })
+      .sort((a, b) => String(a[2]).localeCompare(String(b[2])));
+    return toCsv(["Count", "Tradelist Count", "Name", "Edition", "Condition", "Language", "Foil", "Tags", "Last Modified", "Collector Number", "Alter", "Proxy", "Purchase Price"], rows);
+  }
+
   function modalPick(m) {
     const q = (m.q || "").trim().toLowerCase();
     const d = M.user.decks.find((x) => x.id === m.deckId);
@@ -797,7 +806,9 @@ export function install(x) {
       renderModal();
     },
 
-    mNewBinderMenu: (el) => openMenu(el, [["New binder", "mNewBinder"], ["Import collection (CSV, JSON, TXT)", "mImport"]]),
+    mNewBinderMenu: (el) => openMenu(el, [["New binder", "mNewBinder"], ["Import collection (CSV, JSON, TXT)", "mImport"], ["Export whole collection (Moxfield CSV)", "mCollectionCsv"]]),
+    mCollectionCsv: () => { closeMenu(); download(fileName(`magic-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), moxCsv(M.user.binders), "text/csv"); },
+    mBinderCsv: () => { closeMenu(); const b = binder(); download(fileName(b.name, "csv"), moxCsv([b]), "text/csv"); },
     mImport: () => { closeMenu(); S.modal = { kind: "mImport" }; renderModal(); },
     mImportPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
     mImportTarget: (el) => { S.modal.target = el.dataset.id; },
@@ -815,7 +826,7 @@ export function install(x) {
     },
     mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     mOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.mtarget = Number(el.dataset.id); render(); },
-    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Save for offline", "mBinderOffline"], ["Cover colour", "mBinderCover"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
+    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Download binder (Moxfield CSV)", "mBinderCsv"], ["Save for offline", "mBinderOffline"], ["Cover colour", "mBinderCover"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
     mBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     mBinderCopy: async () => {
       closeMenu();

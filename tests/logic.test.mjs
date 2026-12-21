@@ -169,3 +169,11 @@ test("Twin Suns: two different leaders, 80+ cards, 1 copy, no Heroism with Villa
   assert.ok(!L.deckIssues({ ...d, format: undefined }, byId).some((i) => /80|second leader/.test(i))); // Premier
   assert.equal(L.realCost({ cost: 2, aspects: ["Aggression"] }, L.leaderPool(byId.get("H1"), byId.get("V1")), byId.get("B")), 2);
 });
+
+test("CSV export: quoting and no formulas", async () => {
+  const L = await import("../js/logic.js");
+  const t = L.toCsv(["Name", "Count"], [['Say "hi", friend', 2], ["=HYPERLINK(1)", 1], ["-5", -5], ["@x", 0]]);
+  assert.equal(t, 'Name,Count\r\n"Say ""hi"", friend",2\r\n\'=HYPERLINK(1),1\r\n\'-5,-5\r\n\'@x,0\r\n');
+  assert.deepEqual(L.parseCsv(t)[1], ['Say "hi", friend', "2"]);
+  assert.equal(L.fileName("My: binder/1", "csv"), "My binder1.csv");
+});
