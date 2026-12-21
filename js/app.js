@@ -492,7 +492,7 @@ function tabDecks() {
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
       return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        ${l ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
+        ${l ? `<span class="dbg wide" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${plural(s.main, "card")}${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
         ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
