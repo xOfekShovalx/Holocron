@@ -73,10 +73,27 @@ jobs:
           mkdir -p logos
           curl -sfL --max-time 60 -o logos/mtg.png "https://images.ctfassets.net/s5n2t79q9icq/3dB5uyWzUH95O1ZPBNNUX5/6cff7c65a809285755ea24b164b6ac65/magic-logo.png" || echo "::warning::Magic logo not fetched"
           curl -sfL --max-time 60 -o logos/sorcery.png "https://sorcerytcg.com/_next/static/media/gotlogo.2rj65lzigv5gt.png" || echo "::warning::Sorcery logo not fetched"
+      - name: Fetch the Magic mana symbols from Scryfall
+        # official symbol pictures for costs, colour filters and deck colours; a failure here only means the app
+        # shows {W}, {2} and so on as text
+        run: |
+          mkdir -p mana
+          ua="TheCollector/1.0"
+          if curl -sfL --max-time 60 -H "User-Agent: $ua" -H "Accept: application/json" -o symbology.json "https://api.scryfall.com/symbology"; then
+            jq -r '.data[].svg_uri | select(. != null)' symbology.json | while read -r u; do
+              case "$u" in https://svgs.scryfall.io/card-symbols/*.svg) ;; *) continue ;; esac
+              curl -sfL --max-time 30 -H "User-Agent: $ua" -o "mana/$(basename "$u")" "$u" || echo "::warning::$u not fetched"
+              sleep 0.1
+            done
+          else
+            echo "::warning::Mana symbols not fetched"
+          fi
+          rm -f symbology.json
+          ls mana | wc -l
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery icons logos media _site/
+          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery icons logos media mana _site/
           # a new cache name per deploy, so phones and iPads switch to the new version right away
           sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

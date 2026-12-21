@@ -1,3 +1,4 @@
+import { withCover } from "./covers.js";
 // Holocron core logic: a faithful port of the Android app's Logic.kt / Data.kt.
 // Pure functions only (no DOM), so they run in tests under Node too.
 
@@ -382,7 +383,7 @@ const clip = (s, n) => String(s ?? "").slice(0, n);
 export function encodeUser(u) {
   return JSON.stringify({
     version: 2,
-    binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
     decks: u.decks.map((d) => ({ id: d.id, name: d.name, leader: d.leader || "", base: d.base || "", cards: countsJson(d.cards), side: countsJson(d.side), check: [...d.check], starter: d.starter })),
   });
 }
@@ -390,10 +391,10 @@ export function encodeUser(u) {
 export function decodeUser(text) {
   const o = JSON.parse(text);
   if (!Array.isArray(o.binders) || !Array.isArray(o.decks)) throw new Error("Not data from The Collector");
-  const binders = o.binders.map((b) => ({
+  const binders = o.binders.map((b) => withCover({
     id: Number(b.id), name: clip(b.name, 60), trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "SET",
     slots: (b.slots || []).filter((s) => typeof s.id === "string").map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
-  }));
+  }, b));
   let decks = o.decks.map((d) => ({
     id: Number(d.id), name: clip(d.name, 60), leader: d.leader || null, base: d.base || null,
     cards: toCounts(d.cards), side: toCounts(d.side), check: new Set((d.check || []).filter((x) => typeof x === "string")), starter: !!d.starter,

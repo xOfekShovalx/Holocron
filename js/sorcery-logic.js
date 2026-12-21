@@ -1,3 +1,4 @@
+import { withCover } from "./covers.js";
 // The Collector, Sorcery: Contested Realm side: card data, owned cards, binder sorting and layout, decks.
 // No DOM here, so it runs under node for tests.
 
@@ -131,7 +132,7 @@ const clip = (s, n) => String(s ?? "").slice(0, n);
 export function encodeSorcery(u) {
   return JSON.stringify({
     format: "collector-sorcery", version: 1,
-    binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, avatar: d.avatar, cards: d.cards })),
   });
 }
@@ -140,10 +141,10 @@ export function decodeSorcery(text) {
   if (o?.format !== "collector-sorcery" || !Array.isArray(o.binders)) throw new Error("Not Sorcery data from The Collector");
   if (o.version > 1) throw new Error("This data is from a newer version of The Collector");
   return {
-    binders: o.binders.map((b, i) => ({
+    binders: o.binders.map((b, i) => withCover({
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "ELEMENT",
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 100).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
-    })),
+    }, b)),
     decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
       id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", avatar: typeof d.avatar === "string" && d.avatar.length < 100 ? d.avatar : null,
       cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 100 && Number(n) > 0).slice(0, 400).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)])),

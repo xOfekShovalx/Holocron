@@ -1,5 +1,6 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
+import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   SorceryDb, ELEMENTS, RARITIES, SORT_MODES, FINISH, group, elementsExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeSorcery, decodeSorcery, checkSorcery, importSorceryCollection,
@@ -195,7 +196,7 @@ export function install(x) {
       recordValue(GAME, b.id, v, 0);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item binder-item" data-act="soOpenBinder" data-id="${b.id}">
+      return `<div class="list-item binder-item${coverClass(b)}" data-act="soOpenBinder" data-id="${b.id}">
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
@@ -503,7 +504,7 @@ export function install(x) {
     },
     soNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "soCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     soOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.rtarget = Number(el.dataset.id); render(); },
-    soBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Save for offline", "soBinderOffline"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
+    soBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Save for offline", "soBinderOffline"], ["Cover colour", "soBinderCover"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
     soBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     soBinderCopy: async () => {
       closeMenu();
@@ -514,6 +515,8 @@ export function install(x) {
       await copy(lines.join("\n"), "Card list copied");
     },
     soBinderOffline: () => { closeMenu(); const b = binder(); offline.open(sorcerySpec(`sorcery:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
+    soBinderCover: () => { closeMenu(); const b = binder(); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("soSetCover", coverOf(b)) }; renderModal(); },
+    soSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     soBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "soRenameBinder" }; renderModal(); },
     soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
 

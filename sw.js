@@ -12,7 +12,7 @@ const MAX_IMAGES = 3000;
 const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmodee.net", "legendstory-production-s3-public.s3.amazonaws.com"]);
 // Sorcery pictures: the separate picture site, on this site's own host
 const isPicture = (url) => IMG_HOSTS.has(url.hostname) || (url.origin === self.location.origin && url.pathname.startsWith("/collector-sorcery-images/img/"));
-const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png", "icons/stars.svg"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);

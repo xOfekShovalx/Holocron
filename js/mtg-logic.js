@@ -1,3 +1,4 @@
+import { withCover } from "./covers.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -205,7 +206,7 @@ const clip = (s, n) => String(s ?? "").slice(0, n);
 export function encodeMtg(u) {
   return JSON.stringify({
     format: "holocron-mtg", version: 1,
-    binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: "commander", commanders: d.commanders, cards: d.cards })),
   });
 }
@@ -214,10 +215,10 @@ export function decodeMtg(text) {
   if (o?.format !== "holocron-mtg" || !Array.isArray(o.binders)) throw new Error("Not Magic data from The Collector");
   if (o.version > 1) throw new Error("This data is from a newer version of The Collector");
   return {
-    binders: o.binders.map((b, i) => ({
+    binders: o.binders.map((b, i) => withCover({
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] || b.sort === "MANUAL" ? b.sort : "COLOR",
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 40).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
-    })),
+    }, b)),
     decks: cleanDecks(o.decks),
   };
 }

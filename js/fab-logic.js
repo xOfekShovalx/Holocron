@@ -1,3 +1,4 @@
+import { withCover } from "./covers.js";
 // The Collector, Flesh and Blood side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -157,7 +158,7 @@ const board = (o) => Object.fromEntries(Object.entries(o && typeof o === "object
 export function encodeFab(u) {
   return JSON.stringify({
     format: "collector-fab", version: 1,
-    binders: u.binders.map((b) => ({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) })),
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, hero: d.hero, cards: d.cards, side: d.side || {} })),
   });
 }
@@ -166,10 +167,10 @@ export function decodeFab(text) {
   if (o?.format !== "collector-fab" || !Array.isArray(o.binders)) throw new Error("Not Flesh and Blood data from The Collector");
   if (o.version > 1) throw new Error("This data is from a newer version of The Collector");
   return {
-    binders: o.binders.map((b, i) => ({
+    binders: o.binders.map((b, i) => withCover({
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "CLASS",
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 40).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
-    })),
+    }, b)),
     decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
       id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: FORMATS[d.format] ? d.format : "cc",
       hero: typeof d.hero === "string" && d.hero.length < 40 ? d.hero : null,

@@ -4,6 +4,7 @@ import {
   aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
+import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
 import { install as installSorcery } from "./sorcery.js";
@@ -395,7 +396,7 @@ function tabBinders() {
     recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
     const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
-    return `<div class="list-item binder-item" data-act="openBinder" data-id="${b.id}">
+    return `<div class="list-item binder-item${coverClass(b)}" data-act="openBinder" data-id="${b.id}">
       <div class="row w120 bfan">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
       <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
@@ -830,7 +831,7 @@ const A = {
   cardsCol: (el) => { const c = S.cards.cols, k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); S.cards.limit = 60; render(); },
   binderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
-  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Save for offline", "binderOffline"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
+  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Save for offline", "binderOffline"], ["Cover colour", "binderCover"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
   binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
   binderShare: async () => {
     closeMenu();
@@ -839,6 +840,8 @@ const A = {
     const lines = [...b.slots].sort((x, y) => x.pos - y.pos).map((s) => { const c = S.db.byId.get(s.id); if (!c) return null; const e = S.db.eur(c); return `${s.qty}x ${c.fullName} (${c.set} ${c.number}, ${c.variant})${e != null ? ` ~€${e.toFixed(2)}` : ""}`; }).filter(Boolean);
     await copy(`${b.trade ? "Trade binder" : "Binder"}: ${b.name}\n${lines.join("\n")}\nTotal ~€${eur.toFixed(2)}`, "Card list copied");
   },
+  binderCover: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("setCover", coverOf(b)) }; renderModal(); },
+  setCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
   binderRename: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "prompt", title: "Rename binder", value: b.name, then: "renameBinder" }; renderModal(); },
   binderDelete: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
   binderAdd: () => { S.modal = { kind: "picker", title: "Add cards", q: "", then: "pickToBinder" }; renderModal(); $("#pickQ")?.focus(); },

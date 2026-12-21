@@ -1,5 +1,6 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
+import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   MtgDb, IMG, FORMAT_NAMES, FINISH_NAMES, RARITY, SORT_MODES, GROUPS, groupLabel, colorGroup, slotId, parseSlot,
   sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, colorsExactly, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
@@ -15,7 +16,7 @@ export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Conten
 export function install(x) {
   const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   /** One row of W U B R G C circles; pick several to find multicolour cards (the card's colours must be exactly the ones picked). */
-  const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}">${k}</button>`).join("")}</div>`;
+  const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}"><img src="mana/${k}.svg" alt=""><span class="mk">${k}</span></button>`).join("")}</div>`;
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
 
   // ---------------------------------------------------------- data
@@ -114,7 +115,9 @@ export function install(x) {
     for (const k of keys) { const p = M.db.printing(k); if (!p?.img) continue; pics.add(IMG(p.img)); if (p.back) pics.add(IMG(p.img, true)); }
     return { key, name, pics: [...pics], data: ["mtg/cards.json", "mtg/sets.json", ...sets.map((s) => `mtg/sets/${s}.json`)] };
   }
-  const sym = (cost) => esc(cost || "");
+  // official mana symbols (fetched into mana/ when the site deploys); if one is missing, its {X} text shows instead
+  const sym = (cost) => esc(cost || "").replace(/\{([^}]+)\}/g, (m, k) =>
+    `<span class="ms"><img src="mana/${k.replace(/\//g, "")}.svg" alt="${m}" title="${m}"><i aria-hidden="true">${m}</i></span>`);
   const value = (slots) => {
     let eur = 0, usd = 0;
     for (const s of slots) { const [e, u] = M.db.price(s.id); eur += (e || 0) * s.qty; usd += (u || 0) * s.qty; }
@@ -231,7 +234,7 @@ export function install(x) {
       if (ready) recordValue("mtg", b.id, eur, usd);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, M.db).length / 9));
       const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3);
-      return `<div class="list-item binder-item" data-act="mOpenBinder" data-id="${b.id}">
+      return `<div class="list-item binder-item${coverClass(b)}" data-act="mOpenBinder" data-id="${b.id}">
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
@@ -337,7 +340,7 @@ export function install(x) {
       if (!c.land) curve[Math.min(7, Math.floor(c.mv))] += n;
     }
     const max = Math.max(1, ...curve);
-    const ci = [...deckIdentity(d, M.db)].join("") || "colourless";
+    const ciSet = [...deckIdentity(d, M.db)], ci = ciSet.length ? sym(ciSet.map((x) => `{${x}}`).join("")) : "colourless";
     const prices = S.prefs.prices;
     const priceOf = (k) => { const [e, u] = M.db.price(k); return priceTag(e, u); };
     // deck value: commanders and every card, in the version and finish the deck uses
@@ -346,7 +349,7 @@ export function install(x) {
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">⋮</button></div>
       <div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, M.db.cardOf(k), 1)}</div>`).join("")}
-        <div class="grow"><div class="muted">Commander${d.commanders.length > 1 ? "s" : ""} · identity ${esc(ci)}</div>
+        <div class="grow"><div class="muted">Commander${d.commanders.length > 1 ? "s" : ""} · identity <span class="mana">${ci}</span></div>
           <button class="txt" data-act="mPickCommander">${d.commanders.length ? "Change commander" : "Choose a commander"}</button><br>
           ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}</div></div>
       <div class="row wrap mt8"><b class="${size === 100 ? "ok" : "warn"}">${size}/100</b><span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
@@ -404,8 +407,8 @@ export function install(x) {
         .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, 60).map((x) => x[1]);
     }
     const title = { commander: "Choose a commander", partner: "Add a partner or background", add: "Add cards" }[m.mode];
-    const hint = m.mode === "add" ? `Only cards legal in Commander and inside the deck's colours (${[...ci].join("") || "colourless"}). Tap a card to add one.` : m.mode === "partner" ? "Only cards that can pair with your commander." : "Legendary creatures and cards that say they can be your commander.";
-    return `<h2>${title}</h2><p class="muted">${esc(hint)}</p>
+    const hint = m.mode === "add" ? `Only cards legal in Commander and inside the deck's colours (${ci.size ? `<span class="mana">${sym([...ci].map((x) => `{${x}}`).join(""))}</span>` : "colourless"}). Tap a card to add one.` : m.mode === "partner" ? "Only cards that can pair with your commander." : "Legendary creatures and cards that say they can be your commander.";
+    return `<h2>${title}</h2><p class="muted">${hint}</p>
       <input type="search" id="mPickQ" placeholder="Search name or type" value="${esc(m.q || "")}" data-input="mPickQ" autocomplete="off">
       <div class="mt8">${list.map((c) => `<div class="drow" data-act="mPickGo" data-c="${c.i}"><span class="mana w110">${sym(c.cost)}</span><span class="nm">${esc(c.name)} <span class="set">${esc(c.type)}</span></span></div>`).join("") || (q || m.mode === "partner" ? `<p class="muted">No cards found.</p>` : "")}</div>
       <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
@@ -777,7 +780,7 @@ export function install(x) {
     },
     mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     mOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.mtarget = Number(el.dataset.id); render(); },
-    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Save for offline", "mBinderOffline"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
+    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Save for offline", "mBinderOffline"], ["Cover colour", "mBinderCover"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
     mBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     mBinderCopy: async () => {
       closeMenu();
@@ -788,6 +791,8 @@ export function install(x) {
       }).filter(Boolean);
       await copy(lines.join("\n"), "Card list copied");
     },
+    mBinderCover: () => { closeMenu(); const b = binder(); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("mSetCover", coverOf(b)) }; renderModal(); },
+    mSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     mBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "mRenameBinder" }; renderModal(); },
     mBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "mDeleteBinder" }; renderModal(); },
 
