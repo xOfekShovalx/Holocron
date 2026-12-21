@@ -82,11 +82,11 @@ export function install(x) {
 
   /** A card picture. Sites lie on their side, as they are printed; foils get a coloured frame and a label. */
   function img(p, name, { cls = "", play = false } = {}) {
-    const foil = p?.finish === "f", src = R.db.img(p), land = p?.card?.site ? "land" : "";
-    return `<div class="mimg ${land} ${foil ? `mfx ${play ? "play" : ""}` : ""} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil ? `<span class="ftag">Foil</span>` : ""}</div>`;
+    const foil = p?.finish === "f", src = R.db.img(p), site = p?.card?.site ? "site" : "";
+    return `<div class="mimg ${site} ${foil ? `mfx ${play ? "play" : ""}` : ""} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil ? `<span class="ftag">Foil</span>` : ""}</div>`;
   }
-  /** In a tile or pocket a site stands on its side, the way it fits a binder pocket. */
-  const tileImg = (p, name) => (p?.card?.site ? `<div class="rel side">${img(p, name)}</div>` : img(p, name));
+  /** A site fills its tile on its side, turned the same way as a Star Wars base in a binder pocket (css .mimg.site). */
+  const tileImg = (p, name) => img(p, name);
   const slotImg = (id) => { const p = R.db.printing(id); return tileImg(p, p?.card.name || id); };
   /** A deck's avatar in the deck list: always the card's regular printing, never a foil. */
   const plainOf = (id) => { const q = R.db.printing(id); return (q && R.db.printing(q.card.def)) || q; };
@@ -163,7 +163,7 @@ export function install(x) {
     const sel = m.key || c.def;
     const p = R.db.printing(sel);
     const bs = R.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
-    return `<div class="mdetail">${img(p, c.name, { play: true })}</div>
+    return `<div class="mdetail ${c.site ? "site" : ""}">${img(p, c.name, { play: true })}</div>
       <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
       <div class="muted">${esc([c.rarity, c.type, c.subtypes.join(" ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
       ${c.rules ? `<p class="otext">${esc(c.rules)}</p>` : ""}

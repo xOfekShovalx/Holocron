@@ -199,6 +199,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .fin{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .fin .step b{min-width:18px;text-align:center}
 .mdetail{max-width:340px;margin:0 auto 8px}
+/* a Sorcery site on its card page stands upright */
+.mdetail.site{max-width:480px;aspect-ratio:1.397;container-type:size;position:relative}
+/* a site's picture is stored turned a quarter to the left; in a tile it is turned the other way, like a Star Wars base in a pocket */
+.mimg.site img{transform:rotate(180deg)}
+.mdetail.site>.mimg{position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;aspect-ratio:auto;transform:translate(-50%,-50%) rotate(-90deg)}
 .fan-notice{font-size:11px;color:var(--dim);margin:14px 0 4px}
 #nav button[hidden]{display:none}
 /* ---- Magic side: warm brown and gold */
