@@ -13,13 +13,15 @@ const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket.";
 const ELEM_ORDER = ["A", "E", "F", "W", "N"];
 const ELEM_MARK = { A: "△", E: "▽", F: "▲", W: "▼", N: "" }; // the game's alchemical triangles
+const ELEM_FILE = { A: "air", E: "earth", F: "fire", W: "water" }; // symbols cut from real cards
+const elemImg = (k, alt = "") => (ELEM_FILE[k] ? `<img src="symbols/sorcery/${ELEM_FILE[k]}.png" alt="${alt}">` : "");
 
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   const R = (S.r = { db: null, user: null, err: null, loading: false, cards: { q: "", els: [], type: "", rarity: "", owned: false, limit: 60 } });
 
   /** One row of element circles (air, earth, fire, water, none); several can be picked, and a card has to have exactly those. */
-  const elementFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Elements">${ELEM_ORDER.map((k) => `<button class="mcol e${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${ELEMENTS[k]}" aria-label="${ELEMENTS[k]}" aria-pressed="${on.includes(k)}">${ELEM_MARK[k]}</button>`).join("")}</div>`;
+  const elementFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Elements">${ELEM_ORDER.map((k) => `<button class="mcol e${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${ELEMENTS[k]}" aria-label="${ELEMENTS[k]}" aria-pressed="${on.includes(k)}">${ELEM_FILE[k] ? `${elemImg(k)}<span class="mk">${ELEM_MARK[k]}</span>` : ""}</button>`).join("")}</div>`;
   const toggle = (a, k) => { const i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); };
 
   // ---------------------------------------------------------- data
@@ -95,7 +97,7 @@ export function install(x) {
   const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
   const eur = (v) => money(v, "EUR");
   /** Small coloured dots for the card's elements. */
-  const dots = (c) => (c?.elements ? " " + [...c.elements].map((k) => `<span class="edot e${k}" title="${ELEMENTS[k]}"></span>`).join("") : "");
+  const dots = (c) => (c?.elements ? " " + [...c.elements].map((k) => (ELEM_FILE[k] ? `<span class="eic" title="${ELEMENTS[k]}">${elemImg(k, ELEMENTS[k])}<i class="edot e${k}"></i></span>` : `<span class="edot e${k}" title="${ELEMENTS[k]}"></span>`)).join("") : "");
   const value = (slots) => slots.reduce((a, s) => a + (R.db.price(s.id)[0] || 0) * s.qty, 0);
   const setName = (p) => R.db.set.get(p.set)?.name || p.set;
   const label = (p) => [setName(p), p.product, FINISH[p.finish]].filter(Boolean).join(" · ");
@@ -270,7 +272,7 @@ export function install(x) {
     });
     const allTags = ["A", "E", "F", "W"];
     const search = R.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and avatars" value="${esc(f.q)}" data-input="soDecksQ" autocomplete="off"><button class="txt" data-act="soDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="soDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="soDeckTag" data-k="${esc(k)}">${esc(ELEMENTS[k])}</button>`).join("")}</div>` : ""}
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="soDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="soDeckTag" data-k="${esc(k)}">${ELEM_FILE[k] ? `<span class="eic">${elemImg(k)}<i class="edot e${k}"></i></span> ` : ""}${esc(ELEMENTS[k])}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${R.user.decks.length} ${R.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;

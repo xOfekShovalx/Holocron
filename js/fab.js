@@ -17,7 +17,7 @@ export function install(x) {
   const F = (S.f = { db: null, user: null, err: null, loading: false, cards: { q: "", pitch: [], cls: "", type: "", owned: false, limit: 60 } });
 
   /** One row of pitch circles (red, yellow, blue, and none for heroes and equipment); several can be picked. */
-  const pitchFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Pitch">${[[1, "pR"], [2, "pY"], [3, "pB"], [0, "pN"]].map(([k, c]) => `<button class="mcol ${c} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${PITCH_NAMES[k]}" aria-label="${PITCH_NAMES[k]}" aria-pressed="${on.includes(k)}">${k || ""}</button>`).join("")}</div>`;
+  const pitchFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Pitch">${[[1, "pR"], [2, "pY"], [3, "pB"], [0, "pN"]].map(([k, c]) => `<button class="mcol ${c} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${PITCH_NAMES[k]}" aria-label="${PITCH_NAMES[k]}" aria-pressed="${on.includes(k)}">${k ? `<img src="symbols/fab/pitch${k}.png" alt=""><span class="mk">${k}</span>` : ""}</button>`).join("")}</div>`;
 
   // ---------------------------------------------------------- data
 
@@ -97,7 +97,8 @@ export function install(x) {
   const fmt = (v) => money(v, usd() ? "USD" : "EUR");
   const nameOf = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
   /** A small coloured dot for the card's pitch, so the red, yellow and blue versions can be told apart by name. */
-  const dot = (c) => (c?.pitch ? ` <span class="pdot p${c.pitch}" title="${PITCH_NAMES[c.pitch]}"></span>` : "");
+  const pitchIcon = (p) => `<span class="pdot p${p}" title="${PITCH_NAMES[p]}"><img src="symbols/fab/pitch${p}.png" alt="${PITCH_NAMES[p]}"></span>`;
+  const dot = (c) => (c?.pitch ? ` ${pitchIcon(c.pitch)}` : "");
   const value = (slots) => slots.reduce((a, s) => a + (pv(s.id) || 0) * s.qty, 0);
   /** Value in one currency (0 euros, 1 dollars), for the value history, which keeps both. */
   const valueIn = (slots, i) => slots.reduce((a, s) => a + (F.db.price(s.id)[i] || 0) * s.qty, 0);
@@ -159,7 +160,7 @@ export function install(x) {
     const bs = F.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     return `<div class="mdetail">${img(p, c.name, { back: !!m.back, play: true })}</div>
       ${p?.back ? `<div class="row"><span class="grow"></span><button class="txt" data-act="fFlip">${m.back ? "Show front" : "Show back"}</button></div>` : ""}
-      <h2 class="m0">${esc(c.name)}${c.pitch ? ` <span class="pdot p${c.pitch}" title="${PITCH_NAMES[c.pitch]}"></span>` : ""}</h2>
+      <h2 class="m0">${esc(c.name)}${c.pitch ? ` ${pitchIcon(c.pitch)}` : ""}</h2>
       <div class="muted">${esc(c.type)}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
       ${c.text ? `<p class="otext">${esc(c.text.replace(/\{(\w)\}/g, (_, k) => ({ r: "(resource)", p: "(power)", d: "(defense)", i: "(intellect)", h: "(life)" }[k] || "")))}</p>` : ""}
       <h3>Printings (${keys.length})</h3>

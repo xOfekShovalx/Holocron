@@ -431,3 +431,22 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 .aic{display:inline-flex;vertical-align:middle}.aic img{width:15px;height:15px;object-fit:contain;display:block}
 .aic .dot{display:none}.aic.noimg img{display:none}.aic.noimg .dot{display:inline-block}
 .chip .aic{margin-right:2px}
+
+/* Flesh and Blood pitch and Sorcery element symbols, cut from real cards */
+.mcol.pR:not(.noimg):has(>img),.mcol.pY:not(.noimg):has(>img),.mcol.pB:not(.noimg):has(>img){padding:0;line-height:0;border:3px solid}
+.mcol.pR>img,.mcol.pY>img,.mcol.pB>img{border-radius:50%}
+.mcol.pR:not(.noimg):has(>img){background:#d63a3a;border-color:#d63a3a}
+.mcol.pY:not(.noimg):has(>img){background:#e8c53a;border-color:#e8c53a}
+.mcol.pB:not(.noimg):has(>img){background:#3a7bd6;border-color:#3a7bd6}
+.pdot:has(>img){background:none;border-width:2px;width:18px;height:18px;vertical-align:-3px}
+.pdot.p1:has(>img){border-color:#d63a3a}.pdot.p2:has(>img){border-color:#e8c53a}.pdot.p3:has(>img){border-color:#3a7bd6}
+.pdot>img{display:block;width:100%;height:100%;border-radius:50%}
+.nm .pdot:has(>img){width:13px;height:13px;border-width:1.5px;vertical-align:-2px}
+.pdot.noimg>img{display:none}
+.pdot.p1.noimg{background:#d63a3a}.pdot.p2.noimg{background:#e8c53a}.pdot.p3.noimg{background:#3a7bd6}
+.mcol.eA:not(.noimg):has(>img),.mcol.eE:not(.noimg):has(>img),.mcol.eF:not(.noimg):has(>img),.mcol.eW:not(.noimg):has(>img){background:#151826;padding:5px;filter:none;border:2px solid}
+.mcol.eA:not(.noimg):has(>img){border-color:#8fb7d9}.mcol.eE:not(.noimg):has(>img){border-color:#8a7a52}.mcol.eF:not(.noimg):has(>img){border-color:#d9542b}.mcol.eW:not(.noimg):has(>img){border-color:#2f6fb5}
+.mcol.eA>img,.mcol.eE>img,.mcol.eF>img,.mcol.eW>img{border-radius:0;object-fit:contain}
+.eic{display:inline-flex;vertical-align:-2px;margin-left:2px}.eic img{width:13px;height:13px;display:block;filter:drop-shadow(0 1px 0 #000a)}
+.eic .edot{display:none}.eic.noimg img{display:none}.eic.noimg .edot{display:inline-block}
+.chip .eic{margin:0 2px 0 0}
