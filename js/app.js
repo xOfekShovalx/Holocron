@@ -69,7 +69,7 @@ const S = {
   tab: "cards", view: null, modal: null, menu: null,
   cards: { q: "", set: "", cols: [], type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
-  shop: null, prefs: { anim: "fly", deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
+  shop: null, prefs: { deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
 };
 const isMtg = () => S.game === "mtg";
@@ -651,9 +651,9 @@ function renderModal() {
   setTimeout(() => { if (S.modal === m) prefetchOtherSide(m); }, 600);
 }
 const closeModal = () => {
-  const shrink = S.modal ? shrinkBack() : false;
+  const shrink = S.modal ? fadeOut() : false;
   S.modal = null;
-  if (!shrink) { grown = null; renderModal(); return; }
+  if (!shrink) { faded = null; renderModal(); return; }
   const end = () => { $("#modal").classList.remove("closing"); if (!S.modal) renderModal(); };
   shrink.then(end, end);
 };
@@ -748,12 +748,6 @@ function renderMenu() {
   el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
 }
 function openMenu(anchor, items) { S.menu = { anchor, items }; renderMenu(); }
-/** The gear menu in every game ends with the card animation choice, so Ofek can compare the two on his phone. */
-function withAnimItem() {
-  if (!S.menu) return;
-  S.menu.items = [...S.menu.items, [S.prefs.anim === "fade" ? "Card animation: quick fade" : "Card animation: flying card", "animStyle"]];
-  renderMenu();
-}
 function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
 
 // ------------------------------------------------------------ actions
@@ -763,16 +757,12 @@ const curDeck = () => S.user.decks.find((d) => d.id === S.view?.id);
 const A = {
   tab: (el) => { S.tab = el.dataset.tab; S.view = null; render(); },
   back: () => { S.view = null; render(); },
-  animStyle: () => {
-    S.prefs.anim = S.prefs.anim === "fade" ? "fly" : "fade"; store.setPref("anim", S.prefs.anim); closeMenu();
-    toast(S.prefs.anim === "fade" ? "Cards now open with a quick fade" : "Cards now fly into their page");
-  },
   openCollection: () => { S.view = { type: "collection", open: null, lim: 60, anim: true }; render(); },
   collSet: (el) => { const v = S.view; v.open = v.open === el.dataset.s ? null : el.dataset.s; v.lim = 60; render(); },
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); withAnimItem(); },
+  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
@@ -1170,10 +1160,9 @@ document.addEventListener("click", (e) => {
   if (FLIPS.has(el.dataset.act)) { flipTurn(() => fn(el, e)); return; }
   // a card picture tapped with no dialog open: the picture grows into the card's page
   const pic = S.modal ? null : el.tagName === "IMG" ? el : el.querySelector("img");
-  const from = pic?.complete && pic.naturalWidth ? picBox(pic) : null;
   const picking = S.modal && PICKS.has(el.dataset.act);
   fn(el, e);
-  if (from && S.modal) growIn(pic, from);
+  if (pic && S.modal) fadeIn();
   // choosing another version on a card's page goes back up to the picture, so the chosen version shows
   if (picking && S.modal) $("#modal .sheet")?.scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" });
 });
@@ -1247,38 +1236,26 @@ function viewCollection() {
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The picture box at the top of a card's page, in every game. */
 const detailPic = () => $("#modal .detail-img .cimg, #modal .mdetail > *");
-let grown = null; // the picture a card's page grew from, so closing can shrink it back there
-/** Where a picture sits on screen: its centre, unturned size and turn (leaders and bases lie sideways in binder pockets). */
-function picBox(pic) {
-  const r = pic.getBoundingClientRect(), card = pic.closest(".cimg, .mimg") || pic;
-  const rot = card.classList.contains("land") && getComputedStyle(card).transform !== "none" ? 90 : 0;
-  return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: rot ? card.offsetWidth : r.width, h: rot ? card.offsetHeight : r.height, rot };
-}
-/** Flies a copy of the tapped picture from where it was to its place on the card's page while the page fades in. */
-function growIn(pic, from) {
-  grown = null;
-  const box = detailPic(), sheet = $("#modal .sheet");
-  if (still() || !box || !sheet) return;
-  if (S.prefs.anim === "fade") { grown = { fade: true, kind: S.modal.kind }; fadeIn(sheet); return; }
-  const to = box.getBoundingClientRect();
-  if (!to.width || !to.height || to.top > innerHeight) return;
-  grown = { pic, kind: S.modal.kind };
-  fly(pic.currentSrc || pic.src, from, to, box, false);
-  // only opacity and movement, which the phone's graphics chip does by itself, so nothing waits on the page
-  sheet.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 60, easing: "ease-out", fill: "backwards" });
-  $("#modal .shade")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
-}
-/** The other style: the card's page fades in, growing a touch, with no flying picture. */
-function fadeIn(sheet) {
+let faded = null; // the card page that faded in, so closing fades it out again
+/** A card's page opened from a card picture fades in, growing a touch (Ofek's pick over the flying picture). */
+function fadeIn() {
+  faded = null;
+  const sheet = $("#modal .sheet");
+  if (still() || !sheet) return;
+  faded = S.modal.kind;
   sheet.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
   $("#modal .shade")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
 }
-function fadeOut(sheet) {
+/** Closing a card's page that faded in: it fades out the same way. Returns false when it can't. */
+function fadeOut() {
+  const kind = faded; faded = null;
+  const sheet = $("#modal .sheet");
+  if (still() || !sheet || S.modal?.kind !== kind) return false;
   $("#modal").classList.add("closing");
   $("#modal .shade")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-in", fill: "forwards" });
   return sheet.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }], { duration: 160, easing: "ease-in", fill: "forwards" }).finished;
 }
-const EASE_OUT = "cubic-bezier(.22,1,.36,1)", EASE_IN_OUT = "cubic-bezier(.45,0,.2,1)";
+const EASE_OUT = "cubic-bezier(.22,1,.36,1)";
 /** Waits until the picture now on the card's page has loaded and decoded (the page can redraw meanwhile), at most ms. */
 async function picReady(ms) {
   const end = performance.now() + ms;
@@ -1288,45 +1265,6 @@ async function picReady(ms) {
     if (!img || performance.now() > end) return;
     await new Promise((r) => setTimeout(r, 40));
   }
-}
-/** A copy of a picture that moves from one place to another above everything. The real picture stays hidden until the
- * copy has landed and the real one has loaded, then the copy fades into it, so a picture still loading never shows. */
-function fly(src, from, to, box, shrink) {
-  const f = document.createElement("img");
-  f.className = to.width > to.height ? "fly wide" : "fly"; f.alt = ""; f.src = src;
-  Object.assign(f.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px" });
-  document.body.append(f);
-  box.classList.add("hide-fly");
-  const at = (b) => `translate(${b.cx - to.left - to.width / 2}px,${b.cy - to.top - to.height / 2}px) rotate(${b.rot}deg) scale(${b.w / to.width},${b.h / to.height})`;
-  const steps = [{ transform: at(from) }, { transform: "none" }];
-  const a = f.animate(shrink ? steps.reverse() : steps, { duration: shrink ? 280 : 360, easing: shrink ? EASE_IN_OUT : EASE_OUT, fill: "forwards" });
-  const show = () => { box.classList.remove("hide-fly"); detailPic()?.classList.remove("hide-fly"); };
-  if (shrink) { const done = () => { f.remove(); show(); }; a.finished.then(done, done); return a; }
-  (async () => {
-    try { await a.finished; } catch { /* page closed */ }
-    await picReady(2500);
-    show();
-    if (!f.isConnected) return;
-    // the real picture is in place underneath by now; the copy fades out above it, so nothing dips
-    const out = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: 30, easing: "ease-out", fill: "forwards" });
-    out.finished.then(() => f.remove(), () => f.remove());
-  })();
-  return a;
-}
-/** Closing a card's page that grew from a picture: the picture shrinks back into its place. Returns false when it can't. */
-function shrinkBack() {
-  const g = grown; grown = null;
-  const box = detailPic(), sheet = $("#modal .sheet");
-  if (g?.fade && sheet && !still()) return fadeOut(sheet);
-  if (still() || !g || !box || !sheet || !g.pic.isConnected || S.modal?.kind !== g.kind) return false;
-  const from = picBox(g.pic), to = box.getBoundingClientRect();
-  const r = g.pic.getBoundingClientRect();
-  if (!r.width || r.bottom < 0 || r.top > innerHeight) return false;
-  $("#modal").classList.add("closing");
-  sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" });
-  $("#modal .shade")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, easing: EASE_IN_OUT, fill: "forwards" });
-  // the picture it grew from, so a card turned to its other side still lands as the picture on the page behind
-  return fly(g.pic.currentSrc || g.pic.src, from, to, box, true).finished;
 }
 /** Switching a card to its other side turns it over: a quarter turn, the other side loads, then it turns back in. */
 const FLIPS = new Set(["flipCard", "mFlip", "fFlip"]);
@@ -1618,7 +1556,6 @@ async function start() {
   try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
   try {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
-    S.prefs.anim = (await store.getPref("anim")) === "fade" ? "fade" : "fly";
     // price source: Cardmarket unless the person chose otherwise; an earlier "Show prices" off means off
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";

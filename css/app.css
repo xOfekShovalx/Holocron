@@ -462,11 +462,8 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 /* Twin Suns: two leaders and a base */
 .lb.lb3{grid-template-columns:1fr 1fr 1fr}
 @media (max-width:560px){.lb.lb3{grid-template-columns:1fr 1fr}.lb.lb3>div:last-child{grid-column:1/-1;width:50%;justify-self:center}}
-/* a card picture growing into its page, or shrinking back (js/app.js growIn, shrinkBack) */
-.fly{position:fixed;z-index:40;margin:0;object-fit:fill;border-radius:4.5%/3.3%;pointer-events:none;transform-origin:50% 50%;will-change:transform}
-.hide-fly{visibility:hidden}
+/* a card page fading out blocks taps until it has gone (js/app.js fadeOut) */
 #modal.closing{pointer-events:none}
-.fly.wide{border-radius:3.6%/5%}
 /* the Collection page: most valuable cards and how complete each set is */
 .bhead{align-items:center}.bhead h2{margin:14px 0}
 .grid.g3{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
