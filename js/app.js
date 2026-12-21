@@ -645,6 +645,8 @@ function renderModal() {
   root.querySelector(".sheet").scrollTop = keepScroll;
   if (focused && root.querySelector("#" + CSS.escape(focused))) { const e = $("#" + CSS.escape(focused)); e.focus(); try { if (e.value) e.setSelectionRange(e.value.length, e.value.length); } catch { /* not a text field */ } }
   applySizes(root);
+  // pictures the browser already has show at once, without the loading fade (a redrawn or turned card never blinks)
+  root.querySelectorAll(".cimg img, .mimg img").forEach((i) => { if (i.complete && i.naturalWidth) i.parentElement.classList.add("ready"); });
   queueMicrotask(() => { if (S.modal === m) prefetchOtherSide(m); });
 }
 const closeModal = () => {
@@ -1256,7 +1258,7 @@ async function picReady(ms) {
   const end = performance.now() + ms;
   for (;;) {
     const img = detailPic()?.querySelector("img");
-    if (img?.complete && img.naturalWidth) { await img.decode?.().catch(() => {}); return; }
+    if (img?.complete && img.naturalWidth) { img.parentElement.classList.add("ready"); await img.decode?.().catch(() => {}); return; }
     if (!img || performance.now() > end) return;
     await new Promise((r) => setTimeout(r, 40));
   }
@@ -1279,8 +1281,8 @@ function fly(src, from, to, box, shrink) {
     await picReady(2500);
     show();
     if (!f.isConnected) return;
-    // the real picture fades in over 0.2 s; the copy waits a moment, then fades out above it, so nothing dips
-    const out = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 120, easing: "ease-out", fill: "forwards" });
+    // the real picture is in place underneath by now; the copy fades out above it, so nothing dips
+    const out = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: 30, easing: "ease-out", fill: "forwards" });
     out.finished.then(() => f.remove(), () => f.remove());
   })();
   return a;
