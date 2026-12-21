@@ -218,7 +218,7 @@ export function install(x) {
     S.view.pages = pages;
     const page = Math.min(S.view.page || 0, pages - 1);
     const cols = S.view.pitch || [];
-    let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+    let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="fBinderMenu" aria-label="Binder options">⋮</button></div>
       ${valueChart(GAME, b.id)}
@@ -308,7 +308,7 @@ export function install(x) {
     const curve = Array(8).fill(0);
     for (const { c, n } of play) { const v = Number(c.cost); if (c.cost !== "" && c.cost != null && Number.isFinite(v)) curve[Math.min(7, Math.max(0, Math.floor(v)))] += n; }
     const cmax = Math.max(1, ...curve);
-    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="fDeckMenu" aria-label="Deck options">⋮</button></div>
       <div class="row mt8"><div class="w120" ${hero ? `data-act="fOpenDeckCard" data-k="${esc(d.hero)}"` : ""}>${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
         <div class="grow"><div class="muted">${esc(f.name)}${hero ? ` · ${esc(hero.name)}` : ""}</div>
@@ -414,7 +414,7 @@ export function install(x) {
 
   function viewBackup() {
     const v = S.view;
-    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Flesh and Blood backup &amp; restore</h2></div>
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Flesh and Blood backup &amp; restore</h2></div>
       <div class="panel"><h3 class="mt0">Export backup</h3>
         <p class="muted">Saves your Flesh and Blood binders and decks to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
         <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">

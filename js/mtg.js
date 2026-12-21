@@ -253,7 +253,7 @@ export function install(x) {
     const pages = Math.max(1, Math.ceil(cells.length / 9));
     S.view.pages = pages;
     const page = Math.min(S.view.page || 0, pages - 1);
-    let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+    let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
       ${valueChart("mtg", b.id)}
@@ -359,7 +359,7 @@ export function install(x) {
             : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="Remove">×</button>`}</div>`;
     };
     const groups = DECK_GROUPS.map((g) => [g, rows.filter((x) => mainType(x.c) === g).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name))]).filter(([, r]) => r.length);
-    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">⋮</button></div>
       ${six ? `<div class="row mt8"><div class="grow"><div class="muted">${esc(FN)} · colours <span class="mana">${ci}</span></div>
           <button class="txt" data-act="mDeckFormat">Change format</button></div></div>`
@@ -542,7 +542,7 @@ export function install(x) {
 
   function viewBackup() {
     const v = S.view;
-    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button><h2 class="m0">Magic backup &amp; restore</h2></div>
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Magic backup &amp; restore</h2></div>
       <div class="panel"><h3 class="mt0">Export backup</h3>
         <p class="muted">Saves your Magic binders and decks to one file (the Star Wars data has its own backup on the SWU side). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
         <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
