@@ -571,7 +571,7 @@ export function install(x) {
       let user = { ...R.user, decks: [...R.user.decks] }, added = 0;
       for (const s of SORCERY_STARTERS.filter((y) => m.chosen.has(y.id))) {
         const r = importSorceryDeck(s.list, R.db);
-        const d = { id: newId(), name: s.name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+        const d = { id: newId(), name: s.name.slice(0, 60), format: "precon", avatar: r.avatar, cards: r.cards };
         user.decks.push(d);
         if (m.owned) for (const [k, n] of [[d.avatar, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, R.db); added += n; }
       }
@@ -707,10 +707,10 @@ export function install(x) {
     soStarterGo: async (m) => {
       const s = SORCERY_STARTERS.find((y) => y.id === m.sid); if (!s) return;
       const r = importSorceryDeck(s.list, R.db);
-      const d = { id: newId(), name: s.name.slice(0, 60), avatar: r.avatar, cards: r.cards };
+      const d = { id: newId(), name: s.name.slice(0, 60), format: "precon", avatar: r.avatar, cards: r.cards };
       await commit({ ...R.user, decks: [d, ...R.user.decks] }, "add starting deck");
       S.view = { type: "deck", id: d.id }; render();
-      toast(`Added ${s.name}. ${s.source}. Precons have 36 spells and 16 sites, smaller than a Constructed deck.`);
+      toast(`Added ${s.name} as a Precon deck (36 spells, 16 sites). ${s.source}.`);
     },
     soDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     soDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },

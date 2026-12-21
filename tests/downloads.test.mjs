@@ -105,3 +105,21 @@ test("TCGplayer list: set codes only where TCGplayer has them", async () => {
   const [n, t] = L.listFile("tcg", "My deck", { game: "Flesh and Blood" }, [{ qty: 1, name: "Snatch (Red)", set: "WTR" }]);
   assert.equal(n, "My deck TCGplayer.txt"); assert.equal(t, "1 Snatch (Red) [WTR]\n");
 });
+
+test("Sorcery precons count as the Precon format (36 spells, 16 sites)", async () => {
+  const S2 = await import("../js/sorcery-logic.js");
+  assert.equal(S2.FORMATS.precon.spell, 36); assert.equal(S2.FORMATS.precon.atlas, 16);
+  assert.equal(S2.formatOf({ name: "Waveshaper (Beta Water precon)" }), "precon");
+  assert.equal(S2.formatOf({ name: "Waveshaper (Beta Water precon)", format: "constructed" }), "constructed");
+  assert.equal(S2.formatOf({ name: "My deck" }), "constructed");
+  assert.equal(S2.formatOf({ name: "My deck", format: "precon" }), "precon");
+});
+
+test("Sorcery precons saved before the Precon format switch over once", async () => {
+  const S2 = await import("../js/sorcery-logic.js");
+  const old = JSON.stringify({ format: "collector-sorcery", version: 1, binders: [], decks: [{ id: 1, name: "Waveshaper (Beta Water precon)", format: "constructed", avatar: null, cards: {} }, { id: 2, name: "Mine", format: "constructed", avatar: null, cards: {} }] });
+  const u = S2.decodeSorcery(old);
+  assert.equal(u.decks[0].format, "precon"); assert.equal(u.decks[1].format, "constructed");
+  const again = S2.decodeSorcery(S2.encodeSorcery({ binders: [], decks: [{ ...u.decks[0], format: "constructed" }] }));
+  assert.equal(again.decks[0].format, "constructed", "a later choice of Constructed is kept");
+});

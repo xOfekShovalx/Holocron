@@ -128,13 +128,13 @@ export function addToBinder(user, binderId, id, delta, db) {
 }
 
 // ---------------------------------------------------------------- saved data
-// {"format":"collector-sorcery","version":1,"binders":[{id,name,trade,sort,slots}],"decks":[{id,name,avatar,cards}]}
+// {"format":"collector-sorcery","version":1,"binders":[{id,name,trade,sort,slots}],"decks":[{id,name,format,pf,avatar,cards}]} (pf: saved since the Precon format)
 const clip = (s, n) => String(s ?? "").slice(0, n);
 export function encodeSorcery(u) {
   return JSON.stringify({
     format: "collector-sorcery", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
-    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: formatOf(d), avatar: d.avatar, cards: d.cards })),
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: formatOf(d), pf: 1, avatar: d.avatar, cards: d.cards })),
   });
 }
 export function decodeSorcery(text) {
@@ -147,7 +147,9 @@ export function decodeSorcery(text) {
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 100).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
     }, b)),
     decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
-      id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: formatOf(d), avatar: typeof d.avatar === "string" && d.avatar.length < 100 ? d.avatar : null,
+      id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck",
+      // Saved before the Precon format existed (no pf): a starting deck was stored as Constructed, so it becomes Precon.
+      format: !d.pf && d.format !== "limited" && PRECON_NAME.test(String(d.name || "")) ? "precon" : formatOf(d), avatar: typeof d.avatar === "string" && d.avatar.length < 100 ? d.avatar : null,
       cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 100 && Number(n) > 0).slice(0, 400).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)])),
     })),
   };
@@ -235,8 +237,12 @@ export const COPIES = { Ordinary: 4, Exceptional: 3, Elite: 2, Unique: 1 };
 export const FORMATS = {
   constructed: { name: "Constructed", spell: 60, atlas: 30, rarity: true },
   limited: { name: "Limited (Sealed or Draft)", short: "Limited", spell: 24, atlas: 12, rarity: false },
+  // The official Beta precons: 1 avatar, 36 spells and 16 sites, played as they come out of the box.
+  precon: { name: "Precon (official starter deck)", short: "Precon", spell: 36, atlas: 16, rarity: true },
 };
-export const formatOf = (d) => (FORMATS[d?.format] ? d.format : "constructed");
+const PRECON_NAME = /\(Beta (Air|Earth|Fire|Water) precon\)$/;
+/** A deck's format; a deck with none and a precon's name counts as Precon. */
+export const formatOf = (d) => (FORMATS[d?.format] ? d.format : PRECON_NAME.test(d?.name || "") ? "precon" : "constructed");
 export const copiesAllowed = (c, fmt = "constructed") => (FORMATS[fmt]?.rarity === false ? 99 : COPIES[c.rarity] ?? 4);
 export function deckCounts(d, db) {
   let spellbook = 0, atlas = 0;
