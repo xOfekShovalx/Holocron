@@ -480,3 +480,6 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 @keyframes barin{from{transform:scaleX(0)}}
 .grid.g3 .qty{top:4px;bottom:auto}
 #modal .detail-img img,#modal .mdetail img{transition:none} /* the card page's picture appears under the moving copy or mid-turn, so it needs no fade of its own */
+/* Android paints a blue square over anything tapped; the card animations and buttons give their own feedback instead */
+html{-webkit-tap-highlight-color:transparent}
+.btn:active,.icon:active,.txt:active,.chip:active{opacity:.7}
