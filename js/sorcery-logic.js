@@ -1,5 +1,5 @@
 import { withCover } from "./covers.js";
-import { ourList, ourGroups } from "./logic.js";
+import { ourList, ourGroups, tcgTag, fromTcgSet } from "./logic.js";
 // The Collector, Sorcery: Contested Realm side: card data, owned cards, binder sorting and layout, decks.
 // No DOM here, so it runs under node for tests.
 
@@ -171,9 +171,9 @@ function names(db) {
 /** "3 Apprentice Wizard", "3x Apprentice Wizard (foil)", "Apprentice Wizard" -> {n, card, foil}. */
 function parseLine(line, db) {
   const m = /^(\d+)\s*x?\s+(.+)$/i.exec(line) || [null, "1", line];
-  let name = m[2].trim(), foil = false;
+  let [name, tag] = tcgTag(m[2].trim()), foil = false; // TCGplayer's "[B]" names the set (Beta)
   name = name.replace(/\s*[([]?\b(foil)\b[)\]]?\s*$/i, () => { foil = true; return ""; }).replace(/\s*\([^)]*\)\s*$/, "").trim();
-  return { n: Math.max(1, Math.min(999, parseInt(m[1], 10))), c: names(db).get(name.toLowerCase()) || null, foil, label: m[2] };
+  return { n: Math.max(1, Math.min(999, parseInt(m[1], 10))), c: names(db).get(name.toLowerCase()) || null, foil, label: m[2], set: tag ? fromTcgSet(tag) : "" };
 }
 const keyFor = (c, foil) => (foil ? c.prints.find((p) => p.finish === "f")?.key : null) || c.def;
 
@@ -223,7 +223,7 @@ export function importSorceryCollection(text, db, parseCsv) {
     const line = raw.trim();
     if (!line || /^[A-Za-z ]+\s*(\(\d+\))?:?$/.test(line) && !names(db).get(line.toLowerCase())) continue; // section headers
     const x = parseLine(line, db);
-    take(x.n, x.c, x.foil, x.label);
+    take(x.n, x.c, x.foil, x.label, x.set);
   }
   return out;
 }
@@ -302,7 +302,7 @@ export function importSorceryDeck(text, db) {
     const x = parseLine(line, db);
     if (!x.c) { out.unmatched.push({ label: x.label, count: x.n }); continue; }
     if (x.c.avatar) { out.avatar = x.c.def; continue; }
-    const k = keyFor(x.c, x.foil);
+    const k = x.set ? printFor(db, x.c, x.foil, x.set) : keyFor(x.c, x.foil);
     out.cards[k] = Math.min(99, (out.cards[k] || 0) + x.n);
   }
   return out;

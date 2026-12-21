@@ -1,5 +1,5 @@
 import { withCover } from "./covers.js";
-import { ourList, ourGroups, plural } from "./logic.js";
+import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -249,6 +249,7 @@ const finishOf = (v) => { v = String(v ?? "").trim().toLowerCase(); return /etch
 
 function mtgFind(db, { name, set, num }) {
   set = String(set || "").trim().toLowerCase(); num = String(num || "").trim();
+  if (set === "list") set = "plst"; // TCGplayer's code for The List
   const want = name ? String(name).trim().toLowerCase() : "";
   if (set && num) {
     for (const n of [num, num.replace(/^0+(?=\d)/, "")]) {
@@ -501,7 +502,9 @@ export function importMtgDeck(text, db, parseCsv) {
     if (/^(maybeboard|considering|tokens?|attractions?|stickers?)( \(\d+\))?:?$/i.test(l)) { section = "skip"; continue; }
     if (section === "skip") continue;
     const tagged = /\[[^\]]*commander[^\]]*\]|\*CMDR\*/i.test(l);
-    const clean = l.replace(/\s*\[[^\]]*\]\s*/g, " ").replace(/\s*\*CMDR\*\s*/i, " ").replace(/\s*\^[^^]*\^\s*/g, " ").trim();
+    // a TCGplayer list's set tag, "4 Lightning Bolt [M10]", is kept as the set; other [tags] are categories and go
+    const [bare, code] = tcgTag(l), isSet = code && !/[([]/.test(bare) && (db.set.has(code.toLowerCase()) || code === "LIST");
+    const clean = (isSet ? `${bare} (${code})` : l).replace(/\s*\[[^\]]*\]\s*/g, " ").replace(/\s*\*CMDR\*\s*/i, " ").replace(/\s*\^[^^]*\^\s*/g, " ").trim();
     if (tagged || section === "cmd") cmdText.push(clean);
     else if (section === "side") side.push(clean);
     else { mainText.push(clean); blocks.at(-1).push(clean); }

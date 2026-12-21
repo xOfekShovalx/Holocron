@@ -251,6 +251,13 @@ const TCG = {
   "Sorcery: Contested Realm": W("A B ART GT SCRDL"),
 };
 const TCG_SET = { PLST: "LIST", Alpha: "A", Beta: "B", "Arthurian Legends": "ART", Gothic: "GT", Dragonlord: "SCRDL" };
+/** Our set for a TCGplayer code where the two differ (the reverse of TCG_SET), else the code itself. */
+export const fromTcgSet = (code) => Object.entries(TCG_SET).find(([, v]) => v === code)?.[0] || code;
+/** A TCGplayer list line's set tag: "Snatch (Red) [WTR]" gives ["Snatch (Red)", "WTR"]; a line without one comes back with "". */
+export function tcgTag(s) {
+  const m = /^(.*?)\s*\[([A-Za-z0-9]{1,6})\]\s*$/.exec(String(s ?? ""));
+  return m ? [m[1], m[2].toUpperCase()] : [String(s ?? ""), ""];
+}
 /** "4 Card Name [SET]" lines for TCGplayer's Mass Entry, same name and set added up. A row may carry tcgName when TCGplayer spells the name its own way. */
 export function tcgTxt(game, rows) {
   const codes = TCG[game] || new Set(), n = new Map();
@@ -678,9 +685,10 @@ function swuFind(db, set, num, foil) {
   if (c && foil && !c.foil && db.byId.get(c.id + "F")) c = db.byId.get(c.id + "F");
   return c || null;
 }
-function swuByName(db, name) {
-  const ps = db.byIdentity.get(name.trim().toLowerCase().replace(/\s+-\s+/, ", "));
-  return ps ? ps.find((p) => p.variant === "Normal") || ps[0] : null;
+function swuByName(db, name, set) {
+  let ps = db.byIdentity.get(name.trim().toLowerCase().replace(/\s+-\s+/, ", "));
+  if (ps && set) ps = ps.filter((p) => p.set === set);
+  return ps?.length ? ps.find((p) => p.variant === "Normal") || ps[0] : null;
 }
 
 function swuCollect(items) {
@@ -731,11 +739,12 @@ function swuText(text, db) {
     if ((m = /^(\d+)\s*x?\s+(.+)$/i.exec(line))) { count = Number(m[1]); line = m[2]; }
     else if ((m = /^(.+?)\s+x\s*(\d+)$/i.exec(line))) { count = Number(m[2]); line = m[1]; }
     count = Math.min(999, count);
-    let card = null;
+    let card = null, tag;
+    [line, tag] = tcgTag(line); // TCGplayer's "Name - Subtitle [SOR]": the set picks the printing
     const foil = /\bfoil\b/i.test(line);
     if ((m = /^([A-Z0-9]{2,5})[_ ](\d+[A-Z]?)$/i.exec(line))) card = swuFind(db, m[1], m[2], foil);
     else if ((m = /\(([A-Z0-9]{2,5}) (\d+[A-Z]?)[,)]/i.exec(line))) card = swuFind(db, m[1], m[2], foil) || swuByName(db, line.slice(0, m.index));
-    else card = swuByName(db, line);
+    else card = (tag && swuByName(db, line, tag)) || swuByName(db, line);
     items.push({ card, count, label: line });
   }
   if (!items.length) throw new Error("No cards found in this list");

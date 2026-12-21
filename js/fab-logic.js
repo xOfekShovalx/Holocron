@@ -1,5 +1,5 @@
 import { withCover } from "./covers.js";
-import { ourList, ourGroups, plural } from "./logic.js";
+import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // The Collector, Flesh and Blood side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -202,7 +202,7 @@ function fabNames(db) {
   return (db._names = m);
 }
 /** The printing key for one import line, or null. */
-export function fabFind(db, { name, pitch, id, foil = "S", edition = "" }) {
+export function fabFind(db, { name, pitch, id, foil = "S", edition = "", set = "" }) {
   const want = String(name || "").trim().toLowerCase();
   const p = PITCH_WORDS[String(pitch ?? "").trim().toLowerCase()] ?? null;
   const pick = (prints) => {
@@ -223,6 +223,8 @@ export function fabFind(db, { name, pitch, id, foil = "S", edition = "" }) {
   if (p == null && new Set(cards.map((c) => c.pitch)).size > 1) return null; // red, yellow and blue: which one isn't clear
   const c = cards[0];
   if (!c) return null;
+  const inSet = set ? c.prints.filter((x) => x.key.toUpperCase().startsWith(String(set).toUpperCase())) : [];
+  if (inSet.length) return inSet.some((x) => x.key === c.def) && foil === "S" && !edition ? c.def : pick(inSet);
   if (foil === "S" && !edition) return c.def;
   return pick(c.prints);
 }
@@ -278,12 +280,12 @@ export function importFabCollection(text, db, parseCsv) {
     const line = raw.trim();
     if (!line || /^(\/\/|#)/.test(line)) continue;
     const m = /^(\d+)\s*x?\s+(.+)$/i.exec(line) || [null, "1", line];
-    let rest = m[2], foil = "S", edition = "", pitch = null, id = null;
+    let [rest, set] = tcgTag(m[2]), foil = "S", edition = "", pitch = null, id = null;
     rest = rest.replace(/\b(gold cold foil|cold foil|rainbow foil|rainbow|foil)\b/i, (w) => { foil = foilOf(w); return ""; });
     rest = rest.replace(/\b(1st edition|first edition|unlimited|alpha)\b/i, (w) => { edition = editionOf(w); return ""; });
     rest = rest.replace(/\b([A-Z0-9]{3}\d{3})\b/, (w) => { id = w; return ""; });
     rest = rest.replace(/\(?\b(red|yellow|blue)\b\)?\s*$/i, (_, w) => { pitch = w; return ""; }).replace(/[\[\]()]/g, " ").replace(/\s+/g, " ").trim();
-    take({ name: rest, pitch, id, qty: m[1], foil, edition }, line.replace(/^\d+\s*x?\s+/i, ""));
+    take({ name: rest, pitch, id, qty: m[1], foil, edition, set }, line.replace(/^\d+\s*x?\s+/i, ""));
   }
   return out;
 }
@@ -410,9 +412,9 @@ export function importFabDeck(text, db) {
     m = /^(\d+)\s*x?\s+(.+)$/i.exec(line);
     if (!m) continue;
     const n = Math.min(99, parseInt(m[1], 10));
-    let name = m[2], pitch = null;
+    let [name, set] = tcgTag(m[2]), pitch = null;
     name = name.replace(/\s*\((red|yellow|blue)\)\s*$/i, (_, w) => { pitch = w; return ""; }).trim();
-    const k = fabFind(db, { name, pitch });
+    const k = fabFind(db, { name, pitch, set });
     const c = k && db.cardOf(k);
     if (!c) { out.unmatched.push({ label: m[2], count: n }); continue; }
     if (c.hero) { out.hero = k; continue; }
