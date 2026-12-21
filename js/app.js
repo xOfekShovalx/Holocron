@@ -641,13 +641,14 @@ function renderModal() {
   const body = MODALS[m.kind](m);
   const keepScroll = root.querySelector(".sheet")?.scrollTop || 0;
   const focused = document.activeElement?.id;
-  root.innerHTML = `<div class="back" data-act="backdrop"><div class="sheet" role="dialog" aria-modal="true">${body}</div></div>`;
+  root.innerHTML = `<div class="shade"></div><div class="back" data-act="backdrop"><div class="sheet" role="dialog" aria-modal="true">${body}</div></div>`;
   root.querySelector(".sheet").scrollTop = keepScroll;
   if (focused && root.querySelector("#" + CSS.escape(focused))) { const e = $("#" + CSS.escape(focused)); e.focus(); try { if (e.value) e.setSelectionRange(e.value.length, e.value.length); } catch { /* not a text field */ } }
   applySizes(root);
   // pictures the browser already has show at once, without the loading fade (a redrawn or turned card never blinks)
   root.querySelectorAll(".cimg img, .mimg img").forEach((i) => { if (i.complete && i.naturalWidth) i.parentElement.classList.add("ready"); });
-  queueMicrotask(() => { if (S.modal === m) prefetchOtherSide(m); });
+  // later, so the work never lands in the middle of the card growing into its page
+  setTimeout(() => { if (S.modal === m) prefetchOtherSide(m); }, 600);
 }
 const closeModal = () => {
   const shrink = S.modal ? shrinkBack() : false;
@@ -1160,8 +1161,11 @@ document.addEventListener("click", (e) => {
   // a card picture tapped with no dialog open: the picture grows into the card's page
   const pic = S.modal ? null : el.tagName === "IMG" ? el : el.querySelector("img");
   const from = pic?.complete && pic.naturalWidth ? picBox(pic) : null;
+  const picking = S.modal && PICKS.has(el.dataset.act);
   fn(el, e);
   if (from && S.modal) growIn(pic, from);
+  // choosing another version on a card's page goes back up to the picture, so the chosen version shows
+  if (picking && S.modal) $("#modal .sheet")?.scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" });
 });
 
 const ICON_BACK = `<button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>`;
@@ -1249,8 +1253,9 @@ function growIn(pic, from) {
   if (!to.width || !to.height || to.top > innerHeight) return;
   grown = { pic, kind: S.modal.kind };
   fly(pic.currentSrc || pic.src, from, to, box, false);
-  sheet.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: EASE_OUT });
-  $("#modal .back")?.animate([{ backgroundColor: "#0000" }, { backgroundColor: "#000a" }], { duration: 320, easing: "ease-out" });
+  // only opacity and movement, which the phone's graphics chip does by itself, so nothing waits on the page
+  sheet.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 60, easing: "ease-out", fill: "backwards" });
+  $("#modal .shade")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
 }
 const EASE_OUT = "cubic-bezier(.22,1,.36,1)", EASE_IN_OUT = "cubic-bezier(.45,0,.2,1)";
 /** Waits until the picture now on the card's page has loaded and decoded (the page can redraw meanwhile), at most ms. */
@@ -1267,13 +1272,13 @@ async function picReady(ms) {
  * copy has landed and the real one has loaded, then the copy fades into it, so a picture still loading never shows. */
 function fly(src, from, to, box, shrink) {
   const f = document.createElement("img");
-  f.className = to.width > to.height ? "fly wide" : "fly"; f.alt = ""; f.decoding = "sync"; f.src = src;
+  f.className = to.width > to.height ? "fly wide" : "fly"; f.alt = ""; f.src = src;
   Object.assign(f.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px" });
   document.body.append(f);
   box.classList.add("hide-fly");
   const at = (b) => `translate(${b.cx - to.left - to.width / 2}px,${b.cy - to.top - to.height / 2}px) rotate(${b.rot}deg) scale(${b.w / to.width},${b.h / to.height})`;
   const steps = [{ transform: at(from) }, { transform: "none" }];
-  const a = f.animate(shrink ? steps.reverse() : steps, { duration: shrink ? 300 : 420, easing: shrink ? EASE_IN_OUT : EASE_OUT, fill: "forwards" });
+  const a = f.animate(shrink ? steps.reverse() : steps, { duration: shrink ? 280 : 360, easing: shrink ? EASE_IN_OUT : EASE_OUT, fill: "forwards" });
   const show = () => { box.classList.remove("hide-fly"); detailPic()?.classList.remove("hide-fly"); };
   if (shrink) { const done = () => { f.remove(); show(); }; a.finished.then(done, done); return a; }
   (async () => {
@@ -1297,12 +1302,14 @@ function shrinkBack() {
   if (!r.width || r.bottom < 0 || r.top > innerHeight) return false;
   $("#modal").classList.add("closing");
   sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" });
-  $("#modal .back")?.animate([{ backgroundColor: "#000a" }, { backgroundColor: "#0000" }], { duration: 300, easing: EASE_IN_OUT, fill: "forwards" });
+  $("#modal .shade")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, easing: EASE_IN_OUT, fill: "forwards" });
   // the picture it grew from, so a card turned to its other side still lands as the picture on the page behind
   return fly(g.pic.currentSrc || g.pic.src, from, to, box, true).finished;
 }
 /** Switching a card to its other side turns it over: a quarter turn, the other side loads, then it turns back in. */
 const FLIPS = new Set(["flipCard", "mFlip", "fFlip"]);
+/** Choosing another version on an open card page, in every game. */
+const PICKS = new Set(["openCard", "mPrint", "fPrint", "soPrint"]);
 let flipping = false;
 async function flipTurn(swap) {
   const a = detailPic();

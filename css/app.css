@@ -102,7 +102,8 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 .more{display:block;margin:16px auto;color:var(--dim)}
 
 /* modal / sheet */
-#modal .back{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#modal .shade{position:fixed;inset:0;background:#000a;z-index:20}
+#modal .back{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
 #modal .sheet{background:var(--s1);width:min(720px,100%);max-height:92vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + var(--safe-b))}
 @media(min-width:760px){#modal .back{align-items:center}#modal .sheet{border-radius:22px;max-height:88vh}}
 .sheet h2{margin-top:0}
@@ -462,7 +463,7 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 .lb.lb3{grid-template-columns:1fr 1fr 1fr}
 @media (max-width:560px){.lb.lb3{grid-template-columns:1fr 1fr}.lb.lb3>div:last-child{grid-column:1/-1;width:50%;justify-self:center}}
 /* a card picture growing into its page, or shrinking back (js/app.js growIn, shrinkBack) */
-.fly{position:fixed;z-index:40;margin:0;object-fit:fill;border-radius:4.5%/3.3%;pointer-events:none;transform-origin:50% 50%;will-change:transform;box-shadow:0 10px 30px #0008}
+.fly{position:fixed;z-index:40;margin:0;object-fit:fill;border-radius:4.5%/3.3%;pointer-events:none;transform-origin:50% 50%;will-change:transform}
 .hide-fly{visibility:hidden}
 #modal.closing{pointer-events:none}
 .fly.wide{border-radius:3.6%/5%}
