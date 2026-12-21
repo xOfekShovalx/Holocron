@@ -16,6 +16,7 @@ body.hidebar #top{margin-top:calc(-1 * var(--toph,64px))}
 .top-actions{display:flex;gap:6px;align-items:center}
 .txt{color:var(--pri);font-weight:600;padding:10px 12px;border-radius:10px;min-height:44px}
 .icon{font-size:22px;width:44px;height:44px;border-radius:22px}
+.icon.gear{display:inline-flex;align-items:center;justify-content:center}.icon.gear svg{width:24px;height:24px;display:block}
 .icon:hover,.txt:hover{background:var(--s2)}
 #main{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:0 12px 96px;position:relative}
 #nav{display:flex;background:var(--s1);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
