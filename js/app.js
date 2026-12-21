@@ -645,6 +645,7 @@ function renderModal() {
   root.querySelector(".sheet").scrollTop = keepScroll;
   if (focused && root.querySelector("#" + CSS.escape(focused))) { const e = $("#" + CSS.escape(focused)); e.focus(); try { if (e.value) e.setSelectionRange(e.value.length, e.value.length); } catch { /* not a text field */ } }
   applySizes(root);
+  queueMicrotask(() => { if (S.modal === m) prefetchOtherSide(m); });
 }
 const closeModal = () => {
   const shrink = S.modal ? shrinkBack() : false;
@@ -1246,21 +1247,41 @@ function growIn(pic, from) {
   if (!to.width || !to.height || to.top > innerHeight) return;
   grown = { pic, kind: S.modal.kind };
   fly(pic.currentSrc || pic.src, from, to, box, false);
-  sheet.animate([{ opacity: 0, transform: "translateY(28px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
-  $("#modal .back")?.animate([{ backgroundColor: "#0000" }, { backgroundColor: "#000a" }], { duration: 260 });
+  sheet.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: EASE_OUT });
+  $("#modal .back")?.animate([{ backgroundColor: "#0000" }, { backgroundColor: "#000a" }], { duration: 320, easing: "ease-out" });
 }
-/** A copy of a picture that moves from one place to another above everything; box stays hidden until it lands. */
+const EASE_OUT = "cubic-bezier(.22,1,.36,1)", EASE_IN_OUT = "cubic-bezier(.45,0,.2,1)";
+/** Waits until the picture now on the card's page has loaded and decoded (the page can redraw meanwhile), at most ms. */
+async function picReady(ms) {
+  const end = performance.now() + ms;
+  for (;;) {
+    const img = detailPic()?.querySelector("img");
+    if (img?.complete && img.naturalWidth) { await img.decode?.().catch(() => {}); return; }
+    if (!img || performance.now() > end) return;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+}
+/** A copy of a picture that moves from one place to another above everything. The real picture stays hidden until the
+ * copy has landed and the real one has loaded, then the copy fades into it, so a picture still loading never shows. */
 function fly(src, from, to, box, shrink) {
   const f = document.createElement("img");
-  f.className = to.width > to.height ? "fly wide" : "fly"; f.alt = ""; f.src = src;
+  f.className = to.width > to.height ? "fly wide" : "fly"; f.alt = ""; f.decoding = "sync"; f.src = src;
   Object.assign(f.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px" });
   document.body.append(f);
   box.classList.add("hide-fly");
   const at = (b) => `translate(${b.cx - to.left - to.width / 2}px,${b.cy - to.top - to.height / 2}px) rotate(${b.rot}deg) scale(${b.w / to.width},${b.h / to.height})`;
   const steps = [{ transform: at(from) }, { transform: "none" }];
-  const a = f.animate(shrink ? steps.reverse() : steps, { duration: shrink ? 240 : 340, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-  const done = () => { f.remove(); box.classList.remove("hide-fly"); };
-  a.finished.then(done, done);
+  const a = f.animate(shrink ? steps.reverse() : steps, { duration: shrink ? 300 : 420, easing: shrink ? EASE_IN_OUT : EASE_OUT, fill: "forwards" });
+  const show = () => { box.classList.remove("hide-fly"); detailPic()?.classList.remove("hide-fly"); };
+  if (shrink) { const done = () => { f.remove(); show(); }; a.finished.then(done, done); return a; }
+  (async () => {
+    try { await a.finished; } catch { /* page closed */ }
+    await picReady(2500);
+    show();
+    if (!f.isConnected) return;
+    const out = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" });
+    out.finished.then(() => f.remove(), () => f.remove());
+  })();
   return a;
 }
 /** Closing a card's page that grew from a picture: the picture shrinks back into its place. Returns false when it can't. */
@@ -1272,8 +1293,8 @@ function shrinkBack() {
   const r = g.pic.getBoundingClientRect();
   if (!r.width || r.bottom < 0 || r.top > innerHeight) return false;
   $("#modal").classList.add("closing");
-  sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
-  $("#modal .back")?.animate([{ backgroundColor: "#000a" }, { backgroundColor: "#0000" }], { duration: 240, fill: "forwards" });
+  sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" });
+  $("#modal .back")?.animate([{ backgroundColor: "#000a" }, { backgroundColor: "#0000" }], { duration: 300, easing: EASE_IN_OUT, fill: "forwards" });
   const img = box.querySelector("img");
   return fly(img?.currentSrc || img?.src || g.pic.src, from, to, box, true).finished;
 }
@@ -1284,19 +1305,29 @@ async function flipTurn(swap) {
   const a = detailPic();
   if (still() || !a || flipping) { swap(); return; }
   flipping = true;
-  const turn = (x, y) => [{ transform: `perspective(1200px) rotateY(${x}deg)` }, { transform: `perspective(1200px) rotateY(${y}deg)` }];
+  const turn = (x, y) => [{ transform: `perspective(1400px) rotateY(${x}deg)` }, { transform: `perspective(1400px) rotateY(${y}deg)` }];
   try {
-    await a.animate(turn(0, 90), { duration: 150, easing: "ease-in", fill: "forwards" }).finished;
+    await a.animate(turn(0, 90), { duration: 200, easing: "cubic-bezier(.55,0,.75,.3)", fill: "forwards" }).finished;
     swap();
     const b = detailPic();
     if (!b) return;
-    const back = b.animate(turn(-90, 0), { duration: 190, easing: "ease-out", fill: "backwards" });
+    const back = b.animate(turn(-90, 0), { duration: 280, easing: EASE_OUT, fill: "backwards" });
     back.pause();
-    const img = b.querySelector("img");
-    if (img && !img.complete) await Promise.race([new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); }), new Promise((r) => setTimeout(r, 700))]);
+    await picReady(1500); // the other side was fetched when the card opened, so this is usually at once
     back.play();
     await back.finished;
   } catch { /* the dialog closed mid-turn */ } finally { flipping = false; }
+}
+/** Fetches the other side of the card on an open card page in the background, so turning it over never waits. */
+const prefetched = new Set();
+function prefetchOtherSide(m) {
+  if (!$("#modal [data-act=flipCard], #modal [data-act=mFlip], #modal [data-act=fFlip]")) return;
+  let html;
+  try { html = MODALS[m.kind]({ ...m, back: !m.back }); } catch { return; }
+  const src = new DOMParser().parseFromString(html, "text/html").querySelector(".detail-img img, .mdetail img")?.getAttribute("src");
+  if (!src || prefetched.has(src)) return;
+  prefetched.add(src);
+  const i = new Image(); i.decoding = "async"; i.src = src;
 }
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
