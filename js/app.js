@@ -1205,11 +1205,11 @@ function viewCollection() {
   const tile = (id, extra, line) => `<div class="tile" data-act="${a.open}" data-id="${esc(id)}"><div class="rel">${a.img(id)}${extra}</div><div class="nm">${line}</div></div>`;
   let html = head + `<p class="muted">${plural(copies, "card")} · ${plural(slots.length, "printing")}${S.prefs.priceSrc === "off" ? "" : ` · <span class="ok">${totalText(eur, usd)}</span>`}</p>`;
   html += `<h3>Most valuable</h3>` + (top.length
-    ? `<div class="grid g3">${top.map((x, i) => tile(x.id, x.qty > 1 ? `<span class="qty">x${x.qty}</span>` : "", `<b class="ok">${tag(x.id)}</b> ${i + 1}. ${esc(a.name(x.id))}`)).join("")}</div>${ready ? "" : `<p class="small muted">Loading prices…</p>`}`
+    ? `<div class="grid g3">${top.map((x, i) => tile(x.id, `${x.qty > 1 ? `<span class="qty">x${x.qty}</span>` : ""}<span class="pbadge">${tag(x.id)}</span>`, `${i + 1}. ${esc(a.name(x.id))}`)).join("")}</div>${ready ? "" : `<p class="small muted">Loading prices…</p>`}`
     : `<p class="muted">${ready ? "No priced cards in your binders yet." : "Loading prices…"}</p>`);
   html += `<h3>Sets</h3><p class="small muted">Different cards you own from each set. Any version counts: normal, foil and special art.</p>`;
   html += `<div class="csets ${v.anim ? "anim" : ""}">` + sets.map((s) => {
-    const pct = Math.floor((s.have / s.total) * 100), on = v.open === s.code, done = s.have === s.total;
+    const p = (s.have / s.total) * 100, pct = p < 1 ? "under 1" : Math.floor(p), on = v.open === s.code, done = s.have === s.total;
     let out = `<button class="cset ${done ? "done" : ""} ${on ? "on" : ""}" data-act="collSet" data-s="${esc(s.code)}" aria-expanded="${on}">
       <span class="row"><span class="grow t">${esc(s.name)}</span><span class="stat"><b>${s.have}</b> / ${s.total}</span></span>
       <span class="cbar"><span data-w="${s.have ? Math.max(1, (s.have / s.total) * 100).toFixed(1) : 0}"></span></span>
