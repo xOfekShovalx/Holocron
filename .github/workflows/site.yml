@@ -79,18 +79,20 @@ jobs:
         run: |
           mkdir -p aspects swu-icons
           if curl -sfL --max-time 60 -o swu-icons/icons.zip "https://cdn.svc.asmodee.net/production-payload-swu/media/Aspect_Icons.zip"; then
-            unzip -oq swu-icons/icons.zip -d swu-icons
+            unzip -oq swu-icons/icons.zip -d swu-icons || true
+            # the zip stores its files with no read permission
+            chmod -R u+rwX swu-icons
             for a in Vigilance Command Aggression Cunning Heroism Villainy; do
               src=$(find swu-icons -iname "*Aspects_${a}.png" | head -1)
               [ -n "$src" ] || { echo "::warning::$a icon missing"; continue; }
               out="aspects/$(echo "$a" | tr '[:upper:]' '[:lower:]').png"
-              convert "$src" -resize 96x96 -strip "$out" 2>/dev/null || cp "$src" "$out"
+              convert "$src" -resize 96x96 -strip "$out" 2>/dev/null || cp "$src" "$out" || echo "::warning::$a icon not copied"
             done
           else
             echo "::warning::Aspect icons not fetched"
           fi
           rm -rf swu-icons
-          ls -la aspects
+          ls -la aspects || true
       - name: Fetch the Magic mana symbols from Scryfall
         # official symbol pictures for costs, colour filters and deck colours; a failure here only means the app
         # shows {W}, {2} and so on as text
