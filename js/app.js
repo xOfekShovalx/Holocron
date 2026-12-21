@@ -492,7 +492,7 @@ function tabDecks() {
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
       return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        ${l ? `<span class="dbg wide" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
+        ${l ? deckBg(l) : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${plural(s.main, "card")}${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
         ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
@@ -1209,6 +1209,12 @@ function startBinderDrag(e, pocket) {
 
 /** Swiping a deck to the right shows its Delete button; a swipe back, or a tap, hides it. Up and down still scroll. */
 const SWIPE_OPEN = 104;
+/** The banner behind a Star Wars deck row: the leader's deployed side (portrait, full-width art), or the front's art side when there is no back picture. */
+function deckBg(l) {
+  const back = l.backImage && !l.image.startsWith("https://cdn.svc.asmodee.net/");
+  return `<span class="dbg ${back ? "back" : "wide"}" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(back ? l.backImage : l.image)}" alt=""></span>`;
+}
+
 function startDeckSwipe(e, row) {
   const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId, base = row.classList.contains("open") ? SWIPE_OPEN : 0;
   let mode = null, dx = base;
