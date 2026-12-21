@@ -29,6 +29,11 @@ export function completion(sets, prints, owned) {
   return out;
 }
 
+/** Sets with the most complete first; sets equally complete keep their order (newest first). */
+export function byProgress(sets) {
+  return [...sets].sort((a, b) => b.have / b.total - a.have / a.total);
+}
+
 /** Copies of each printing across all binders: [[slot id, copies]]. */
 export function allSlots(binders) {
   const q = new Map();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { completion, mostValuable } from "../js/collection.js";
+import { completion, mostValuable, byProgress } from "../js/collection.js";
 
 const sets = [{ code: "B", name: "Newer" }, { code: "A", name: "Older" }, { code: "C", name: "Unowned" }];
 const prints = [
@@ -28,4 +28,9 @@ test("most valuable: one copy's price, all binders together, no prices left out"
   const r = mostValuable(binders, (id) => price[id], 10);
   assert.deepEqual(r, [{ id: "x", qty: 3, v: 10 }, { id: "y", qty: 4, v: 3 }]);
   assert.equal(mostValuable(binders, (id) => price[id], 1).length, 1);
+});
+
+test("sets sort with the most complete first, ties keep their order", () => {
+  const r = byProgress([{ code: "A", have: 1, total: 10 }, { code: "B", have: 5, total: 10 }, { code: "C", have: 1, total: 10 }, { code: "D", have: 2, total: 2 }]);
+  assert.deepEqual(r.map((s) => s.code), ["D", "B", "A", "C"]);
 });

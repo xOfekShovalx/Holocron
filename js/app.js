@@ -6,7 +6,7 @@ import {
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
-import { completion, mostValuable, allSlots } from "./collection.js";
+import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
 import { install as installSorcery } from "./sorcery.js";
@@ -1199,10 +1199,10 @@ function viewCollection() {
     const owned = new Set(slots.map(([id]) => a.keyOf(id)));
     collMemo = { user: a.user, db: a.db, sets: completion(a.sets, a.prints(), owned) };
   }
-  const sets = collMemo.sets;
+  const sets = byProgress(collMemo.sets);
   let eur = 0, usd = 0, copies = 0;
   for (const [id, q] of slots) { const [e, u] = a.price(id); eur += (e || 0) * q; usd += (u || 0) * q; copies += q; }
-  const one = (id) => { const p = a.price(id); return p[k] ?? p[1 - k]; };
+  const one = (id) => a.price(id)[k]; // one currency only: cards without a price in it are left out of the ranking
   const tag = a.tag || ((id) => priceTag(...a.price(id)));
   const top = mostValuable(a.user.binders, one, 10);
   const tile = (id, extra, line) => `<div class="tile" data-act="${a.open}" data-id="${esc(id)}"><div class="rel">${a.img(id)}${extra}</div><div class="nm">${line}</div></div>`;
@@ -1210,7 +1210,7 @@ function viewCollection() {
   html += `<h3>Most valuable</h3>` + (top.length
     ? `<div class="grid g3">${top.map((x, i) => tile(x.id, `${x.qty > 1 ? `<span class="qty">x${x.qty}</span>` : ""}<span class="pbadge">${tag(x.id)}</span>`, `${i + 1}. ${esc(a.name(x.id))}`)).join("")}</div>${ready ? "" : `<p class="small muted">Loading prices…</p>`}`
     : `<p class="muted">${ready ? "No priced cards in your binders yet." : "Loading prices…"}</p>`);
-  html += `<h3>Sets</h3><p class="small muted">Different cards you own from each set. Any version counts: normal, foil and special art.</p>`;
+  html += `<h3>Sets</h3><p class="small muted">Different cards you own from each set, most complete first. Any version counts: normal, foil and special art.</p>`;
   html += `<div class="csets ${v.anim ? "anim" : ""}">` + sets.map((s) => {
     const p = (s.have / s.total) * 100, pct = p < 1 ? "under 1" : Math.floor(p), on = v.open === s.code, done = s.have === s.total;
     let out = `<button class="cset ${done ? "done" : ""} ${on ? "on" : ""}" data-act="collSet" data-s="${esc(s.code)}" aria-expanded="${on}">
@@ -1615,6 +1615,12 @@ async function start() {
   if (!SY.st.session && !S.modal && !(await store.getPref("noAccount").catch(() => false))) S.modal = { kind: "syncAsk" };
   render();
 }
+
+// Escape (a keyboard on a tablet or computer) closes the open menu or dialog, as Back does
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || document.querySelector(".intro")) return;
+  if (S.menu) closeMenu(); else if (S.modal) closeModal();
+});
 
 // Android back button and back gesture: step back inside the app (menu, dialog, page, then the Cards tab)
 // instead of leaving it; Back on the Cards tab leaves as usual
