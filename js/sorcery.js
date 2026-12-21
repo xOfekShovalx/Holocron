@@ -187,7 +187,7 @@ export function install(x) {
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="soDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/Sorcery/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
-        <a class="btn sec" href="https://130point.com/sales/?q=${encodeURIComponent(`${c.name} sorcery`)}" target="_blank" rel="noopener noreferrer">Recent sales</a>
+        <button class="btn sec" data-act="soRecentSales" data-n="${esc(c.name)}">Recent sales</button>
         <button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
@@ -632,6 +632,12 @@ export function install(x) {
       toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
     },
     soDeckMenu: (el) => openMenu(el, [["Copy deck list (Curiosa)", "soDeckCopy"], ["Download deck list (.txt)", "soDeckDownload"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
+    // 130 Point has no search link, so the card's name goes on the clipboard to paste into its search box
+    soRecentSales: (el) => {
+      const n = `${el.dataset.n} sorcery`;
+      window.open("https://130point.com/sales/", "_blank", "noopener,noreferrer");
+      navigator.clipboard?.writeText(n).then(() => toast(`Copied "${n}". Paste it into 130 Point's search box.`), () => toast(`Search 130 Point for "${n}"`));
+    },
     soDeckCopy: () => { closeMenu(); copy(deckText(deck(), R.db), "Deck list copied"); },
     soDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, R.db), "text/plain"); },
     soDeckOffline: () => { closeMenu(); const d = deck(); offline.open(sorcerySpec(`sorcery:deck:${d.id}`, d.name, [d.avatar, ...Object.keys(d.cards)].filter(Boolean))); },
