@@ -240,7 +240,7 @@ export const FORMATS = {
   // The official Beta precons: 1 avatar, 36 spells and 16 sites, played as they come out of the box.
   precon: { name: "Precon (official starter deck)", short: "Precon", spell: 36, atlas: 16, rarity: true },
 };
-const PRECON_NAME = /\(Beta (Air|Earth|Fire|Water) precon\)$/;
+const PRECON_NAME = /\((Beta (Air|Earth|Fire|Water)|Gothic) precon\)$/;
 /** A deck's format; a deck with none and a precon's name counts as Precon. */
 export const formatOf = (d) => (FORMATS[d?.format] ? d.format : PRECON_NAME.test(d?.name || "") ? "precon" : "constructed");
 export const copiesAllowed = (c, fmt = "constructed") => (FORMATS[fmt]?.rarity === false ? 99 : COPIES[c.rarity] ?? 4);
