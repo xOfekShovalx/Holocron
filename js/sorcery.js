@@ -7,7 +7,7 @@ import {
   COPIES, FORMATS, formatOf, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
 } from "./sorcery-logic.js";
 import { SORCERY_STARTERS } from "./sorcery-starters.js";
-import { moveSlot, parseCsv, toCsv, fileName } from "./logic.js";
+import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket.";
@@ -465,6 +465,12 @@ export function install(x) {
   };
 
   /** Sorcery cards as a CSV (Quantity, Name, Finish, Set, Product, price), which this app and most trackers import. */
+  /** One Sorcery printing as a download row (set name, finish, Cardmarket EUR). */
+  function soRow(id, qty, section) {
+    const p = R.db.printing(id); if (!p?.card) return null;
+    const [e] = R.db.price(id);
+    return { qty, name: p.card.name, set: R.db.set.get(p.set)?.name || p.set || "", number: "", finish: FINISH[p.finish] || "Standard", price: e, section };
+  }
   function sorceryCsv(binders) {
     const n = new Map();
     for (const b of binders) for (const sl of b.slots) if (R.db.cardOf(sl.id)) n.set(sl.id, (n.get(sl.id) || 0) + sl.qty);
@@ -499,7 +505,22 @@ export function install(x) {
       await commit(addToBinder(R.user, bid, id, d, R.db));
       renderModal();
     },
-    soNewBinderMenu: (el) => openMenu(el, [["New binder", "soNewBinder"], ["Import collection (CSV, TXT)", "soImport"], ["Export whole collection (CSV)", "soCollectionCsv"]]),
+    soNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "soNewBinder"], ["Import collection (CSV, TXT)", "soImport"], ["Export whole collection ›", "soCollectionDlMenu"]]),
+    soCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewBinderMenu"], ...downloadItems("soDl", 'data-w="all"', [["Spreadsheet with product (.csv)", "soCollectionCsv"]])]),
+    soBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soBinderMenu"], ...downloadItems("soDl", 'data-w="binder"', [["Spreadsheet with product (.csv)", "soBinderCsv"]])]),
+    soDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soDeckMenu"], ...downloadItems("soDl", 'data-w="deck"', [["Curiosa list (.txt)", "soDeckDownload"]])]),
+    soDl: (el) => {
+      closeMenu();
+      const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      if (w === "deck") {
+        const d = deck(), cards = Object.entries(d.cards);
+        const site = (k) => R.db.cardOf(k)?.site;
+        return download(...listFile(f, d.name, { game: "Sorcery: Contested Realm", type: "deck", name: d.name, format: FORMATS[formatOf(d)]?.name },
+          deckRows([["Avatar", d.avatar ? { [d.avatar]: 1 } : {}], ["Spellbook", Object.fromEntries(cards.filter(([k]) => !site(k)))], ["Atlas", Object.fromEntries(cards.filter(([k]) => site(k)))]], soRow)));
+      }
+      const bs = w === "all" ? R.user.binders : [binder()];
+      download(...listFile(f, w === "all" ? `sorcery-collection-${date}` : bs[0].name, { game: "Sorcery: Contested Realm", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, soRow, w === "all")));
+    },
     soCollectionCsv: () => { closeMenu(); download(fileName(`sorcery-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), sorceryCsv(R.user.binders), "text/csv"); },
     soBinderCsv: () => { closeMenu(); const b = binder(); download(fileName(b.name, "csv"), sorceryCsv([b]), "text/csv"); },
     soImport: () => { closeMenu(); S.modal = { kind: "soImport" }; renderModal(); },
@@ -519,7 +540,7 @@ export function install(x) {
     },
     soNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "soCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     soOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.rtarget = Number(el.dataset.id); render(); },
-    soBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Download binder (CSV)", "soBinderCsv"], ["Save for offline", "soBinderOffline"], ["Cover colour", "soBinderCover"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
+    soBinderMenu: (el) => { const b = binder(); openMenu(S.menu?.anchor || el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "soBinderTrade"], ["Copy card list", "soBinderCopy"], ["Download ›", "soBinderDlMenu"], ["Save for offline", "soBinderOffline"], ["Cover colour", "soBinderCover"], ["Rename", "soBinderRename"], ["Delete binder", "soBinderDelete"]]); },
     soBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     soBinderCopy: async () => {
       closeMenu();
@@ -631,7 +652,7 @@ export function install(x) {
       await commit(user, "add deck to collection");
       toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
     },
-    soDeckMenu: (el) => openMenu(el, [["Copy deck list (Curiosa)", "soDeckCopy"], ["Download deck list (.txt)", "soDeckDownload"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
+    soDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list (Curiosa)", "soDeckCopy"], ["Download ›", "soDeckDlMenu"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
     // 130 Point has no search link, so the card's name goes on the clipboard to paste into its search box
     soRecentSales: (el) => {
       const n = `${el.dataset.n} sorcery`;

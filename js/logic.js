@@ -230,6 +230,61 @@ export function toCsv(header, rows) {
 }
 export const fileName = (s, ext) => `${String(s).replace(/[^\w -]+/g, "").trim() || "export"}.${ext}`;
 
+// ---------------------------------------------------------------- downloads shared by every game
+// A row is {qty, name, set, number, finish, price (EUR or null), section ("" in a binder; "Deck", "Sideboard", a binder's name …)}.
+
+/** "4 Card Name" lines, same names added up and no headings, so Cardmarket's "Add Deck List" and TCGplayer's Mass Entry read every line. */
+export function listTxt(rows) {
+  const n = new Map();
+  for (const r of rows) n.set(r.name, (n.get(r.name) || 0) + r.qty);
+  return [...n].map(([name, q]) => `${q} ${name}`).join("\n") + "\n";
+}
+/** Plain spreadsheet: Quantity, Name, Set, Number, Finish, Price EUR (and Section when the rows have one). */
+export function listCsv(rows) {
+  const sec = rows.some((r) => r.section);
+  const price = (v) => (v != null && v > 0 ? Number(v.toFixed(2)) : "");
+  return toCsv(["Quantity", "Name", "Set", "Number", "Finish", "Price EUR", ...(sec ? ["Section"] : [])],
+    rows.map((r) => [r.qty, r.name, r.set ?? "", r.number ?? "", r.finish ?? "", price(r.price), ...(sec ? [r.section || ""] : [])]));
+}
+/** The same rows as JSON, with what the list is: {app, game, type, name, format?, exported, cards:[…]}. */
+export function listJson(meta, rows) {
+  const cards = rows.map((r) => {
+    const o = { quantity: r.qty, name: r.name, set: r.set ?? null, number: r.number ?? null, finish: r.finish ?? null, priceEur: r.price != null && r.price > 0 ? Number(r.price.toFixed(2)) : null };
+    if (r.section) o.section = r.section;
+    return o;
+  });
+  return JSON.stringify({ app: "The Collector", ...meta, exported: new Date().toISOString().slice(0, 10), cards }, null, 2) + "\n";
+}
+/** Binders as rows: one row per printing, added up; in the whole collection each binder keeps its name as the section. */
+export function binderRows(binders, row, byBinder = false) {
+  const out = [];
+  const add = (slots, section) => {
+    const n = new Map();
+    for (const s of slots) n.set(s.id, (n.get(s.id) || 0) + s.qty);
+    for (const [id, q] of n) { const r = row(id, q, section); if (r) out.push(r); }
+  };
+  if (byBinder) for (const b of binders) add(b.slots, b.name);
+  else add(binders.flatMap((b) => b.slots), "");
+  return out.sort((a, b) => (a.section || "").localeCompare(b.section || "") || a.name.localeCompare(b.name));
+}
+/** Deck sections ([[name, {key: count}], …]) as rows, in that order, names A to Z inside each. */
+export function deckRows(sections, row) {
+  return sections.flatMap(([section, m]) => Object.entries(m || {}).filter(([, q]) => q > 0).map(([k, q]) => row(k, q, section)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)));
+}
+const EXT_TYPE = { txt: "text/plain", csv: "text/csv", json: "application/json" };
+/** The three shared files as [fileName, text, type]. */
+export function listFile(fmt, base, meta, rows) {
+  const text = fmt === "txt" ? listTxt(rows) : fmt === "csv" ? listCsv(rows) : listJson(meta, rows);
+  return [fileName(base, fmt), text, EXT_TYPE[fmt]];
+}
+/** Menu rows for the shared files, then any game's own ones. */
+export const downloadItems = (act, attrs, extra = []) => [
+  ["Card list (.txt) for Cardmarket, TCGplayer", act, `data-f="txt" ${attrs}`],
+  ["Spreadsheet (.csv)", act, `data-f="csv" ${attrs}`],
+  ["Data (.json)", act, `data-f="json" ${attrs}`],
+  ...extra,
+];
+
 /** Everything a deck needs to be built: main deck + sideboard + its leader and base (one each). */
 export function deckNeeds(d) {
   const m = merged(d.cards, d.side);

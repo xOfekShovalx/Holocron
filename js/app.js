@@ -1,6 +1,6 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
-  CardDb, toCsv, fileName, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
+  CardDb, toCsv, fileName, binderRows, deckRows, listFile, downloadItems, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
   aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
@@ -831,14 +831,29 @@ const A = {
   },
 
   // binders
-  newBinderMenu: (el) => openMenu(el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"], ["Export whole collection (SWUDB CSV)", "collectionCsv"]]),
+  newBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"], ["Export whole collection ›", "collectionDlMenu"]]),
+  collectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newBinderMenu"], ...downloadItems("swuDl", 'data-w="all"', [["SWUDB collection (.csv)", "collectionCsv"]])]),
+  binderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "binderMenu"], ...downloadItems("swuDl", 'data-w="binder"', [["SWUDB collection (.csv)", "binderCsv"]])]),
+  deckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "deckMenu"], ...downloadItems("swuDl", 'data-w="deck"', [["SWUDB or Karabast deck (.json)", "deckDownload"]])]),
+  swuDl: (el) => {
+    closeMenu();
+    const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+    if (w === "deck") {
+      const d = curDeck();
+      return download(...listFile(f, d.name, { game: "Star Wars: Unlimited", type: "deck", name: d.name, format: SWU_FORMATS[swuFormat(d)].name },
+        deckRows([["Leader", Object.fromEntries([d.leader, d.leader2].filter(Boolean).map((k) => [k, 1]))], ["Base", d.base ? { [d.base]: 1 } : {}], ["Deck", d.cards], ["Sideboard", d.side]], swuRow)));
+    }
+    const bs = w === "all" ? S.user.binders : [S.user.binders.find((x) => x.id === S.view.id)];
+    const name = w === "all" ? `star-wars-collection-${date}` : bs[0].name;
+    download(...listFile(f, name, { game: "Star Wars: Unlimited", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, swuRow, w === "all")));
+  },
   collectionCsv: () => { closeMenu(); download(fileName(`star-wars-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), swuCsv(S.user.binders), "text/csv"); },
   binderCsv: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); download(fileName(b.name, "csv"), swuCsv([b]), "text/csv"); },
   newBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "createBinder" }; renderModal(); $("#promptIn")?.focus(); },
   cardsCol: (el) => { const c = S.cards.cols, k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); S.cards.limit = 60; render(); },
   binderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
   openBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
-  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Download binder (SWUDB CSV)", "binderCsv"], ["Save for offline", "binderOffline"], ["Cover colour", "binderCover"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
+  binderMenu: (el) => { const b = S.user.binders.find((x) => x.id === S.view.id); openMenu(S.menu?.anchor || el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "binderTrade"], ["Copy card list", "binderShare"], ["Download ›", "binderDlMenu"], ["Save for offline", "binderOffline"], ["Cover colour", "binderCover"], ["Rename", "binderRename"], ["Delete binder", "binderDelete"]]); },
   binderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
   binderShare: async () => {
     closeMenu();
@@ -883,7 +898,7 @@ const A = {
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
-  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu"], ["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu"], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
   binderOffline: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); OFF.open(swuSpec(`swu:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
   deckOffline: () => { closeMenu(); const d = curDeck(); OFF.open(swuSpec(`swu:deck:${d.id}`, d.name, [d.leader, d.leader2, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)])); },
   deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
@@ -1026,6 +1041,11 @@ function swuCsv(binders) {
   const rows = [...n].map(([id, q]) => { const c = S.db.byId.get(id), num = parseInt(c.number, 10); return [c.set, Number.isFinite(num) ? num : c.number, q, c.foil ? "True" : "False"]; })
     .sort((x, y) => String(x[0]).localeCompare(String(y[0])) || x[1] - y[1]);
   return toCsv(["Set", "CardNumber", "Count", "IsFoil"], rows);
+}
+/** One Star Wars printing as a download row (full name with subtitle, set, number, variant, Cardmarket EUR). */
+function swuRow(id, qty, section) {
+  const c = S.db.byId.get(id);
+  return c ? { qty, name: c.fullName, set: c.set, number: c.number, finish: c.variant, price: S.db.eur(c), section } : null;
 }
 function download(name, text, type = "application/json") {
   const url = URL.createObjectURL(new Blob([text], { type }));

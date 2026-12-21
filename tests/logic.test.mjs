@@ -179,3 +179,19 @@ test("CSV export: quoting and no formulas", async () => {
   assert.deepEqual(L.parseCsv(t)[1], ['Say "hi", friend', "2"]);
   assert.equal(L.fileName("My: binder/1", "csv"), "My binder1.csv");
 });
+
+test("shared downloads: txt adds up names, csv and json keep every row", async () => {
+  const { listTxt, listCsv, listJson, binderRows, deckRows } = await import("../js/logic.js");
+  const row = (id, qty, section) => (id === "x" ? null : { qty, name: id === "a1" || id === "a2" ? "Alpha" : "Beta", set: "S", number: id, finish: "Foil", price: id === "a1" ? 1.234 : null, section });
+  const rows = binderRows([{ name: "One", slots: [{ id: "a1", qty: 2 }, { id: "b", qty: 1 }, { id: "x", qty: 5 }] }, { name: "Two", slots: [{ id: "a2", qty: 1 }, { id: "a1", qty: 1 }] }], row);
+  assert.equal(listTxt(rows), "4 Alpha\n1 Beta\n");
+  assert.equal(listCsv(rows).split("\r\n")[0], "Quantity,Name,Set,Number,Finish,Price EUR");
+  assert.ok(listCsv(rows).includes("3,Alpha,S,a1,Foil,1.23"));
+  const all = binderRows([{ name: "One", slots: [{ id: "a1", qty: 2 }] }, { name: "Two", slots: [{ id: "a1", qty: 1 }] }], row, true);
+  assert.deepEqual(all.map((r) => [r.section, r.qty]), [["One", 2], ["Two", 1]]);
+  assert.ok(listCsv(all).split("\r\n")[0].endsWith(",Section"));
+  const d = deckRows([["Leader", { b: 1 }], ["Deck", { a1: 3, x: 1 }], ["Sideboard", {}]], row);
+  const j = JSON.parse(listJson({ game: "G", type: "deck", name: "N" }, d));
+  assert.equal(j.app, "The Collector");
+  assert.deepEqual(j.cards.map((c) => [c.section, c.quantity, c.priceEur]), [["Leader", 1, null], ["Deck", 3, 1.23]]);
+});

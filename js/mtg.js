@@ -8,7 +8,7 @@ import {
   MTG_FORMATS, mtgFormat, isSixty, copiesFor, copies60, deckIssuesMtg,
 } from "./mtg-logic.js";
 import { MTG_STARTERS } from "./mtg-starters.js";
-import { parseCsv, moveSlot, toCsv, fileName } from "./logic.js";
+import { parseCsv, moveSlot, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
 const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle", "Legendary"];
@@ -401,6 +401,12 @@ export function install(x) {
 
   /** Card search for a deck: commanders, partners, or cards in the commander's colours. */
   /** Magic cards as Moxfield's collection CSV (its header; Edition is the set code, Foil is "foil", "etched" or blank). Same versions are added up. */
+  /** One Magic printing as a download row (set code, collector number, finish, Cardmarket EUR). */
+  function mtgRow(id, qty, section) {
+    const c = M.db.cardOf(id); if (!c) return null;
+    const p = parseSlot(id), [e] = M.db.price(id);
+    return { qty, name: c.name, set: p.set ? p.set.toUpperCase() : "", number: p.num || "", finish: FINISH_NAMES[p.finish] || "Normal", price: e, section };
+  }
   function moxCsv(binders) {
     const n = new Map();
     for (const b of binders) for (const sl of b.slots) if (M.db.cardOf(sl.id)) n.set(sl.id, (n.get(sl.id) || 0) + sl.qty);
@@ -767,7 +773,7 @@ export function install(x) {
     },
     mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards), ...Object.keys(d.side || {})])); },
     mBinderOffline: () => { closeMenu(); const b = binder(); offline.open(mtgSpec(`mtg:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
-    mDeckMenu: (el) => openMenu(el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download deck list (.txt)", "mDeckDownload"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
+    mDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download ›", "mDeckDlMenu"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
     mDeckCopy: () => { closeMenu(); copy(deckText(deck(), M.db), "Deck list copied"); },
     mDeckDownload: () => {
       closeMenu(); const d = deck();
@@ -806,7 +812,21 @@ export function install(x) {
       renderModal();
     },
 
-    mNewBinderMenu: (el) => openMenu(el, [["New binder", "mNewBinder"], ["Import collection (CSV, JSON, TXT)", "mImport"], ["Export whole collection (Moxfield CSV)", "mCollectionCsv"]]),
+    mNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "mNewBinder"], ["Import collection (CSV, JSON, TXT)", "mImport"], ["Export whole collection ›", "mCollectionDlMenu"]]),
+    mCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mNewBinderMenu"], ...downloadItems("mDl", 'data-w="all"', [["Moxfield collection (.csv)", "mCollectionCsv"]])]),
+    mBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mBinderMenu"], ...downloadItems("mDl", 'data-w="binder"', [["Moxfield collection (.csv)", "mBinderCsv"]])]),
+    mDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mDeckMenu"], ...downloadItems("mDl", 'data-w="deck"', [["Moxfield or Archidekt list (.txt)", "mDeckDownload"]])]),
+    mDl: (el) => {
+      closeMenu();
+      const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      if (w === "deck") {
+        const d = deck();
+        const secs = isSixty(d) ? [["Deck", d.cards], ["Sideboard", d.side]] : [["Commander", Object.fromEntries(d.commanders.map((k) => [k, 1]))], ["Deck", d.cards]];
+        return download(...listFile(f, d.name, { game: "Magic: The Gathering", type: "deck", name: d.name, format: MTG_FORMATS[mtgFormat(d)]?.name }, deckRows(secs, mtgRow)));
+      }
+      const bs = w === "all" ? M.user.binders : [binder()];
+      download(...listFile(f, w === "all" ? `magic-collection-${date}` : bs[0].name, { game: "Magic: The Gathering", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, mtgRow, w === "all")));
+    },
     mCollectionCsv: () => { closeMenu(); download(fileName(`magic-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), moxCsv(M.user.binders), "text/csv"); },
     mBinderCsv: () => { closeMenu(); const b = binder(); download(fileName(b.name, "csv"), moxCsv([b]), "text/csv"); },
     mImport: () => { closeMenu(); S.modal = { kind: "mImport" }; renderModal(); },
@@ -826,7 +846,7 @@ export function install(x) {
     },
     mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     mOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.mtarget = Number(el.dataset.id); render(); },
-    mBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Download binder (Moxfield CSV)", "mBinderCsv"], ["Save for offline", "mBinderOffline"], ["Cover colour", "mBinderCover"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
+    mBinderMenu: (el) => { const b = binder(); openMenu(S.menu?.anchor || el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "mBinderTrade"], ["Copy card list", "mBinderCopy"], ["Download ›", "mBinderDlMenu"], ["Save for offline", "mBinderOffline"], ["Cover colour", "mBinderCover"], ["Rename", "mBinderRename"], ["Delete binder", "mBinderDelete"]]); },
     mBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     mBinderCopy: async () => {
       closeMenu();

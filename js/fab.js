@@ -6,7 +6,7 @@ import {
   addToBinder, cardMatches, pitchOk, encodeFab, decodeFab, checkFab, importFabCollection,
   FORMATS, legality, legalIn, isArena, copiesAllowed, fitsHero, deckCounts, deckIssues, deckNeeds, deckText, importFabDeck,
 } from "./fab-logic.js";
-import { moveSlot, parseCsv, toCsv, fileName } from "./logic.js";
+import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 import { parseKey, FOILS, EDITIONS } from "./fab-logic.js";
 import { FAB_STARTERS } from "./fab-starters.js";
 
@@ -504,6 +504,12 @@ export function install(x) {
   };
 
   /** Flesh and Blood cards as a CSV with the usual columns (Quantity, Name, Pitch, card ID, set, foiling, edition), which this app and most trackers import. */
+  /** One Flesh and Blood printing as a download row; the pitch goes in the name, "Aether Dart (Red)", as the shops list it. */
+  function fabRow(id, qty, section) {
+    const c = F.db.cardOf(id); if (!c) return null;
+    const p = parseKey(id), [e] = F.db.price(id);
+    return { qty, name: c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : ""), set: p.set, number: p.id, finish: [EDITIONS[p.edition], FOILS[p.foil] || "Standard"].filter(Boolean).join(" "), price: e, section };
+  }
   function fabCsv(binders) {
     const n = new Map();
     for (const b of binders) for (const sl of b.slots) if (F.db.cardOf(sl.id)) n.set(sl.id, (n.get(sl.id) || 0) + sl.qty);
@@ -539,7 +545,20 @@ export function install(x) {
       await commit(addToBinder(F.user, bid, id, d, F.db));
       renderModal();
     },
-    fNewBinderMenu: (el) => openMenu(el, [["New binder", "fNewBinder"], ["Import collection (CSV, JSON, TXT)", "fImport"], ["Export whole collection (CSV)", "fCollectionCsv"]]),
+    fNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "fNewBinder"], ["Import collection (CSV, JSON, TXT)", "fImport"], ["Export whole collection ›", "fCollectionDlMenu"]]),
+    fCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewBinderMenu"], ...downloadItems("fDl", 'data-w="all"', [["Spreadsheet with pitch and edition (.csv)", "fCollectionCsv"]])]),
+    fBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fBinderMenu"], ...downloadItems("fDl", 'data-w="binder"', [["Spreadsheet with pitch and edition (.csv)", "fBinderCsv"]])]),
+    fDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fDeckMenu"], ...downloadItems("fDl", 'data-w="deck"', [["Fabrary list (.txt)", "fDeckDownload"]])]),
+    fDl: (el) => {
+      closeMenu();
+      const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      if (w === "deck") {
+        const d = deck();
+        return download(...listFile(f, d.name, { game: "Flesh and Blood", type: "deck", name: d.name, format: FORMATS[d.format]?.name }, deckRows([["Hero", d.hero ? { [d.hero]: 1 } : {}], ["Deck", d.cards], ["Sideboard", d.side]], fabRow)));
+      }
+      const bs = w === "all" ? F.user.binders : [binder()];
+      download(...listFile(f, w === "all" ? `flesh-and-blood-collection-${date}` : bs[0].name, { game: "Flesh and Blood", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, fabRow, w === "all")));
+    },
     fCollectionCsv: () => { closeMenu(); download(fileName(`flesh-and-blood-collection-${new Date().toLocaleDateString("en-CA")}`, "csv"), fabCsv(F.user.binders), "text/csv"); },
     fBinderCsv: () => { closeMenu(); const b = binder(); download(fileName(b.name, "csv"), fabCsv([b]), "text/csv"); },
     fImport: () => { closeMenu(); S.modal = { kind: "fImport" }; renderModal(); },
@@ -559,7 +578,7 @@ export function install(x) {
     },
     fNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "fCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     fOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.ftarget = Number(el.dataset.id); render(); },
-    fBinderMenu: (el) => { const b = binder(); openMenu(el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "fBinderTrade"], ["Copy card list", "fBinderCopy"], ["Download binder (CSV)", "fBinderCsv"], ["Save for offline", "fBinderOffline"], ["Cover colour", "fBinderCover"], ["Rename", "fBinderRename"], ["Delete binder", "fBinderDelete"]]); },
+    fBinderMenu: (el) => { const b = binder(); openMenu(S.menu?.anchor || el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "fBinderTrade"], ["Copy card list", "fBinderCopy"], ["Download ›", "fBinderDlMenu"], ["Save for offline", "fBinderOffline"], ["Cover colour", "fBinderCover"], ["Rename", "fBinderRename"], ["Delete binder", "fBinderDelete"]]); },
     fBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     fBinderCopy: async () => {
       closeMenu();
@@ -681,7 +700,7 @@ export function install(x) {
       await commit(user, "add deck to collection");
       toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
     },
-    fDeckMenu: (el) => openMenu(el, [["Copy deck list (Fabrary)", "fDeckCopy"], ["Download deck list (.txt)", "fDeckDownload"], ["Save for offline", "fDeckOffline"], ["Rename", "fDeckRename"], ["Delete deck", "fDeckDelete"]]),
+    fDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list (Fabrary)", "fDeckCopy"], ["Download ›", "fDeckDlMenu"], ["Save for offline", "fDeckOffline"], ["Rename", "fDeckRename"], ["Delete deck", "fDeckDelete"]]),
     fDeckCopy: () => { closeMenu(); copy(deckText(deck(), F.db), "Deck list copied"); },
     fDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, F.db), "text/plain"); },
     fDeckOffline: () => { closeMenu(); const d = deck(); offline.open(fabSpec(`fab:deck:${d.id}`, d.name, [d.hero, ...Object.keys(d.cards)].filter(Boolean))); },
