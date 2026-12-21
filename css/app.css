@@ -24,6 +24,7 @@ body.hidebar #top{margin-top:calc(-1 * var(--toph,64px))}
 #nav button .ni{font-size:20px;line-height:28px;width:64px;border-radius:14px}
 #nav button .ni{display:flex;align-items:center;justify-content:center;height:28px}#nav button .ni svg{width:22px;height:22px;display:block}
 .icon>svg.ic{width:24px;height:24px;display:block;margin:auto}
+svg.ic{width:1.1em;height:1.1em;display:inline-block;vertical-align:-.2em}button>svg.ic:only-child{display:block;margin:auto}.handle>svg.ic{width:20px;height:20px;display:block;margin:auto}.gdown{display:inline-flex;opacity:.8}.gdown>svg.ic{width:16px;height:16px}
 #nav button.on{color:var(--ink)}#nav button.on .ni{background:var(--s3)}
 .loading{color:var(--dim);text-align:center;margin-top:40vh}
 

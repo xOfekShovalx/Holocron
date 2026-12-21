@@ -4,6 +4,7 @@ import {
   aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, deckImportAny, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
+import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
@@ -226,7 +227,7 @@ function render() {
 function setGameButton(gb, g) {
   gb.classList.remove("nologo");
   gb.setAttribute("aria-label", `Choose game, now ${GAME_NAMES[g]}`);
-  gb.innerHTML = `<img class="glogo" src="logos/${g}.png" alt="" decoding="async"><span class="gtext">${esc(GAME_NAMES[g])}</span> <span aria-hidden="true">▾</span>`;
+  gb.innerHTML = `<img class="glogo" src="logos/${g}.png" alt="" decoding="async"><span class="gtext">${esc(GAME_NAMES[g])}</span> <span class="gdown">${ICON.down}</span>`;
   gb.querySelector("img").addEventListener("error", () => gb.classList.add("nologo"), { once: true });
 }
 // CSP forbids inline style attributes, so sizes are set through the DOM
@@ -281,7 +282,7 @@ function viewWelcome() {
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
     <button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
     <button class="btn sec mt8" data-act="openSync">I have an account: sign in and sync</button>
-    <p class="muted">You can add, import and delete decks any time. Already use the Android app? Start empty, then import its backup file from the ⋮ menu.</p>
+    <p class="muted">You can add, import and delete decks any time. Already use the Android app? Start empty, then import its backup file from the settings menu (the gear, top right).</p>
     <p class="small">Unofficial fan-made app. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games. Card data and images: SWU-DB. Prices: Cardmarket and TCGplayer.</p>
   </div>`;
 }
@@ -377,7 +378,7 @@ function modalDetail(m) {
     ${prints.map((p) => { const eur = S.db.eur(p); return `<div class="ver ${p.id === c.id ? "on" : ""}">
       <div class="grow" data-act="openCard" data-id="${esc(p.id)}" data-binder="${target?.id ?? ""}"><b>${esc(p.variant)}</b><div class="muted">${esc(p.set)} ${esc(p.number)} · ${esc(p.rarity)}</div></div>
       <div class="p"><b>${eur != null && !S.db.eurExact(p) ? "≈" : ""}${money(eur, "EUR")}</b><div class="muted">${money(p.foil ? p.usdFoil ?? p.usd : p.usd ?? p.usdFoil, "USD")}</div></div>
-      <div class="step"><button data-act="own" data-id="${esc(p.id)}" data-d="-1" aria-label="Remove one">−</button><b>${o[p.id] || 0}</b><button data-act="own" data-id="${esc(p.id)}" data-d="1" aria-label="Add one">+</button></div></div>`; }).join("")}
+      <div class="step"><button data-act="own" data-id="${esc(p.id)}" data-d="-1" aria-label="Remove one">${ICON.minus}</button><b>${o[p.id] || 0}</b><button data-act="own" data-id="${esc(p.id)}" data-d="1" aria-label="Add one">${ICON.plus}</button></div></div>`; }).join("")}
     <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
       <select data-change="detailBinder" aria-label="Binder">${binders.length ? binders.map((b) => `<option value="${b.id}" ${b.id === target?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") : `<option>My collection (new)</option>`}</select></div>
     ${m.deckAdd ? `<div class="actions"><button class="btn" data-act="deckAddCard" data-id="${esc(c.id)}">Add to ${esc(m.deckAdd.side ? "sideboard" : "deck")}</button></div>` : ""}
@@ -430,7 +431,7 @@ function viewBinder() {
   const page = Math.min(S.view.page || 0, pages - 1);
   let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
       <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
-      <button class="icon" data-act="binderMenu" aria-label="Binder options">⋮</button></div>
+      <button class="icon" data-act="binderMenu" aria-label="Binder options">${ICON.more}</button></div>
     ${valueChart("swu", b.id)}
     <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
       ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>
@@ -485,7 +486,7 @@ function tabDecks() {
     if (f.status) { const s = deckStats(d, o); if (f.status === "complete" ? s.missing : !s.missing) return false; }
     return true;
   });
-  return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`}
+  return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`}
     <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status ? "Filters •" : "Filters"}</button></div>
     ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${aspectIcon(a)} ${a}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${S.user.decks.length} ${S.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}
@@ -495,7 +496,7 @@ function tabDecks() {
         ${l ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${plural(s.main, "card")}${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
-        ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+        ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
     }).join("") || `<p class="muted">${S.user.decks.length ? "No decks match these filters." : "No decks yet."}</p>`}</div>
     <button class="fab" data-act="newDeckMenu">+ New deck</button>`;
 }
@@ -545,14 +546,14 @@ function viewDeck() {
             <span class="cost ${rc != null && rc > (c.cost ?? 0) ? "up" : ""}">${rc ?? "–"}</span>
             <span class="nm" data-act="openCard" data-hold="deckCardMenu" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}">${esc(c.fullName)} <span class="set">${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " · " + esc(c.variant) : ""}</span>${s.missing ? ` <span class="bad stat">missing ${s.missing}</span>` : ""}</span>
             ${prices ? `<span class="rprice">${swuPrice(c)}</span>` : ""}
-            <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${s.count}</b>
-            <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join("");
+            <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${s.count}</b>
+            <button class="icon" data-act="deckCount" data-id="${esc(c.id)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join("");
       return side ? body : `<h3>${title} (${count})</h3>${body}`; // the sideboard's heading is drawn above, with its + Add
     }).join("");
   };
   return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
       <h2 class="grow m0 ell">${esc(d.name)}</h2>
-      <button class="icon" data-act="deckMenu" aria-label="Deck options">⋮</button></div>
+      <button class="icon" data-act="deckMenu" aria-label="Deck options">${ICON.more}</button></div>
     <div class="lb mt8${F.leaders === 2 ? " lb3" : ""}">
       <div data-act="pickLeader" data-hold="leaderVersion" data-k="leader">${leader1 ? cardImg(leader1, { effects: false }) : `<div class="panel">Choose a leader</div>`}</div>
       ${F.leaders === 2 ? `<div data-act="pickLeader2" data-hold="leaderVersion" data-k="leader2">${leader2 ? cardImg(leader2, { effects: false }) : `<div class="panel">Choose a second leader</div>`}</div>` : ""}
@@ -744,7 +745,7 @@ const A = {
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
-  syncAskNever: () => { closeModal(); store.setPref("noAccount", true); toast("You can sign in any time from ⋮ → Account & sync"); },
+  syncAskNever: () => { closeModal(); store.setPref("noAccount", true); toast("You can sign in any time from the gear → Account & sync"); },
   openSync: () => { closeMenu(); S.view = { type: "sync" }; render(); },
   syncIn: async (el) => {
     const email = $("#syEmail").value.trim(), pw = $("#syPw").value;

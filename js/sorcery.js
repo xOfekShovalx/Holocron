@@ -1,5 +1,6 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
+import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   SorceryDb, ELEMENTS, RARITIES, SORT_MODES, FINISH, group, elementsExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
@@ -173,7 +174,7 @@ export function install(x) {
             <div class="set">${esc([q.product, FINISH[q.finish], set?.date?.slice(0, 4)].filter(Boolean).join(" · "))}</div>
             ${q.artist ? `<div class="small">Art: ${esc(q.artist)}</div>` : ""}</div>
             <div class="fin"><span class="small grow">${S.prefs.prices ? eur(R.db.price(k)[0]) : ""}</span>
-              <span class="step"><button data-act="soOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">−</button><b>${o[k] || 0}</b><button data-act="soOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">+</button></span></div>
+              <span class="step"><button data-act="soOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">${ICON.minus}</button><b>${o[k] || 0}</b><button data-act="soOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">${ICON.plus}</button></span></div>
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="soAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
@@ -219,7 +220,7 @@ export function install(x) {
     const els = S.view.els || [];
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${eur(v)}</div></div>
-        <button class="icon" data-act="soBinderMenu" aria-label="Binder options">⋮</button></div>
+        <button class="icon" data-act="soBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
       <div class="row wrap my8 bctl"><select data-change="soBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name or type" value="${esc(S.view.q || "")}" data-input="soBinderQ" autocomplete="off">
         ${priceSwitch()}</div>
@@ -259,7 +260,7 @@ export function install(x) {
   const SPELL_GROUPS = ["Minion", "Magic", "Aura", "Artifact"];
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
+    const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
     const own = ownedByCard(R.user, R.db);
     // search and filters, as on the Star Wars deck list
     const f = R.dq ||= { q: "", tags: new Set(), status: null, filters: false };
@@ -281,7 +282,7 @@ export function install(x) {
       return `<div class="list-item deck-item" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${av ? plainBg(d.avatar) : ""}<div class="lead">${av ? plainImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].short || FORMATS[formatOf(d)].name)} · ${esc(av?.name || "No avatar yet")}</div>
-        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+        <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`)}</div>
     <button class="fab" data-act="soNewDeckMenu">+ New deck</button>`;
   }
@@ -304,7 +305,7 @@ export function install(x) {
     for (const { c, n } of spells) if (c.cost != null && Number.isFinite(Number(c.cost))) curve[Math.min(7, Math.max(0, Math.floor(Number(c.cost))))] += n;
     const cmax = Math.max(1, ...curve);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="soDeckMenu" aria-label="Deck options">⋮</button></div>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="soDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
       <div class="row mt8"><div class="w120" ${av ? `data-act="soOpenDeckCard" data-k="${esc(d.avatar)}"` : ""}>${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="muted">${esc(F.name)}${av ? ` · ${esc(av.name)}` : ""}</div>
           ${av ? `<div class="small">${esc(stats(av))}</div>` : ""}
@@ -323,7 +324,7 @@ export function install(x) {
         ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="soOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="soOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)}${c.cost != null ? ` <span class="set">${c.cost}</span>` : ""}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
           ${S.prefs.prices ? `<span class="rprice">${eur(R.db.price(k)[0])}</span>` : ""}
-          <button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Spells and + Sites, or import a deck list from the Decks tab.</p>`}`;
+          <button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="soDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Spells and + Sites, or import a deck list from the Decks tab.</p>`}`;
   }
 
   /** Search for a deck: avatars, spells (spellbook) or sites (atlas). */

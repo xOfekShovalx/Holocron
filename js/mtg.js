@@ -1,5 +1,6 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
+import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   MtgDb, IMG, FORMAT_NAMES, FINISH_NAMES, RARITY, SORT_MODES, GROUPS, groupLabel, colorGroup, slotId, parseSlot,
@@ -201,7 +202,7 @@ export function install(x) {
             <div class="set">${esc(q.set.toUpperCase())} #${esc(q.num)} · ${esc(RARITY[q.rarity] || q.rarity)}${set?.date ? " · " + esc(set.date.slice(0, 4)) : ""}</div>
             ${q.version ? `<div class="small">${esc(q.version)}</div>` : ""}</div>
             ${[...q.finishes].map((f) => { const id = slotId(k, f); const [e, u] = M.db.price(id); return `<div class="fin"><span class="fname">${FINISH_NAMES[f]}</span><span class="small grow">${money(e, "EUR")} · ${money(u, "USD")}</span>
-              <span class="step"><button data-act="mOwn" data-id="${esc(id)}" data-d="-1" aria-label="Remove one">−</button><b>${o[id] || 0}</b><button data-act="mOwn" data-id="${esc(id)}" data-d="1" aria-label="Add one">+</button></span></div>`; }).join("")}
+              <span class="step"><button data-act="mOwn" data-id="${esc(id)}" data-d="-1" aria-label="Remove one">${ICON.minus}</button><b>${o[id] || 0}</b><button data-act="mOwn" data-id="${esc(id)}" data-d="1" aria-label="Add one">${ICON.plus}</button></span></div>`; }).join("")}
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="mAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
@@ -255,7 +256,7 @@ export function install(x) {
     const page = Math.min(S.view.page || 0, pages - 1);
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
-        <button class="icon" data-act="mBinderMenu" aria-label="Binder options">⋮</button></div>
+        <button class="icon" data-act="mBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart("mtg", b.id)}
       <div class="row wrap my8 bctl"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">
         ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>
@@ -295,7 +296,7 @@ export function install(x) {
   const editDeck = (id, fn) => commit({ ...M.user, decks: M.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !M.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
+    const tip = S.prefs.tipHidden || !M.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
     const own = ownedByCard(M.user, M.db);
     need(M.user.decks.flatMap((d) => (isSixty(d) ? Object.keys(d.cards).slice(0, 1) : d.commanders)));
     // search and filters, as on the Star Wars deck list
@@ -320,7 +321,7 @@ export function install(x) {
       return `<div class="list-item deck-item" data-act="mOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="mDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${face ? plainBg(face) : ""}<div class="lead">${face ? plainImg(face) : `<div class="mimg"><span class="alt">${six ? "No cards" : "No commander"}</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(names || "No commander yet")}</div>
-        <div class="stat"><span class="${(six ? size >= 60 : size === 100) ? "ok" : "warn"}">${size}/${six ? "60+" : 100}</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+        <div class="stat"><span class="${(six ? size >= 60 : size === 100) ? "ok" : "warn"}">${size}/${six ? "60+" : 100}</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make a Commander deck or a 60-card deck, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`)}</div>
     <button class="fab" data-act="mNewDeckMenu">+ New deck</button>`;
   }
@@ -355,12 +356,12 @@ export function install(x) {
       return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>
           <span class="nm" data-act="mOpenDeckCard" data-k="${esc(k)}"${sd}>${esc(c.name)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
           ${prices ? `<span class="rprice">${priceOf(k)}</span>` : ""}
-          ${many || n > 1 ? `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="1" aria-label="One more">+</button>`
-            : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="Remove">×</button>`}</div>`;
+          ${many || n > 1 ? `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="1" aria-label="One more">${ICON.plus}</button>`
+            : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="Remove">${ICON.close}</button>`}</div>`;
     };
     const groups = DECK_GROUPS.map((g) => [g, rows.filter((x) => mainType(x.c) === g).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name))]).filter(([, r]) => r.length);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">⋮</button></div>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
       ${six ? `<div class="row mt8"><div class="grow"><div class="muted">${esc(FN)} · colours <span class="mana">${ci}</span></div>
           <button class="txt" data-act="mDeckFormat">Change format</button></div></div>`
       : `<div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, M.db.cardOf(k), 1)}</div>`).join("")}

@@ -1,5 +1,6 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
+import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   FabDb, IMG, PITCH_NAMES, RARITY, SORT_MODES, TYPES, versionLabel, classGroup, sortSlots, layoutSlots, ownedMap, ownedByCard,
@@ -175,7 +176,7 @@ export function install(x) {
             <div class="set">${esc(q.id)} · ${esc(RARITY[q.rarity] || q.rarity)}${set?.date ? " · " + esc(set.date.slice(0, 4)) : ""}</div>
             ${v ? `<div class="small">${esc(v)}</div>` : ""}</div>
             <div class="fin"><span class="small grow">${S.prefs.prices ? fmt(pv(k)) : ""}</span>
-              <span class="step"><button data-act="fOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">−</button><b>${o[k] || 0}</b><button data-act="fOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">+</button></span></div>
+              <span class="step"><button data-act="fOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">${ICON.minus}</button><b>${o[k] || 0}</b><button data-act="fOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">${ICON.plus}</button></span></div>
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="fAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
@@ -220,7 +221,7 @@ export function install(x) {
     const cols = S.view.pitch || [];
     let html = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
-        <button class="icon" data-act="fBinderMenu" aria-label="Binder options">⋮</button></div>
+        <button class="icon" data-act="fBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
       <div class="row wrap my8 bctl"><select data-change="fBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or card number" value="${esc(S.view.q || "")}" data-input="fBinderQ" autocomplete="off">
         ${priceSwitch()}</div>
@@ -260,7 +261,7 @@ export function install(x) {
   const sizeText = (d) => { const f = FORMATS[d.format], { deck: n, pool } = deckCounts(d, F.db); return `${n}/${f.exact || f.min + "+"}${f.exact && n > f.exact ? ` (play ${f.exact} each game)` : ""} · ${pool}/${f.pool} with weapons, equipment${d.side && Object.keys(d.side).length ? " and sideboard" : ""}`; };
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !F.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
+    const tip = S.prefs.tipHidden || !F.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
     const own = ownedByCard(F.user, F.db);
     // search and filters, as on the Star Wars deck list
     const f = F.dq ||= { q: "", tags: new Set(), status: null, filters: false };
@@ -282,7 +283,7 @@ export function install(x) {
       return `<div class="list-item deck-item" data-act="fOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="fDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${hero ? plainBg(d.hero) : ""}<div class="lead">${hero ? plainImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[d.format].name)} · ${esc(hero?.name || "No hero yet")}</div>
-        <div class="stat">${plural(esc(sizeText(d).split(" · ")[0]), "card")}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+        <div class="stat">${plural(esc(sizeText(d).split(" · ")[0]), "card")}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a format and a hero, add a starting deck, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`)}</div>
     <button class="fab" data-act="fNewDeckMenu">+ New deck</button>`;
   }
@@ -309,7 +310,7 @@ export function install(x) {
     for (const { c, n } of play) { const v = Number(c.cost); if (c.cost !== "" && c.cost != null && Number.isFinite(v)) curve[Math.min(7, Math.max(0, Math.floor(v)))] += n; }
     const cmax = Math.max(1, ...curve);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="fDeckMenu" aria-label="Deck options">⋮</button></div>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="fDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
       <div class="row mt8"><div class="w120" ${hero ? `data-act="fOpenDeckCard" data-k="${esc(d.hero)}"` : ""}>${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
         <div class="grow"><div class="muted">${esc(f.name)}${hero ? ` · ${esc(hero.name)}` : ""}</div>
           ${hero ? `<div class="small">${esc([hero.life && `life ${hero.life}`, hero.intellect && `intellect ${hero.intellect}`].filter(Boolean).join(" · "))}</div>` : ""}
@@ -332,7 +333,7 @@ export function install(x) {
         ? `<div class="spoiler">${r.map(({ k, n, c, side }) => { const m = missOf.get(c.i) || 0; return `<div data-act="fOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c, side }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="fOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dot(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
           ${S.prefs.prices ? `<span class="rprice">${fmt(pv(k))}</span>` : ""}
-          <button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">+</button></div>`; }).join(""); }
+          <button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="fDeckCount" data-k="${esc(k)}" data-side="${side ? 1 : 0}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join(""); }
   }
 
   /** Search for a deck: heroes for the format, or cards that fit the hero and are legal in the format. */
