@@ -133,7 +133,9 @@ function cardImg(c, { play = false, effects = true, cls = "" } = {}) {
   const foil = effects && c.foil ? "foil" : "";
   return `<div class="cimg ${c.landscape ? "land" : ""} ${foil} ${play ? "play" : ""} ${cls}"><img loading="lazy" decoding="async" src="${esc(c.image)}" alt="${esc(c.fullName)}"><span class="alt">${esc(c.fullName)}</span></div>`;
 }
-const dots = (as) => `<span class="dots">${as.map((a) => `<i class="dot d-${esc(a)}" title="${esc(a)}"></i>`).join("")}</span>`;
+// official aspect icons (fetched into aspects/ when the site deploys); the coloured dot shows if one is missing
+const aspectIcon = (a) => (ASPECTS.includes(a) ? `<span class="aic"><img src="aspects/${a.toLowerCase()}.png" alt="${a}" title="${a}"><i class="dot d-${a}"></i></span>` : `<i class="dot d-${esc(a)}" title="${esc(a)}"></i>`);
+const dots = (as) => `<span class="dots">${as.map(aspectIcon).join("")}</span>`;
 const cardSort = (a, b) => S.db.order(a, b);
 /** "Show prices" switch on deck pages (both games; off by default, remembered on this device). */
 const PRICE_SOURCES = [["off", "Prices off"], ["cm", "Cardmarket €"], ["tcg", "TCGplayer $"]];
@@ -407,7 +409,7 @@ function tabBinders() {
 /** One row of aspect circles for filtering a binder; pick several to find cards with exactly those aspects. */
 function aspectFilter(cols, act = "binderCol", neutral = false) {
   const short = { Vigilance: "V", Command: "C", Aggression: "A", Cunning: "U", Heroism: "H", Villainy: "I" };
-  const btn = (k, cls, label) => `<button class="mcol ${cls} ${cols.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${label}" aria-label="${label}" aria-pressed="${cols.includes(k)}"></button>`;
+  const btn = (k, cls, label) => `<button class="mcol ${cls} ${cols.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${label}" aria-label="${label}" aria-pressed="${cols.includes(k)}">${ASPECTS.includes(k) ? `<img src="aspects/${k.toLowerCase()}.png" alt="">` : ""}</button>`;
   return `<div class="manas my6" role="group" aria-label="Aspects">${ASPECTS.map((a) => btn(a, "s" + short[a], `${a} (${COLOR_NAMES[a]})`)).join("")}${neutral ? btn("none", "sN", "Neutral (no aspect)") : ""}</div>`;
 }
 /** Aspect filter: the picked aspects are exactly the card's aspects ("none" alone = neutral cards). */
@@ -485,7 +487,7 @@ function tabDecks() {
   });
   return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`}
     <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${a}</button>`).join("")}</div>` : ""}
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${aspectIcon(a)} ${a}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${S.user.decks.length} ${S.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);

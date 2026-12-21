@@ -410,9 +410,9 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 .ms i{display:none;font-style:normal}.ms.noimg i{display:inline}
 .mana:has(.ms){font-family:inherit}
 .mcol>img{display:block;width:100%;height:100%;border-radius:50%}
-.mcol:has(>img){background:none;border:0;padding:0;line-height:0;filter:drop-shadow(0 1px 1px #0009)}
+.mcol:not(.noimg):has(>img){background:none;border:0;padding:0;line-height:0;filter:drop-shadow(0 1px 1px #0009)}
 .mcol>img+.mk{display:none}
-.mcol.noimg>.mk{display:inline;line-height:34px}
+.mcol.noimg>.mk{display:inline;line-height:34px}.mcol.noimg>img{display:none}
 /* binder cover colours (js/covers.js); a binder with none keeps its game's leather */
 .cov-brown{--lth1:#86532a;--lth2:#2c180b;--stitch:#e6b77e8c}
 .cov-tan{--lth1:#b08a58;--lth2:#4a3519;--stitch:#f6e0b88c}
@@ -427,3 +427,7 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
   background:radial-gradient(120% 140% at 22% 0%,var(--lth1),var(--lth2) 72%);box-shadow:0 4px 10px #0008,inset 0 1px 0 #ffffff22;border:0}
 .cover-sw::before{content:"";position:absolute;inset:5px;border:1.5px dashed var(--stitch);border-radius:8px;pointer-events:none}
 .cover-sw.on{outline:3px solid var(--ink);outline-offset:2px}
+/* Star Wars: official aspect icons (aspects/*.png); the coloured dot shows only if an icon fails to load */
+.aic{display:inline-flex;vertical-align:middle}.aic img{width:15px;height:15px;object-fit:contain;display:block}
+.aic .dot{display:none}.aic.noimg img{display:none}.aic.noimg .dot{display:inline-block}
+.chip .aic{margin-right:2px}
