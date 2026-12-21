@@ -332,7 +332,9 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
   .home-wrap{flex:1;display:flex;flex-direction:column;width:100%;padding:4px 0 8px}
   .home-grid{flex:1;grid-template-rows:repeat(2,minmax(230px,1fr))}
   .home-tile{aspect-ratio:auto}
-  .home-pic img{object-position:50% 12%}
+  /* the tiles are taller than a card here, so filling them cut off the card's sides: the picture keeps the tile's full width
+     from the top instead, zoomed only past the rim, and the caption covers what is left below */
+  .home-pic img{height:auto;object-fit:fill}
   .home-note{margin-top:12px}
 }
 /* computers (mouse, wide landscape screen): the four game tiles grow to fill the screen height; phones and iPads keep the layout above */
