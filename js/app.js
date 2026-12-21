@@ -33,7 +33,7 @@ if (window.top !== window.self) {
   const v = document.createElement("video");
   v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true; v.preload = "auto";
   v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true");
-  v.src = "media/intro-v2.mp4"; // a new name, so phones don't keep showing the old video from their cache
+  v.src = "media/intro-v3.mp4"; // a new name, so phones don't keep showing the old video from their cache
   const skip = document.createElement("button");
   skip.type = "button"; skip.className = "intro-skip"; skip.textContent = "Skip";
   box.append(v, skip);
