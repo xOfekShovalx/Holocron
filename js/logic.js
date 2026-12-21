@@ -233,11 +233,33 @@ export const fileName = (s, ext) => `${String(s).replace(/[^\w -]+/g, "").trim()
 // ---------------------------------------------------------------- downloads shared by every game
 // A row is {qty, name, set, number, finish, price (EUR or null), section ("" in a binder; "Deck", "Sideboard", a binder's name …), id (The Collector's own key)}.
 
-/** "4 Card Name" lines, same names added up and no headings, so Cardmarket's "Add Deck List" and TCGplayer's Mass Entry read every line. */
+/** "4 Card Name" lines, same names added up and no headings, so Cardmarket's "Add Deck List" (and any site that takes a plain list) reads every line. */
 export function listTxt(rows) {
   const n = new Map();
   for (const r of rows) n.set(r.name, (n.get(r.name) || 0) + r.qty);
   return [...n].map(([name, q]) => `${q} ${name}`).join("\n") + "\n";
+}
+/**
+ * TCGplayer's set codes, as its Mass Entry page lists them (read December 2026). A line gets "[CODE]" only when our set has one of these,
+ * so TCGplayer looks in the right set; anything else stays a plain "N Name" line, which TCGplayer still reads.
+ */
+const W = (s) => new Set(s.split(" "));
+const TCG = {
+  "Star Wars: Unlimited": W("SOR SHD TWI JTL LOF SEC LAW ASH HMW SKY IBH TS26 IC27 C26 P26"),
+  "Flesh and Blood": W("WTR ARC CRU MON ELE EVR UPR DYN OUT DTD EVO HVY MST ROS SUP OMN OBK TCC SAT SPW IAR PEN ANQ 1HP PR GEM AHA ADA ADD AMO AMA AMG AOL AZS BOL CHN LEV PSM ARA FLR OSC VER BRI LXI OLD DRO FAI BVO TEA KSU RNR BDD IRA DDD MPA MPB MPW"),
+  "Magic: The Gathering": W("10E 30A 7ED 8ED 9ED AFR AER DFT ARB ALL LEA AKH ATQ APC ARN ARC AVR TLA TLE BFZ BRB BBD BTD LEB BOK BLB BNG CHK CHR 6ED CSP CMD C13 C14 C15 C16 C17 C18 C19 C20 C21 CMA CM2 CC2 CC1 CMR CLB CMM AFC DRC BLC DMC DSC EOC FIC FDC VOC MIC KHC NEC ECC MOC MSC MDC M3C MKC NAC OTC ONC FRC SOC TRC NCC TDC TMC BRC LTC LCC WOC ZNC CM1 CON CNS CN2 M19 M20 M21 DKA DST DIS DOM DMR DMU 2XM 2X2 DGM DTK DSK EOE EOS EMN EMA EVE EXO FEM FRF 5DN 5ED FIN FDN J25 4ED FUT GTC GRN HML HOU ICE IMA IKO ISD INR VOW MID 2PS INV XLN JOU JUD JMP J22 KLD KHM NEO KTK LEG LGN LRW ECL M10 M11 M12 M13 M14 M15 ORI MOM MUL MAT MSH MAR SPM SPE A25 MMQ MIR MRD MBS MH1 MH2 MH3 MMA MM2 MM3 MOR MKM MB2 NPH OGW ODY ONS OTJ OTP BIG ONE PLC PCA PLS POR P02 PTK RNA RVR RAV CLU FRA RTR 3ED ROE RIX SOK SOM SLD SOS SHM SOI ALA SS1 SS2 SS3 SNC STA STX STH TDM TMT TMP BRO BRR DRK LCI THS THB ELD TSP TSR TOR UMA UNF UGL UNH UST ACR WHO PIP REX LTR 40K 2ED UND ULG USG VIS WAR WTH WOE WOT WWK ZEN EXP ZNR LIST"),
+  "Sorcery: Contested Realm": W("A B ART GT SCRDL"),
+};
+const TCG_SET = { PLST: "LIST", Alpha: "A", Beta: "B", "Arthurian Legends": "ART", Gothic: "GT", Dragonlord: "SCRDL" };
+/** "4 Card Name [SET]" lines for TCGplayer's Mass Entry, same name and set added up. A row may carry tcgName when TCGplayer spells the name its own way. */
+export function tcgTxt(game, rows) {
+  const codes = TCG[game] || new Set(), n = new Map();
+  for (const r of rows) {
+    const set = TCG_SET[r.set] || String(r.set || "").toUpperCase();
+    const line = `${r.tcgName || r.name}${codes.has(set) ? ` [${set}]` : ""}`;
+    n.set(line, (n.get(line) || 0) + r.qty);
+  }
+  return [...n].map(([line, q]) => `${q} ${line}`).join("\n") + "\n";
 }
 /** Plain spreadsheet: Quantity, Name, Set, Number, Finish, Price EUR (and Section when the rows have one). */
 export function listCsv(rows) {
@@ -301,12 +323,14 @@ export function ourGroups(rows) {
 const EXT_TYPE = { txt: "text/plain", csv: "text/csv", json: "application/json" };
 /** The three shared files as [fileName, text, type]. */
 export function listFile(fmt, base, meta, rows) {
+  if (fmt === "tcg") return [fileName(`${base} TCGplayer`, "txt"), tcgTxt(meta.game, rows), EXT_TYPE.txt];
   const text = fmt === "txt" ? listTxt(rows) : fmt === "csv" ? listCsv(rows) : listJson(meta, rows);
   return [fileName(base, fmt), text, EXT_TYPE[fmt]];
 }
 /** Menu rows for the shared files, then any game's own ones. */
 export const downloadItems = (act, attrs, extra = []) => [
-  ["Card list (.txt) for Cardmarket, TCGplayer", act, `data-f="txt" ${attrs}`],
+  ["Card list (.txt) for Cardmarket", act, `data-f="txt" ${attrs}`],
+  ["TCGplayer list with set codes (.txt)", act, `data-f="tcg" ${attrs}`],
   ["Spreadsheet (.csv)", act, `data-f="csv" ${attrs}`],
   ["Data (.json)", act, `data-f="json" ${attrs}`],
   ...extra,

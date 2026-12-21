@@ -90,3 +90,18 @@ test("Sorcery: printings, avatar and format", () => {
     if (f === "json") assert.equal(x.format, "limited");
   }
 });
+
+test("TCGplayer list: set codes only where TCGplayer has them", async () => {
+  const L = await import("../js/logic.js");
+  const rows = [
+    { qty: 2, name: "Darth Vader, Commanding the First Legion", tcgName: "Darth Vader - Commanding the First Legion", set: "SOR" },
+    { qty: 1, name: "Darth Vader, Commanding the First Legion", tcgName: "Darth Vader - Commanding the First Legion", set: "SOR" },
+    { qty: 1, name: "Some Promo", set: "J24" },
+  ];
+  assert.equal(L.tcgTxt("Star Wars: Unlimited", rows), "3 Darth Vader - Commanding the First Legion [SOR]\n1 Some Promo\n");
+  assert.equal(L.tcgTxt("Magic: The Gathering", [{ qty: 4, name: "Lightning Bolt", set: "M10" }, { qty: 1, name: "Opt", set: "PMEI" }, { qty: 1, name: "Brainstorm", set: "PLST" }]), "4 Lightning Bolt [M10]\n1 Opt\n1 Brainstorm [LIST]\n");
+  assert.equal(L.tcgTxt("Sorcery: Contested Realm", [{ qty: 1, name: "Apprentice Wizard", set: "Beta" }]), "1 Apprentice Wizard [B]\n");
+  assert.equal(L.tcgTxt("Flesh and Blood", [{ qty: 3, name: "Snatch (Red)", set: "WTR" }]), "3 Snatch (Red) [WTR]\n");
+  const [n, t] = L.listFile("tcg", "My deck", { game: "Flesh and Blood" }, [{ qty: 1, name: "Snatch (Red)", set: "WTR" }]);
+  assert.equal(n, "My deck TCGplayer.txt"); assert.equal(t, "1 Snatch (Red) [WTR]\n");
+});

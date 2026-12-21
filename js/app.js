@@ -1045,10 +1045,10 @@ function swuCsv(binders) {
     .sort((x, y) => String(x[0]).localeCompare(String(y[0])) || x[1] - y[1]);
   return toCsv(["Set", "CardNumber", "Count", "IsFoil"], rows);
 }
-/** One Star Wars printing as a download row (full name with subtitle, set, number, variant, Cardmarket EUR). */
+/** One Star Wars printing as a download row (full name with subtitle, set, number, variant, Cardmarket EUR); TCGplayer writes "Name - Subtitle". */
 function swuRow(id, qty, section) {
   const c = S.db.byId.get(id);
-  return c ? { qty, name: c.fullName, set: c.set, number: c.number, finish: c.variant, price: S.db.eur(c), section } : null;
+  return c ? { qty, name: c.fullName, tcgName: c.subtitle ? `${c.name} - ${c.subtitle}` : c.name, set: c.set, number: c.number, finish: c.variant, price: S.db.eur(c), section } : null;
 }
 function download(name, text, type = "application/json") {
   const url = URL.createObjectURL(new Blob([text], { type }));
