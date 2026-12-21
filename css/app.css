@@ -405,10 +405,8 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 .deck-item{position:relative}
 .deck-item .dbg{position:absolute;inset:0;border-radius:18px;overflow:hidden;pointer-events:none;z-index:0}
 .deck-item .dbg img{width:100%;height:100%;object-fit:cover;object-position:50% 22%;transform:scale(1.35);transform-origin:50% 20%;opacity:.5;filter:blur(1.5px) saturate(1.15)}
-/* Star Wars leaders: the deployed side is portrait with the art across the top third */
-.deck-item .dbg.back img{object-position:50% 26%;transform:none}
 /* Star Wars leaders are landscape with the art on the left and the rules text on the right: place the art side under the visible right part of the row and leave the text box off the edge */
-.deck-item .dbg.wide img{position:absolute;left:28%;top:50%;width:150%;height:auto;max-width:none;object-fit:fill;transform:translateY(-38%);transform-origin:0 0}
+.deck-item .dbg.wide img{position:absolute;left:28%;top:50%;width:150%;height:auto;max-width:none;object-fit:fill;transform:translateY(-36%);transform-origin:0 0}
 .deck-item .dbg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--s2) 12%,transparent 90%)}
 .deck-item>.lead,.deck-item>.grow,.deck-item>.handle{position:relative;z-index:1}
 .deck-item .t{text-shadow:0 1px 3px #000c}

@@ -1209,10 +1209,9 @@ function startBinderDrag(e, pocket) {
 
 /** Swiping a deck to the right shows its Delete button; a swipe back, or a tap, hides it. Up and down still scroll. */
 const SWIPE_OPEN = 104;
-/** The banner behind a Star Wars deck row: the leader's deployed side (portrait, full-width art), or the front's art side when there is no back picture. */
+/** The banner behind a Star Wars deck row: the art side of the leader's front, without its rules text or aspect icons. */
 function deckBg(l) {
-  const back = l.backImage && !l.image.startsWith("https://cdn.svc.asmodee.net/");
-  return `<span class="dbg ${back ? "back" : "wide"}" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(back ? l.backImage : l.image)}" alt=""></span>`;
+  return `<span class="dbg wide" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>`;
 }
 
 function startDeckSwipe(e, row) {
