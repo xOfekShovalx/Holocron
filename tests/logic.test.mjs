@@ -227,3 +227,29 @@ test("Cardmarket: a leader's Hyperspace and Showcase products are told apart by 
     assert.equal(m.get("N").productId, 10);
   }
 });
+
+test("Cardmarket: a foil sold as its own product, and names spelled a little differently", async () => {
+  const { cmMatch, editDistance } = await import("../js/logic.js");
+  assert.equal(editDistance("exaltdeness", "exaltedness"), 1); // two letters swapped
+  const c = (id, number, variant, identity, foil = false) => ({ id, set: "JTL", number, variant, identity, foil });
+  const filler = Array.from({ length: 3 }, (_, i) => c(`F${i}`, String(100 + i), "Normal", `filler ${i}`));
+  const cards = [
+    c("N", "058", "Normal", "academy graduate"), c("F", "556", "Foil", "academy graduate", true),
+    c("TN", "004", "Normal", "grand moff tarkin // the death star, tyrant of the outer rim // icon of tyranny"),
+    c("IN", "002", "Normal", "iden versio, infero squad commander"), ...filler,
+  ];
+  const products = [
+    ...["Academy Graduate", "Grand Moff Tarkin, Tyrant of the Outer Rim", "Iden Versio, Inferno Squad Commander", "Filler 0", "Filler 1", "Filler 2"]
+      .map((name, i) => ({ id: 10 + i, name, expansion: 1, added: "2025-01-01" })),
+    { id: 30, name: "Academy Graduate", expansion: 1, added: "2025-03-06" },
+  ];
+  const prices = new Map([[10, { trend: 0.04 }], [30, { trend: 0.06, trendFoil: 0.02 }]]);
+  const m = cmMatch(cards, products, prices);
+  assert.equal(m.get("N").productId, 10);
+  assert.equal(m.get("F").productId, 30); // the later product with foil prices is the foil
+  assert.equal(m.get("TN").productId, 11); // a double-sided leader is listed under its front side
+  assert.equal(m.get("IN").productId, 12); // "Infero" is Cardmarket's "Inferno"
+  // older sets: the first product carries both prices, so a later product without foil prices is not the foil
+  const old = cmMatch(cards, products, new Map([[10, { trend: 0.4, trendFoil: 0.5 }], [30, { trend: 0.09 }]]));
+  assert.equal(old.get("F").productId, 10);
+});

@@ -116,17 +116,52 @@ export function cmMatch(cards, products, prices = new Map()) {
     index.get(k).push(p);
   }
   for (const l of index.values()) l.sort((a, b) => a.id - b.id);
+  // SWU-DB and Cardmarket spell some names differently ("Infero" for "Inferno", "C-3P0", a double-sided leader's
+  // two names): when a name has no product, the closest product name in that expansion is used, if only one is that close
+  const loose = (n) => n.toLowerCase().replace(/0/g, "o").replace(/[^a-z]/g, "");
+  const front = (ident) => { const [name, sub = ""] = ident.split(/,(.*)/s); return sub ? `${name.split(" // ")[0]},${sub.split(" // ")[0]}` : name.split(" // ")[0]; };
+  const byLoose = new Map();
+  for (const [k, l] of index) { const [e, n] = k.split(/\|(.*)/s); if (!byLoose.has(e)) byLoose.set(e, new Map()); byLoose.get(e).set(loose(n), l); }
+  const find = (exp, ident) => {
+    const hit = index.get(`${exp}|${ident}`);
+    if (hit) return hit;
+    const names = byLoose.get(String(exp)), want = loose(front(ident));
+    if (!names || want.length < 6) return null;
+    if (names.has(want)) return names.get(want);
+    let best = null, bestD = 3, tie = false;
+    for (const [n, l] of names) {
+      if (Math.abs(n.length - want.length) > 2 || n.slice(0, 3) !== want.slice(0, 3)) continue;
+      const d = editDistance(n, want, 2);
+      if (d < bestD) { bestD = d; best = l; tie = false; } else if (d === bestD) tie = true;
+    }
+    return best && !tie ? best : null;
+  };
+  // from Jump to Lightspeed on, Cardmarket sells the foil as a product of its own, listed after the regular one:
+  // of two products with one name, the first without foil prices and the later one with them. (In older sets the
+  // first product carries both prices and a later one is a reprint, so those keep the first product.)
+  const hasFoil = (p) => { const x = prices.get(p.id); return !!(x && (x.trendFoil || x.lowFoil)); };
+  const byFinish = (ps, c) => {
+    if (!ps || ps.length !== 2 || !prices.has(ps[0].id) || hasFoil(ps[0]) || !hasFoil(ps[1])) return null;
+    return c.foil ? ps[1] : ps[0];
+  };
   const out = new Map();
   for (const [set, exps] of setExp) {
     const sorted = [...exps].sort((a, b) => (firstAdded.get(a) < firstAdded.get(b) ? -1 : firstAdded.get(a) > firstAdded.get(b) ? 1 : 0));
     const main = sorted[0], second = sorted[1];
     const setCards = cards.filter((c) => c.set === set);
     const guess = [];
+    // names that also have a Showcase or Prestige printing in this set: their second-expansion products need the grouping below
+    const special = new Set(setCards.filter((c) => FAMILY[c.variant] === "S" || FAMILY[c.variant] === "P").map((c) => c.identity));
     for (const c of setCards) {
       let ps = null;
-      if (c.variant === "Normal" || c.variant === "Foil") ps = index.get(`${main}|${c.identity}`);
-      else if ((c.variant === "Hyperspace" || c.variant === "Hyperspace Foil") && second != null) {
-        ps = index.get(`${second}|${c.identity}`);
+      if (c.variant === "Normal" || c.variant === "Foil") {
+        ps = find(main, c.identity);
+        const one = byFinish(ps, c);
+        if (one) { out.set(c.id, { productId: one.id, exact: true }); continue; }
+      } else if ((c.variant === "Hyperspace" || c.variant === "Hyperspace Foil") && second != null) {
+        ps = find(second, c.identity);
+        const one = !special.has(c.identity) && byFinish(ps, c);
+        if (one) { out.set(c.id, { productId: one.id, exact: true }); continue; }
         // several products with this name (Hyperspace beside Showcase or Prestige): the grouping below tells them apart
         if (ps && ps.length > 1) { ps = null; guess.push(c); }
       }
@@ -142,7 +177,7 @@ export function cmMatch(cards, products, prices = new Map()) {
         const famMin = new Map();
         for (const p of prints) { const f = FAMILY[p.variant], n = parseInt(p.number, 10); if (!famMin.has(f) || n < famMin.get(f)) famMin.set(f, n); }
         const fams = [...famMin].sort((a, b) => a[1] - b[1]).map((e) => e[0]);
-        const ps = index.get(`${second}|${ident}`);
+        const ps = find(second, ident);
         if (!ps || ps.length !== fams.length || fams.length <= 1) continue;
         // Hyperspace beside Showcase: Cardmarket sells the Showcase only as foil, so the product with foil prices is the
         // Showcase and the one without is the Hyperspace (their product order differs from set to set)
@@ -159,9 +194,26 @@ export function cmMatch(cards, products, prices = new Map()) {
       }
     }
     // a Hyperspace printing the grouping couldn't place keeps the old guess: the first product, marked approximate
-    for (const c of guess) if (!out.has(c.id)) out.set(c.id, { productId: index.get(`${second}|${c.identity}`)[0].id, exact: false });
+    for (const c of guess) if (!out.has(c.id)) out.set(c.id, { productId: find(second, c.identity)[0].id, exact: false });
   }
   return out;
+}
+
+/** Edit distance between two strings (a swap of two neighbouring letters counts as one), stopping once it is past `max`. */
+export function editDistance(a, b, max = Infinity) {
+  let older = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (older && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], older[j - 2] + 1);
+      low = Math.min(low, cur[j]);
+    }
+    if (low > max) return low;
+    older = prev; prev = cur;
+  }
+  return prev[b.length];
 }
 
 /** EUR price: foil finishes use the product's foil trend. */
