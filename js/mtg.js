@@ -5,6 +5,7 @@ import {
   MtgDb, IMG, FORMAT_NAMES, FINISH_NAMES, RARITY, SORT_MODES, GROUPS, groupLabel, colorGroup, slotId, parseSlot,
   sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, colorsExactly, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
   shopNeeds, commanderIssues, canPair, wantsPartner, deckSize, deckIdentity, deckNeedsMtg, mainType, DECK_GROUPS, deckText, importMtgDeck, copiesAllowed,
+  MTG_FORMATS, mtgFormat, isSixty, copiesFor, copies60, deckIssuesMtg,
 } from "./mtg-logic.js";
 import { MTG_STARTERS } from "./mtg-starters.js";
 import { parseCsv, moveSlot } from "./logic.js";
@@ -213,7 +214,7 @@ export function install(x) {
           `<button class="btn sec" data-act="mDeckUsePrint" data-k="${esc(slotId(p.key, f))}">Use ${esc(p.setName)} ${FINISH_NAMES[f]}</button>`).join("") : "";
         return `<div class="panel"><b>In this deck${isCmd ? " (commander)" : ""}:</b> ${esc(M.db.set.get(cur.set)?.name || cur.set)} #${esc(cur.num)} · ${FINISH_NAMES[cur.finish]}
           <div class="row wrap mt6">${uses}
-          ${!isCmd && isCommander(c) ? `<button class="btn sec" data-act="mMakeCommander">Make commander</button>` : ""}
+          ${!isCmd && isCommander(c) && !isSixty(d) ? `<button class="btn sec" data-act="mMakeCommander">Make commander</button>` : ""}
           <button class="btn sec" data-act="mDeckRemove">${isCmd ? "Remove as commander" : "Remove from deck"}</button></div>
           <p class="small m4">Tap another printing above to pick it, then "Use …".</p></div>`;
       })() : ""}
@@ -296,7 +297,7 @@ export function install(x) {
   function tabDecks() {
     const tip = S.prefs.tipHidden || !M.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag ≡ to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">×</button></div>`;
     const own = ownedByCard(M.user, M.db);
-    need(M.user.decks.flatMap((d) => d.commanders));
+    need(M.user.decks.flatMap((d) => (isSixty(d) ? Object.keys(d.cards).slice(0, 1) : d.commanders)));
     // search and filters, as on the Star Wars deck list
     const f = M.dq ||= { q: "", tags: new Set(), status: null, filters: false };
     const tagsOf = (d) => deckIdentity(d, M.db), missOf = (d) => deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0), q = f.q.trim().toLowerCase();
@@ -311,15 +312,16 @@ export function install(x) {
     const search = M.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and commanders" value="${esc(f.q)}" data-input="mDecksQ" autocomplete="off"><button class="txt" data-act="mDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
     ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="mDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="mDeckTag" data-k="${esc(k)}">${esc(({ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" })[k])}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${M.user.decks.length} ${M.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
-    return `<h2>Commander decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
-      const size = deckSize(d), issues = commanderIssues(d, M.db).length;
+    return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
+      const size = deckSize(d), issues = deckIssuesMtg(d, M.db).length, six = isSixty(d);
       const miss = deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0);
-      const names = d.commanders.map((k) => M.db.cardOf(k)?.name).filter(Boolean).join(" + ");
+      const names = six ? MTG_FORMATS[mtgFormat(d)].name : d.commanders.map((k) => M.db.cardOf(k)?.name).filter(Boolean).join(" + ");
+      const face = six ? Object.keys(d.cards)[0] : d.commanders[0];
       return `<div class="list-item deck-item" data-act="mOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="mDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        ${d.commanders[0] ? plainBg(d.commanders[0]) : ""}<div class="lead">${d.commanders[0] ? plainImg(d.commanders[0]) : `<div class="mimg"><span class="alt">No commander</span></div>`}</div>
+        ${face ? plainBg(face) : ""}<div class="lead">${face ? plainImg(face) : `<div class="mimg"><span class="alt">${six ? "No cards" : "No commander"}</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(names || "No commander yet")}</div>
-        <div class="stat"><span class="${size === 100 ? "ok" : "warn"}">${size}/100</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
-    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a commander, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`)}</div>
+        <div class="stat"><span class="${(six ? size >= 60 : size === 100) ? "ok" : "warn"}">${size}/${six ? "60+" : 100}</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make a Commander deck or a 60-card deck, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`)}</div>
     <button class="fab" data-act="mNewDeckMenu">+ New deck</button>`;
   }
 
@@ -327,11 +329,13 @@ export function install(x) {
     const d = deck();
     if (!d) { S.view = null; return tabDecks(); }
     const own = ownedByCard(M.user, M.db);
-    need([...d.commanders, ...Object.keys(d.cards)]);
+    const six = isSixty(d), fmt = mtgFormat(d), FN = MTG_FORMATS[fmt].name;
+    need([...d.commanders, ...Object.keys(d.cards), ...Object.keys(six ? d.side || {} : {})]);
     const needs = deckNeedsMtg(d, M.db, own);
     const missOf = new Map(needs.map((x) => [x.c.i, x.missing]));
     const miss = needs.reduce((a, x) => a + x.missing, 0);
-    const size = deckSize(d), issues = commanderIssues(d, M.db);
+    const size = deckSize(d), issues = deckIssuesMtg(d, M.db);
+    const sideRows = six ? Object.entries(d.side || {}).map(([k, n]) => ({ k, n, c: M.db.cardOf(k) })).filter((x) => x.c).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name)) : [];
     const cmd = d.commanders.map((k) => M.db.cardOf(k)).filter(Boolean);
     const rows = Object.entries(d.cards).map(([k, n]) => ({ k, n, c: M.db.cardOf(k) })).filter((x) => x.c);
     const curve = Array(8).fill(0), types = {};
@@ -340,22 +344,34 @@ export function install(x) {
       if (!c.land) curve[Math.min(7, Math.floor(c.mv))] += n;
     }
     const max = Math.max(1, ...curve);
-    const ciSet = [...deckIdentity(d, M.db)], ci = ciSet.length ? sym(ciSet.map((x) => `{${x}}`).join("")) : "colourless";
+    const colours = new Set(rows.flatMap(({ c }) => [...c.ci]));
+    const ciSet = six ? ["W", "U", "B", "R", "G"].filter((x) => colours.has(x)) : [...deckIdentity(d, M.db)], ci = ciSet.length ? sym(ciSet.map((x) => `{${x}}`).join("")) : "colourless";
     const prices = S.prefs.prices;
     const priceOf = (k) => { const [e, u] = M.db.price(k); return priceTag(e, u); };
     // deck value: commanders and every card, in the version and finish the deck uses
-    const [tEur, tUsd] = value([...d.commanders.map((k) => ({ id: k, qty: 1 })), ...rows.map(({ k, n }) => ({ id: k, qty: n }))]);
+    const [tEur, tUsd] = value([...d.commanders.map((k) => ({ id: k, qty: 1 })), ...rows.map(({ k, n }) => ({ id: k, qty: n })), ...sideRows.map(({ k, n }) => ({ id: k, qty: n }))]);
+    const row = ({ k, n, c }, side) => {
+      const m = missOf.get(c.i) || 0, many = copiesFor(d, c) > 1, sd = side ? ` data-side="1"` : "";
+      return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>
+          <span class="nm" data-act="mOpenDeckCard" data-k="${esc(k)}"${sd}>${esc(c.name)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${prices ? `<span class="rprice">${priceOf(k)}</span>` : ""}
+          ${many || n > 1 ? `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="1" aria-label="One more">+</button>`
+            : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}"${sd} data-d="-1" aria-label="Remove">×</button>`}</div>`;
+    };
     const groups = DECK_GROUPS.map((g) => [g, rows.filter((x) => mainType(x.c) === g).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name))]).filter(([, r]) => r.length);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">⋮</button></div>
-      <div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, M.db.cardOf(k), 1)}</div>`).join("")}
+      ${six ? `<div class="row mt8"><div class="grow"><div class="muted">${esc(FN)} · colours <span class="mana">${ci}</span></div>
+          <button class="txt" data-act="mDeckFormat">Change format</button></div></div>`
+      : `<div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, M.db.cardOf(k), 1)}</div>`).join("")}
         <div class="grow"><div class="muted">Commander${d.commanders.length > 1 ? "s" : ""} · identity <span class="mana">${ci}</span></div>
           <button class="txt" data-act="mPickCommander">${d.commanders.length ? "Change commander" : "Choose a commander"}</button><br>
-          ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}</div></div>
-      <div class="row wrap mt8"><b class="${size === 100 ? "ok" : "warn"}">${size}/100</b><span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
+          ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}
+          <button class="txt" data-act="mDeckFormat">Change format</button></div></div>`}
+      <div class="row wrap mt8"><b class="${(six ? size >= 60 : size === 100) ? "ok" : "warn"}">${size}/${six ? "60+" : 100}</b>${six ? `<span class="muted">Sideboard ${sideRows.reduce((a, x) => a + x.n, 0)}/15</span>` : ""}<span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
         <span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
       <p class="stat ok dvalue">Deck value ${totalText(tEur, tUsd, "~")}</p>
-      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the Commander rules.</p>`}
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(FN)} rules.</p>`}
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>
       <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
@@ -363,14 +379,9 @@ export function install(x) {
         ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
       ${S.prefs.mVisual ? groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>
         <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="mOpenDeckCard" data-k="${esc(k)}"><div class="rel">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${slotBadge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
-      groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map(({ k, n, c }) => {
-        const m = missOf.get(c.i) || 0, many = copiesAllowed(c) > 1;
-        return `<div class="drow"><span class="mana w110">${sym(c.cost)}</span>
-          <span class="nm" data-act="mOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
-          ${prices ? `<span class="rprice">${priceOf(k)}</span>` : ""}
-          ${many || n > 1 ? `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">−</button><b>${n}</b><button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">+</button>`
-            : `<button class="icon" data-act="mDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="Remove">×</button>`}</div>`;
-      }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a list from the Decks tab.</p>`}`;
+      groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map((x) => row(x, false)).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a list from the Decks tab.</p>`}
+      ${six ? `<div class="row mt10"><h3 class="grow">Sideboard (${sideRows.reduce((a, x) => a + x.n, 0)})</h3><button class="txt" data-act="mDeckAdd" data-side="1">+ Add</button></div>
+        ${sideRows.map((x) => row(x, true)).join("")}` : ""}`;
   }
 
   /** Versions of a card you own (any binder), best first: etched and foil before normal, then newest set. */
@@ -394,8 +405,10 @@ export function install(x) {
     const d = M.user.decks.find((x) => x.id === m.deckId);
     const ci = d ? deckIdentity(d, M.db) : new Set();
     const first = d && M.db.cardOf(d.commanders[0]);
+    const fmt = mtgFormat(d || m), six = MTG_FORMATS[fmt].sixty;
     const ok = (c) => {
-      if (!M.db.legalIn(c, "commander")) return false;
+      if (!M.db.legalIn(c, fmt)) return false;
+      if (six) return true;
       if (m.mode === "commander") return isCommander(c);
       if (m.mode === "partner") return first && canPair(first, c);
       return [...c.ci].every((x) => ci.has(x));
@@ -406,8 +419,8 @@ export function install(x) {
       list = M.db.byName.filter((c) => ok(c) && (!q || c.lname.includes(q) || c.ltype.includes(q) || (m.mode === "add" && c.ltext.includes(q)))).slice(0, 400)
         .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, 60).map((x) => x[1]);
     }
-    const title = { commander: "Choose a commander", partner: "Add a partner or background", add: "Add cards" }[m.mode];
-    const hint = m.mode === "add" ? `Only cards legal in Commander and inside the deck's colours (${ci.size ? `<span class="mana">${sym([...ci].map((x) => `{${x}}`).join(""))}</span>` : "colourless"}). Tap a card to add one.` : m.mode === "partner" ? "Only cards that can pair with your commander." : "Legendary creatures and cards that say they can be your commander.";
+    const title = m.side ? "Add to sideboard" : { commander: "Choose a commander", partner: "Add a partner or background", add: "Add cards" }[m.mode];
+    const hint = six ? `Only cards legal in ${esc(MTG_FORMATS[fmt].name)}. Tap a card to add one; up to 4 of each, except basic lands.` : m.mode === "add" ? `Only cards legal in Commander and inside the deck's colours (${ci.size ? `<span class="mana">${sym([...ci].map((x) => `{${x}}`).join(""))}</span>` : "colourless"}). Tap a card to add one.` : m.mode === "partner" ? "Only cards that can pair with your commander." : "Legendary creatures and cards that say they can be your commander.";
     return `<h2>${title}</h2><p class="muted">${hint}</p>
       <input type="search" id="mPickQ" placeholder="Search name or type" value="${esc(m.q || "")}" data-input="mPickQ" autocomplete="off">
       <div class="mt8">${list.map((c) => `<div class="drow" data-act="mPickGo" data-c="${c.i}"><span class="mana w110">${sym(c.cost)}</span><span class="nm">${esc(c.name)} <span class="set">${esc(c.type)}</span></span></div>`).join("") || (q || m.mode === "partner" ? `<p class="muted">No cards found.</p>` : "")}</div>
@@ -434,7 +447,7 @@ export function install(x) {
   /** [slot id, copies] to add for a deck: every card, or only what you don't own yet (same version and finish as the deck). */
   function addDeckList(d, only) {
     const own = ownedByCard(M.user, M.db), out = [];
-    const all = [...d.commanders.map((k) => [k, 1]), ...Object.entries(d.cards)];
+    const all = [...d.commanders.map((k) => [k, 1]), ...Object.entries(d.cards), ...Object.entries(isSixty(d) ? d.side || {} : {})];
     const left = new Map();
     for (const [k, n] of all) {
       const c = M.db.cardOf(k); if (!c) continue;
@@ -606,7 +619,7 @@ export function install(x) {
     mDeckFilters: () => { M.dq.filters = !M.dq.filters; render(); },
     mDeckStatus: (el) => { M.dq.status = M.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
     mDeckTag: (el) => { const t = M.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
-    mNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck (choose a commander)", "mNewDeck"], ["Starting decks ›", "mStarterMenu"], ["Import a deck list", "mDeckImportOpen"]]),
+    mNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Commander deck", "mNewDeck"], ["New 60-card deck ›", "mNewSixtyMenu"], ["Starting decks ›", "mStarterMenu"], ["Import a deck list", "mDeckImportOpen"]]),
     mStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mNewDeckMenu"], ...MTG_STARTERS.map((s) => [s.name, "mStarter", `data-id="${s.id}"`])]),
     mStarter: (el) => {
       closeMenu();
@@ -630,12 +643,29 @@ export function install(x) {
       await commit(user, "add starting decks");
       toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${added} cards to ${b.name}` : ""}.`);
     },
+    mNewSixtyMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mNewDeckMenu"], ...Object.entries(MTG_FORMATS).filter(([, f]) => f.sixty).map(([k, f]) => [f.name, "mNewSixty", `data-f="${k}"`])]),
+    mNewSixty: async (el) => {
+      closeMenu(); const f = el.dataset.f; if (!MTG_FORMATS[f]?.sixty) return;
+      const d = { id: newId(), name: `${MTG_FORMATS[f].name} deck`, format: f, commanders: [], cards: {}, side: {} };
+      await commit({ ...M.user, decks: [d, ...M.user.decks] });
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    mDeckFormat: (el) => openMenu(el, Object.entries(MTG_FORMATS).map(([k, f]) => [(mtgFormat(deck()) === k ? "✓ " : "") + f.name, "mSetFormat", `data-f="${k}"`])),
+    mSetFormat: (el) => {
+      closeMenu(); const f = el.dataset.f; if (!MTG_FORMATS[f]) return;
+      // a commander moves into the main deck when the deck becomes a 60-card deck
+      editDeck(S.view.id, (x) => {
+        if (!MTG_FORMATS[f].sixty) return { ...x, format: f };
+        const cards = { ...x.cards }; for (const k of x.commanders) cards[k] = (cards[k] || 0) + 1;
+        return { ...x, format: f, commanders: [], cards, side: x.side || {} };
+      });
+    },
     mNewDeck: () => { closeMenu(); S.modal = { kind: "mPick", mode: "commander", q: "", create: true }; renderModal(); $("#mPickQ")?.focus(); },
     mDeckImportOpen: () => { closeMenu(); S.modal = { kind: "mDeckImport" }; renderModal(); $("#importText")?.focus(); },
     mDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
     mDeckImportGo: async () => {
       const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
-      const d = { id: newId(), name: name.slice(0, 60), format: "commander", commanders: r.commanders, cards: r.cards };
+      const d = { id: newId(), name: name.slice(0, 60), format: "commander", commanders: r.commanders, cards: r.cards, ...(Object.keys(r.side || {}).length ? { side: r.side } : {}) };
       closeModal();
       await commit({ ...M.user, decks: [d, ...M.user.decks] }, "import deck");
       S.view = { type: "deck", id: d.id }; render();
@@ -648,7 +678,7 @@ export function install(x) {
     },
     mPickCommander: () => { S.modal = { kind: "mPick", mode: "commander", q: "", deckId: S.view.id }; renderModal(); $("#mPickQ")?.focus(); },
     mPickPartner: () => { S.modal = { kind: "mPick", mode: "partner", q: "", deckId: S.view.id }; renderModal(); },
-    mDeckAdd: () => { S.modal = { kind: "mPick", mode: "add", q: "", deckId: S.view.id }; renderModal(); $("#mPickQ")?.focus(); },
+    mDeckAdd: (el) => { S.modal = { kind: "mPick", mode: "add", q: "", deckId: S.view.id, side: el?.dataset?.side === "1" }; renderModal(); $("#mPickQ")?.focus(); },
     mPickGo: async (el) => {
       const m = S.modal, c = M.db.cards[Number(el.dataset.c)], k = c.def || c.keys[0];
       if (m.create) {
@@ -659,23 +689,27 @@ export function install(x) {
       const id = m.deckId;
       if (m.mode === "commander") { closeModal(); await editDeck(id, (d) => ({ ...d, commanders: [k, ...d.commanders.slice(1)] })); return; }
       if (m.mode === "partner") { closeModal(); await editDeck(id, (d) => ({ ...d, commanders: [d.commanders[0], k] })); return; }
-      const d = M.user.decks.find((x) => x.id === id);
-      const have = Object.entries(d.cards).find(([kk]) => M.db.cardOf(kk)?.i === c.i);
-      if (have && copiesAllowed(c) === 1) { toast(`${c.name} is already in the deck`); return; }
-      await editDeck(id, (x) => ({ ...x, cards: { ...x.cards, [have ? have[0] : k]: (have ? have[1] : 0) + 1 } }));
-      toast(`Added ${c.name} (${deckSize(M.user.decks.find((x) => x.id === id))}/100)`);
+      const d = M.user.decks.find((x) => x.id === id), six = isSixty(d), key = m.side && six ? "side" : "cards";
+      const have = Object.entries(d[key] || {}).find(([kk]) => M.db.cardOf(kk)?.i === c.i);
+      const total = [...Object.entries(d.cards), ...Object.entries(six ? d.side || {} : {})].filter(([kk]) => M.db.cardOf(kk)?.i === c.i).reduce((a, [, n]) => a + n, 0);
+      if (total >= copiesFor(d, c)) { toast(copiesFor(d, c) === 1 ? `${c.name} is already in the deck` : `At most ${copiesFor(d, c)} of ${c.name}`); return; }
+      await editDeck(id, (x) => ({ ...x, [key]: { ...(x[key] || {}), [have ? have[0] : k]: (have ? have[1] : 0) + 1 } }));
+      const nd = M.user.decks.find((x) => x.id === id);
+      toast(`Added ${c.name} (${key === "side" ? `sideboard ${Object.values(nd.side).reduce((a, n) => a + n, 0)}/15` : six ? `${deckSize(nd)}/60` : `${deckSize(nd)}/100`})`);
       renderModal(); $("#mPickQ")?.focus();
     },
     mDeckCount: (el) => {
-      const k = el.dataset.k, d = Number(el.dataset.d);
-      editDeck(S.view.id, (x) => { const cards = { ...x.cards }; const n = (cards[k] || 0) + d; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...x, cards }; });
+      const k = el.dataset.k, d = Number(el.dataset.d), key = el.dataset.side === "1" ? "side" : "cards", dk = deck(), c = M.db.cardOf(k);
+      if (d > 0 && c && isSixty(dk)) { const total = [...Object.entries(dk.cards), ...Object.entries(dk.side || {})].filter(([kk]) => M.db.cardOf(kk)?.i === c.i).reduce((a, [, n]) => a + n, 0); if (total >= copies60(c)) { toast(`At most ${copies60(c)} of ${c.name}`); return; } }
+      editDeck(S.view.id, (x) => { const cards = { ...(x[key] || {}) }; const n = (cards[k] || 0) + d; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...x, [key]: cards }; });
     },
     mDeckUsePrint: (el) => {
       const from = S.modal.deckKey, to = el.dataset.k;
       S.modal.deckKey = to; S.modal.key = parseSlot(to).key; S.modal.finish = parseSlot(to).finish;
       editDeck(S.view.id, (x) => {
         if (x.commanders.includes(from)) return { ...x, commanders: x.commanders.map((k) => (k === from ? to : k)) };
-        const cards = { ...x.cards }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...x, cards };
+        const key = !(from in x.cards) && x.side && from in x.side ? "side" : "cards";
+        const cards = { ...x[key] }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...x, [key]: cards };
       });
       toast("The deck now uses this version"); renderModal();
     },
@@ -692,7 +726,8 @@ export function install(x) {
       const k = S.modal.deckKey; closeModal();
       editDeck(S.view.id, (x) => {
         if (x.commanders.includes(k)) return { ...x, commanders: x.commanders.filter((y) => y !== k) };
-        const cards = { ...x.cards }; delete cards[k]; return { ...x, cards };
+        const key = !(k in x.cards) && x.side && k in x.side ? "side" : "cards";
+        const cards = { ...x[key] }; delete cards[k]; return { ...x, [key]: cards };
       });
     },
     mShopDeck: (el) => { const id = Number(el.dataset.id); M.shop.has(id) ? M.shop.delete(id) : M.shop.add(id); render(); },
@@ -721,7 +756,7 @@ export function install(x) {
       const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing);
       copy(list.map((x) => `${x.missing} ${x.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
-    mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards)])); },
+    mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards), ...Object.keys(d.side || {})])); },
     mBinderOffline: () => { closeMenu(); const b = binder(); offline.open(mtgSpec(`mtg:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
     mDeckMenu: (el) => openMenu(el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download deck list (.txt)", "mDeckDownload"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
     mDeckCopy: () => { closeMenu(); copy(deckText(deck(), M.db), "Deck list copied"); },

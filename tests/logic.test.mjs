@@ -74,6 +74,9 @@ test("user data and deck JSON round-trip in the Android format", () => {
   assert.deepEqual(decodeUser(v1).decks.map((d) => d.name), ["New", "Old"]);
   const back = deckImport(deckExport(u.decks[0]), 2);
   assert.deepEqual({ ...back, name: "Ahsoka" }, u.decks[0]);
+  const t = { ...u, decks: [{ ...u.decks[0], format: "twinsuns", leader2: "LOF_004" }] };
+  assert.deepEqual(decodeUser(encodeUser(t)), t);
+  assert.deepEqual(deckImport(deckExport(t.decks[0]), 2).leader2, "LOF_004");
 });
 
 const sample = { binders: [{ id: 7, name: "My binder", trade: false, sort: "SET", slots: [{ id: "LOF_003", qty: 4, pos: 0 }] }], decks: [] };
@@ -145,4 +148,24 @@ test("duplicate ids: the first card wins", () => {
   const db2 = new CardDb({ sets: raw.sets, cards: [first, { ...first, nm: "Impostor", img: "https://cdn.svc.asmodee.net/x.png" }] }, { products: [] }, { p: [] });
   assert.equal(db2.cards.length, 1); assert.equal(db2.byId.get(`${first.s}_${first.n}`).name, first.nm);
   const ids = raw.cards.map((c) => `${c.s}_${c.n}`); assert.equal(new Set(ids).size, ids.length, "no duplicate ids in the data");
+});
+
+test("Twin Suns: two different leaders, 80+ cards, 1 copy, no Heroism with Villainy", async () => {
+  const L = await import("../js/logic.js");
+  const byId = new Map([
+    ["H1", { identity: "h1", fullName: "Hero One", aspects: ["Vigilance", "Heroism"] }],
+    ["V1", { identity: "v1", fullName: "Villain One", aspects: ["Aggression", "Villainy"] }],
+    ["B", { identity: "b", fullName: "Base", aspects: ["Command"] }],
+    ["U", { identity: "u", fullName: "Unit", aspects: [] }],
+  ]);
+  const d = { id: 1, name: "T", format: "twinsuns", leader: "H1", leader2: "V1", base: "B", cards: { U: 2 }, side: {}, check: new Set() };
+  const issues = L.deckIssues(d, byId);
+  assert.ok(issues.includes("Leaders and base mix Heroism and Villainy"));
+  assert.ok(issues.includes("Deck has 2 cards (needs at least 80)"));
+  assert.ok(issues.includes("2 copies of Unit (max 1)"));
+  assert.ok(L.deckIssues({ ...d, leader2: null }, byId).includes("No second leader"));
+  assert.ok(L.deckIssues({ ...d, leader2: "H1" }, byId).includes("The two leaders must be different"));
+  assert.ok(L.deckIssues({ ...d, side: { U: 1 } }, byId).some((i) => /no sideboard/.test(i)));
+  assert.ok(!L.deckIssues({ ...d, format: undefined }, byId).some((i) => /80|second leader/.test(i))); // Premier
+  assert.equal(L.realCost({ cost: 2, aspects: ["Aggression"] }, L.leaderPool(byId.get("H1"), byId.get("V1")), byId.get("B")), 2);
 });

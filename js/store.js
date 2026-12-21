@@ -154,7 +154,7 @@ export async function readBackupText(opened, password) {
 export function checkBackup(u, knownIds) {
   if (u.binders.length > 500 || u.decks.length > 2000) throw new Error("The backup has too many binders or decks");
   if (u.binders.reduce((a, b) => a + b.slots.length, 0) > 100000) throw new Error("The backup has too many cards");
-  const ids = [...u.binders.flatMap((b) => b.slots.map((s) => s.id)), ...u.decks.flatMap((d) => [...Object.keys(d.cards), ...Object.keys(d.side), d.leader, d.base].filter(Boolean))];
+  const ids = [...u.binders.flatMap((b) => b.slots.map((s) => s.id)), ...u.decks.flatMap((d) => [...Object.keys(d.cards), ...Object.keys(d.side), d.leader, d.leader2, d.base].filter(Boolean))];
   return {
     binders: u.binders.length, cards: u.binders.reduce((a, b) => a + b.slots.reduce((x, s) => x + s.qty, 0), 0),
     decks: u.decks.length, unknown: ids.filter((i) => !knownIds.has(i)).length,

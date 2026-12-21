@@ -6,7 +6,7 @@ Run during each site deploy (the output is not committed). Writes into fab/:
   cards.json   {"sets": [[code, name, date]] newest first,
                 "cards": [[name, pitch, cost, power, defense, health, intellect, type_text, text, classes, talents,
                            sideways, [[key, rarity, image, back_image, artist, tcgplayer_id], ...], legal, flags]]}
-               legal: Classic Constructed, Blitz, Silver Age; l legal, b banned, x living legend, n not legal.
+               legal: Classic Constructed, Blitz, Silver Age, Living Legend; l legal, b banned, x living legend, r restricted, n not legal.
                flags: y young hero, h hybrid card (either class set can be used).
                pitch: 1 red, 2 yellow, 3 blue, 0 none. classes and talents: "/"-joined.
                key: printing id + edition + foiling + art variations, e.g. "MST131.NS", "MST095.NCFA".
@@ -66,10 +66,12 @@ def printing_key(p):
 
 
 def legal(c):
-    """One letter per format (Classic Constructed, Blitz, Silver Age): l legal, b banned, x living legend, n not legal."""
+    """One letter per format (Classic Constructed, Blitz, Silver Age, Living Legend): l legal, b banned,
+    x living legend, r restricted (1 copy), n not legal."""
     out = ""
     for f, ll in (("cc", "cc_living_legend"), ("blitz", "blitz_living_legend"), ("silver_age", None)):
         out += "b" if c.get(f + "_banned") else "x" if ll and c.get(ll) else "l" if c.get(f + "_legal") else "n"
+    out += "b" if c.get("ll_banned") else "r" if c.get("ll_restricted") else "l" if c.get("ll_legal") else "n"
     return out
 
 

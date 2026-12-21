@@ -567,7 +567,7 @@ export function install(x) {
     fDeckFilters: () => { F.dq.filters = !F.dq.filters; render(); },
     fDeckStatus: (el) => { F.dq.status = F.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
     fDeckTag: (el) => { const t = F.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
-    fNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["Starting decks ›", "fStarterMenu"], ["Import a deck list", "fDeckImportOpen"]]),
+    fNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Classic Constructed deck", "fNewDeck", 'data-f="cc"'], ["New Blitz deck", "fNewDeck", 'data-f="blitz"'], ["New Silver Age deck", "fNewDeck", 'data-f="sage"'], ["New Living Legend deck", "fNewDeck", 'data-f="ll"'], ["Starting decks ›", "fStarterMenu"], ["Import a deck list", "fDeckImportOpen"]]),
     fStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewDeckMenu"], ...FAB_STARTERS.map((s) => [s.name, "fStarter", `data-id="${s.id}"`])]),
     fWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
     fWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },

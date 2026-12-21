@@ -283,17 +283,22 @@ export const FORMATS = {
   cc: { name: "Classic Constructed", short: "CC", young: false, min: 60, exact: null, pool: 80, copies: 3, li: 0 },
   blitz: { name: "Blitz", short: "Blitz", young: true, min: 40, exact: 40, pool: 52, copies: 1, li: 1, open: true },
   sage: { name: "Silver Age", short: "Silver Age", young: true, min: 40, exact: 40, pool: 55, copies: 2, li: 2 },
+  // Living Legend (Tournament Rules and Policy 7.2): Classic Constructed's rules with its own banned and restricted
+  // list, and living legend heroes and their signature weapons are legal. Restricted cards: 1 copy.
+  ll: { name: "Living Legend", short: "LL", young: false, min: 60, exact: null, pool: 80, copies: 3, li: 3 },
 };
-const LEGAL_WORDS = { l: "Legal", b: "Banned", x: "Living Legend", n: "Not legal" };
+const LEGAL_WORDS = { l: "Legal", b: "Banned", x: "Living Legend", r: "Restricted", n: "Not legal" };
+// Card data built before Living Legend was added has no fourth letter: go by Classic Constructed, where a living legend is legal.
+const letter = (c, f) => { const x = c.legal[FORMATS[f].li]; return x ?? (f === "ll" ? ({ x: "l" }[c.legal[0]] || c.legal[0]) : undefined); };
 // Blitz since January 1, 2026: "All cards are legal in Blitz" (special use promos aside), with no banned list and no
 // Living Legend (fabtcg.com Blitz page); the card data may still mark old Blitz bans and Living Legends, so they're ignored
 const openOk = (c, f) => FORMATS[f].open && c.legal[FORMATS[f].li] !== "n";
-export const legality = (c, f) => (openOk(c, f) ? "Legal" : LEGAL_WORDS[c.legal[FORMATS[f].li]] || "Not legal");
-export const legalIn = (c, f) => openOk(c, f) || c.legal[FORMATS[f].li] === "l";
+export const legality = (c, f) => (openOk(c, f) ? "Legal" : LEGAL_WORDS[letter(c, f)] || "Not legal");
+export const legalIn = (c, f) => openOk(c, f) || letter(c, f) === "l" || letter(c, f) === "r";
 /** Weapons and equipment start in the arena; they count toward the card-pool but not the deck. */
 export const isArena = (c) => c.kind === 1 || c.kind === 2;
 /** Cards with Legendary may only have 1 copy. */
-export const copiesAllowed = (c, f) => (/(^|\n)legendary\b/.test(c.ltext) ? 1 : FORMATS[f].copies);
+export const copiesAllowed = (c, f) => (/(^|\n)legendary\b/.test(c.ltext) || letter(c, f) === "r" ? 1 : FORMATS[f].copies);
 /** A hero's "Essence of Earth and Ice" lets its deck hold cards of those talents too (Tales of Aria release notes). */
 const essence = (c) => { const m = /essence of ([a-z ,]+)/i.exec(c.text || ""); return m ? m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map((w) => w.trim()).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()) : []; };
 const supers = (c) => [...c.classes.filter((k) => k !== "Generic"), ...c.talents, ...(c.hero ? essence(c) : [])];
@@ -370,7 +375,7 @@ export function importFabDeck(text, db) {
     if (/^(\/\/\s*)?sideboard\b/i.test(line)) { inSide = true; continue; }
     if (/^(\/\/\s*)?(deck|arena|main|equipment|weapons?)\b[^:]*$/i.test(line) && !/^\d/.test(line)) { inSide = false; continue; }
     let m = /^name\s*:\s*(.+)$/i.exec(line); if (m) { out.name = m[1].trim().slice(0, 60); continue; }
-    m = /^format\s*:\s*(.+)$/i.exec(line); if (m) { const v = m[1].toLowerCase(); out.format = /blitz/.test(v) ? "blitz" : /silver/.test(v) ? "sage" : /classic|cc/.test(v) ? "cc" : out.format; continue; }
+    m = /^format\s*:\s*(.+)$/i.exec(line); if (m) { const v = m[1].toLowerCase(); out.format = /blitz/.test(v) ? "blitz" : /silver/.test(v) ? "sage" : /living|\bll\b/.test(v) ? "ll" : /classic|cc/.test(v) ? "cc" : out.format; continue; }
     m = /^hero\s*:\s*(.+)$/i.exec(line);
     const hm = m ? m[1].trim().toLowerCase() : null;
     if (hm) { const h = db.cards.find((c) => c.hero && c.lname === hm) || db.cards.find((c) => c.hero && c.lname.startsWith(hm)); if (h) out.hero = h.def; else out.unmatched.push({ label: m[1], count: 1 }); continue; }

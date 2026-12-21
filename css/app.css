@@ -450,3 +450,7 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 .eic{display:inline-flex;vertical-align:-2px;margin-left:2px}.eic img{width:13px;height:13px;display:block;filter:drop-shadow(0 1px 0 #000a)}
 .eic .edot{display:none}.eic.noimg img{display:none}.eic.noimg .edot{display:inline-block}
 .chip .eic{margin:0 2px 0 0}
+
+/* Twin Suns: two leaders and a base */
+.lb.lb3{grid-template-columns:1fr 1fr 1fr}
+@media (max-width:560px){.lb.lb3{grid-template-columns:1fr 1fr}.lb.lb3>div:last-child{grid-column:1/-1;width:50%;justify-self:center}}

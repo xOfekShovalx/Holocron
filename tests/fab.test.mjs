@@ -116,3 +116,16 @@ test("starting decks follow their format's rules", { skip: !have }, async () => 
     assert.deepEqual(L.deckIssues({ id: 1, name: s.name, format: r.format, hero: r.hero, cards: r.cards }, db), [], s.name);
   }
 });
+
+test("Living Legend: restricted is 1 copy, living legends are legal, old data falls back to Classic", async () => {
+  const L = await import("../js/fab-logic.js");
+  const card = (legal) => ({ legal, ltext: "" });
+  assert.equal(L.legalIn(card("xlnl"), "ll"), true);
+  assert.equal(L.legalIn(card("xlnl"), "cc"), false);
+  assert.equal(L.legalIn(card("lllb"), "ll"), false);
+  assert.equal(L.legality(card("lllb"), "ll"), "Banned");
+  assert.equal(L.copiesAllowed(card("lllr"), "ll"), 1);
+  assert.equal(L.copiesAllowed(card("llll"), "ll"), 3);
+  assert.equal(L.legalIn(card("xln"), "ll"), true); // data without the fourth letter
+  assert.equal(L.legalIn(card("bln"), "ll"), false);
+});

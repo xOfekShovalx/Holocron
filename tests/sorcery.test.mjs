@@ -50,7 +50,7 @@ test("binders: element pages, saving", () => {
   assert.equal(cells[27].id, "001-spire-b-s");
   assert.equal(sortSlots(u.binders[0].slots, "VALUE", db)[0].id, "001-fireball-b-s");
   assert.equal(ownedByCard(u, db).get(card("Spire").i), 1);
-  u.decks = [{ id: 2, name: "Air", avatar: "001-sorcerer-b-s", cards: { "001-spire-b-s": 3 } }];
+  u.decks = [{ id: 2, name: "Air", format: "limited", avatar: "001-sorcerer-b-s", cards: { "001-spire-b-s": 3 } }];
   assert.deepEqual(decodeSorcery(encodeSorcery(u)), u);
   assert.throws(() => decodeSorcery('{"format":"collector-fab","binders":[]}'));
 });
@@ -87,6 +87,16 @@ test("decks: constructed rules, text round trip", () => {
   assert.equal(back.avatar, "001-sorcerer-b-s");
   assert.equal(back.cards["002-apprentice_wizard-b-s"], 5);
   assert.equal(back.cards["001-spire-b-s"], 3);
+});
+
+test("decks: limited rules (24 spells, 12 sites, no rarity limit)", () => {
+  const d = { id: 1, name: "L", format: "limited", avatar: "001-sorcerer-b-s", cards: { "002-apprentice_wizard-b-s": 5, "001-philosophers_stone-b-s": 2, "001-spire-b-s": 3 } };
+  const issues = deckIssues(d, db);
+  assert.ok(!issues.some((i) => /copies/.test(i)));
+  assert.ok(issues.some((i) => /spellbook has 7 cards; it needs at least 24/.test(i)));
+  assert.ok(issues.some((i) => /atlas has 3 sites; it needs at least 12/.test(i)));
+  assert.equal(copiesAllowed(card("Philosopher's Stone"), "limited"), 99);
+  assert.equal(decodeSorcery(encodeSorcery({ binders: [], decks: [{ id: 3, name: "Old", avatar: null, cards: {} }] })).decks[0].format, "constructed");
 });
 
 test("Beta precon starting decks have an avatar, 36 spells and 16 sites", async () => {

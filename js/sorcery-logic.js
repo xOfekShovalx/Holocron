@@ -133,7 +133,7 @@ export function encodeSorcery(u) {
   return JSON.stringify({
     format: "collector-sorcery", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
-    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, avatar: d.avatar, cards: d.cards })),
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: formatOf(d), avatar: d.avatar, cards: d.cards })),
   });
 }
 export function decodeSorcery(text) {
@@ -146,7 +146,7 @@ export function decodeSorcery(text) {
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 100).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
     }, b)),
     decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
-      id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", avatar: typeof d.avatar === "string" && d.avatar.length < 100 ? d.avatar : null,
+      id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: formatOf(d), avatar: typeof d.avatar === "string" && d.avatar.length < 100 ? d.avatar : null,
       cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 100 && Number(n) > 0).slice(0, 400).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)])),
     })),
   };
@@ -203,25 +203,32 @@ export function importSorceryCollection(text, db, parseCsv) {
 // ---------------------------------------------------------------- decks
 // Official constructed rules (sorcerytcg.com/constructed, read December 2026): 1 Avatar, a Spellbook of at least
 // 60 cards, an Atlas of at least 30 sites; up to 4 copies of each Ordinary card, 3 Exceptional, 2 Elite, 1 Unique.
+// Limited rules (sorcerytcg.com/sealed and /draft, read December 2026): 1 Avatar, a Spellbook of at least 24 cards,
+// an Atlas of at least 12 sites, and no limit on copies by rarity.
 export const COPIES = { Ordinary: 4, Exceptional: 3, Elite: 2, Unique: 1 };
-export const copiesAllowed = (c) => COPIES[c.rarity] ?? 4;
+export const FORMATS = {
+  constructed: { name: "Constructed", spell: 60, atlas: 30, rarity: true },
+  limited: { name: "Limited (Sealed or Draft)", short: "Limited", spell: 24, atlas: 12, rarity: false },
+};
+export const formatOf = (d) => (FORMATS[d?.format] ? d.format : "constructed");
+export const copiesAllowed = (c, fmt = "constructed") => (FORMATS[fmt]?.rarity === false ? 99 : COPIES[c.rarity] ?? 4);
 export function deckCounts(d, db) {
   let spellbook = 0, atlas = 0;
   for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (!c || c.avatar) continue; if (c.site) atlas += n; else spellbook += n; }
   return { spellbook, atlas };
 }
 export function deckIssues(d, db) {
-  const out = [];
+  const out = [], fmt = formatOf(d), F = FORMATS[fmt];
   if (!d.avatar || !db.cardOf(d.avatar)) out.push("No avatar chosen yet");
   const per = new Map();
   for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
   for (const [c, n] of per) {
     if (c.avatar) out.push(`${c.name} is an avatar; a deck has one, chosen at the top`);
-    else if (n > copiesAllowed(c)) out.push(`${c.name}: ${n} copies, at most ${copiesAllowed(c)} (${c.rarity})`);
+    else if (n > copiesAllowed(c, fmt)) out.push(`${c.name}: ${n} copies, at most ${copiesAllowed(c, fmt)} (${c.rarity})`);
   }
   const { spellbook, atlas } = deckCounts(d, db);
-  if (spellbook < 60) out.push(`The spellbook has ${spellbook} card${spellbook === 1 ? "" : "s"}; it needs at least 60`);
-  if (atlas < 30) out.push(`The atlas has ${atlas} site${atlas === 1 ? "" : "s"}; it needs at least 30`);
+  if (spellbook < F.spell) out.push(`The spellbook has ${spellbook} card${spellbook === 1 ? "" : "s"}; it needs at least ${F.spell}`);
+  if (atlas < F.atlas) out.push(`The atlas has ${atlas} site${atlas === 1 ? "" : "s"}; it needs at least ${F.atlas}`);
   return out;
 }
 export function deckNeeds(d, db, own) {

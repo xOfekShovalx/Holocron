@@ -207,7 +207,7 @@ export function encodeMtg(u) {
   return JSON.stringify({
     format: "holocron-mtg", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
-    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: "commander", commanders: d.commanders, cards: d.cards })),
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: mtgFormat(d), commanders: isSixty(d) ? [] : d.commanders, cards: d.cards, ...(isSixty(d) ? { side: d.side || {} } : {}) })),
   });
 }
 export function decodeMtg(text) {
@@ -359,6 +359,47 @@ export function wantsPartner(c) {
   return line(c, /^Partner/) || line(c, /^Friends forever/) || /Choose a Background/.test(c.text) || /Doctor's companion/.test(c.text) || /\bTime Lord Doctor\b/.test(front(c)) || /\bBackground\b/.test(front(c));
 }
 
+// ---------------------------------------------------------------- 60-card formats
+// wpn.wizards.com/formats (read December 2026): at least 60 cards, a sideboard of up to 15, no more than four of any
+// card other than basic lands (deck and sideboard together). Which cards are legal comes from each card's legality.
+export const MTG_FORMATS = {
+  commander: { name: "Commander" },
+  standard: { name: "Standard", sixty: true },
+  pioneer: { name: "Pioneer", sixty: true },
+  modern: { name: "Modern", sixty: true },
+  pauper: { name: "Pauper", sixty: true },
+  legacy: { name: "Legacy", sixty: true },
+};
+export const mtgFormat = (d) => (MTG_FORMATS[d?.format] ? d.format : "commander");
+export const isSixty = (d) => !!MTG_FORMATS[mtgFormat(d)].sixty;
+/** Copies of a card allowed in a 60-card deck (main deck and sideboard together). */
+export function copies60(c) {
+  const x = copiesAllowed(c);
+  return x === Infinity ? x : /a deck can have up to (\w+) cards named/i.test(c.text) ? x : 4;
+}
+export const copiesFor = (d, c) => (isSixty(d) ? copies60(c) : copiesAllowed(c));
+const sideSum = (d) => Object.values(d.side || {}).reduce((a, n) => a + n, 0);
+export function sixtyIssues(d, db) {
+  const out = [], f = mtgFormat(d), name = MTG_FORMATS[f].name;
+  const size = deckSize(d), side = sideSum(d);
+  if (size < 60) out.push(`The deck has ${size} card${size === 1 ? "" : "s"}; ${name} needs at least 60 (${60 - size} more).`);
+  if (side > 15) out.push(`The sideboard has ${side} cards; at most 15.`);
+  const byName = new Map();
+  for (const [k, n] of [...Object.entries(d.cards), ...Object.entries(d.side || {})]) { const c = db.cardOf(k); if (c) byName.set(c.i, (byName.get(c.i) || 0) + n); }
+  for (const [i, n] of byName) {
+    const c = db.cards[i], max = copies60(c);
+    if (n > max) out.push(`${c.name}: ${n} copies (up to ${max} allowed).`);
+    const lg = db.legality(c, f);
+    if (lg === "Banned") out.push(`${c.name} is banned in ${name}.`);
+    else if (lg === "Restricted" && n > 1) out.push(`${c.name} is restricted in ${name} (1 copy).`);
+    else if (lg === "Not legal") out.push(`${c.name} isn't legal in ${name}.`);
+  }
+  const unknown = [...Object.keys(d.cards), ...Object.keys(d.side || {})].filter((k) => !db.cardOf(k)).length;
+  if (unknown) out.push(`${unknown} cards aren't in the card data.`);
+  return out;
+}
+export const deckIssuesMtg = (d, db) => (isSixty(d) ? sixtyIssues(d, db) : commanderIssues(d, db));
+
 export function deckSize(d) { return d.commanders.length + Object.values(d.cards).reduce((a, n) => a + n, 0); }
 export function deckIdentity(d, db) { const s = new Set(); for (const k of d.commanders) for (const x of db.cardOf(k)?.ci || "") s.add(x); return s; }
 
@@ -399,6 +440,7 @@ export function deckNeedsMtg(d, db, ownedCards) {
   const add = (k, n) => { const c = db.cardOf(k); if (c) need.set(c.i, { c, key: need.get(c.i)?.key || k, n: (need.get(c.i)?.n || 0) + n }); };
   d.commanders.forEach((k) => add(k, 1));
   Object.entries(d.cards).forEach(([k, n]) => add(k, n));
+  if (isSixty(d)) Object.entries(d.side || {}).forEach(([k, n]) => add(k, n));
   return [...need.values()].map((x) => ({ ...x, owned: Math.min(x.n, ownedCards.get(x.c.i) || 0), missing: Math.max(0, x.n - (ownedCards.get(x.c.i) || 0)) }));
 }
 
@@ -410,6 +452,10 @@ export const DECK_GROUPS = [...TYPE_ORDER, "Other"];
 /** A deck list: "Commander" section then "Deck", one "1 Name (SET) 123" line per card. Moxfield and Archidekt read it. */
 export function deckText(d, db) {
   const ln = (k, n) => { const c = db.cardOf(k), p = parseSlot(k); return c ? `${n} ${c.name} (${p.set.toUpperCase()}) ${p.num}${p.finish === "f" ? " *F*" : p.finish === "e" ? " *E*" : ""}` : null; };
+  if (isSixty(d)) {
+    const side = Object.entries(d.side || {});
+    return ["Deck", ...Object.entries(d.cards).map(([k, n]) => ln(k, n)), ...(side.length ? ["", "Sideboard", ...side.map(([k, n]) => ln(k, n))] : [])].filter((x) => x !== null).join("\n");
+  }
   return ["Commander", ...d.commanders.map((k) => ln(k, 1)), "", "Deck", ...Object.entries(d.cards).map(([k, n]) => ln(k, n))].filter((x) => x !== null).join("\n");
 }
 
@@ -460,22 +506,26 @@ export function importMtgDeck(text, db, parseCsv) {
       if (all.cards === 100 && first.cards === 1 && leaders(first)) { cmdText = [mainText[0]]; mainText = mainText.slice(1); }
     }
   }
-  return finishDeck(read(cmdText), read(mainText));
+  const r = finishDeck(read(cmdText), read(mainText));
+  if (side.length && cmdText !== side && !cmdText.every((x, i) => x === side[i])) { const sr = read(side); r.side = sr.add; r.unmatched.push(...sr.unmatched); }
+  return r;
 }
 function finishDeck(a, b) {
   // deck entries keep their finish ("set:num:f" for foil), so a foil commander shows as foil
   const cmd = Object.keys(a.add);
   const cards = { ...b.add };
   if (!cmd.length && !Object.keys(cards).length) throw new Error("No cards found in this list");
-  return { commanders: cmd.slice(0, 2), cards, unmatched: [...a.unmatched, ...b.unmatched], lines: a.lines + b.lines };
+  return { commanders: cmd.slice(0, 2), cards, side: {}, unmatched: [...a.unmatched, ...b.unmatched], lines: a.lines + b.lines };
 }
 
+const counts = (m, max) => Object.fromEntries(Object.entries(m && typeof m === "object" ? m : {}).filter(([k, n]) => k.length < 30 && Number.isFinite(Number(n)) && n > 0).slice(0, max).map(([k, n]) => [k, Math.min(99, Math.floor(Number(n)))]));
 export function cleanDecks(list) {
   if (!Array.isArray(list)) return [];
   return list.filter((d) => d && typeof d === "object").slice(0, 2000).map((d, i) => ({
-    id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: "commander",
-    commanders: (Array.isArray(d.commanders) ? d.commanders : []).filter((k) => typeof k === "string" && k.length < 30).slice(0, 2),
-    cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 30 && Number.isFinite(Number(n)) && n > 0).slice(0, 500).map(([k, n]) => [k, Math.min(99, Math.floor(Number(n)))])),
+    id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: mtgFormat(d),
+    commanders: isSixty(d) ? [] : (Array.isArray(d.commanders) ? d.commanders : []).filter((k) => typeof k === "string" && k.length < 30).slice(0, 2),
+    cards: counts(d.cards, 500),
+    ...(isSixty(d) ? { side: counts(d.side, 100) } : {}),
   }));
 }
 

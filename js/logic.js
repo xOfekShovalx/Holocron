@@ -163,23 +163,39 @@ export function realCost(card, leader, base) {
   return card.cost + penalty;
 }
 
-/** Premier rules: 50+ cards, at most 3 copies (deck + sideboard), sideboard at most 10. */
+// Formats (starwarsunlimited.com "Different Ways to Play" and "Twin Suns 101", read December 2026).
+// Premier: 1 leader, 1 base, 50+ cards, at most 3 copies (deck + sideboard), sideboard at most 10.
+// Twin Suns: 2 leaders, 1 base, 80+ cards, at most 1 copy of each card, no mixing Heroism and Villainy, best of 1.
+export const SWU_FORMATS = {
+  premier: { name: "Premier", min: 50, copies: 3, side: 10, leaders: 1 },
+  twinsuns: { name: "Twin Suns", min: 80, copies: 1, side: 0, leaders: 2 },
+};
+export const swuFormat = (d) => (SWU_FORMATS[d?.format] ? d.format : "premier");
+/** The aspect icons a deck's leaders and base give, as one leader-like object for realCost. */
+export const leaderPool = (leader, leader2) => (leader2 ? { aspects: [...(leader?.aspects || []), ...leader2.aspects] } : leader);
+
 export function deckIssues(deck, byId) {
-  const issues = [];
+  const issues = [], F = SWU_FORMATS[swuFormat(deck)];
   if (!deck.leader) issues.push("No leader");
+  if (F.leaders === 2) {
+    if (!deck.leader2) issues.push("No second leader");
+    else if (deck.leader && byId.get(deck.leader)?.identity === byId.get(deck.leader2)?.identity) issues.push("The two leaders must be different");
+    const morals = new Set([deck.leader, deck.leader2, deck.base].flatMap((id) => byId.get(id)?.aspects || []).filter((a) => a === "Heroism" || a === "Villainy"));
+    if (morals.size > 1) issues.push("Leaders and base mix Heroism and Villainy");
+  }
   if (!deck.base) issues.push("No base");
   const main = sum(deck.cards);
-  if (main < 50) issues.push(`Deck has ${main} cards (needs at least 50)`);
+  if (main < F.min) issues.push(`Deck has ${main} cards (needs at least ${F.min})`);
   const sb = sum(deck.side);
-  if (sb > 10) issues.push(`Sideboard has ${sb} cards (max 10)`);
+  if (sb > F.side) issues.push(F.side ? `Sideboard has ${sb} cards (max ${F.side})` : `${F.name} has no sideboard (${sb} cards in it)`);
   const copies = new Map();
   for (const [id, n] of [...Object.entries(deck.cards), ...Object.entries(deck.side)]) {
     const c = byId.get(id); if (!c) continue;
     copies.set(c.identity, (copies.get(c.identity) || 0) + n);
   }
-  for (const [k, n] of copies) if (n > 3) {
+  for (const [k, n] of copies) if (n > F.copies) {
     const name = [...byId.values()].find((c) => c.identity === k)?.fullName || k;
-    issues.push(`${n} copies of ${name} (max 3)`);
+    issues.push(`${n} copies of ${name} (max ${F.copies})`);
   }
   return issues;
 }
@@ -200,7 +216,7 @@ export const sum = (m) => Object.values(m).reduce((a, b) => a + b, 0);
 /** Everything a deck needs to be built: main deck + sideboard + its leader and base (one each). */
 export function deckNeeds(d) {
   const m = merged(d.cards, d.side);
-  for (const id of [d.leader, d.base]) if (id) m[id] = (m[id] || 0) + 1;
+  for (const id of [d.leader, d.leader2, d.base]) if (id) m[id] = (m[id] || 0) + 1;
   return m;
 }
 
@@ -380,11 +396,13 @@ const toCounts = (arr) => {
 const countsJson = (m) => Object.entries(m).map(([id, count]) => ({ id, count }));
 const clip = (s, n) => String(s ?? "").slice(0, n);
 
+// Premier decks are saved exactly as before (the Android app reads this format); Twin Suns adds two fields.
+const twin = (d) => (swuFormat(d) === "twinsuns" ? { format: "twinsuns", leader2: typeof d.leader2 === "string" && d.leader2 ? d.leader2 : null } : {});
 export function encodeUser(u) {
   return JSON.stringify({
     version: 2,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
-    decks: u.decks.map((d) => ({ id: d.id, name: d.name, leader: d.leader || "", base: d.base || "", cards: countsJson(d.cards), side: countsJson(d.side), check: [...d.check], starter: d.starter })),
+    decks: u.decks.map((d) => ({ id: d.id, name: d.name, ...twin(d), leader: d.leader || "", base: d.base || "", cards: countsJson(d.cards), side: countsJson(d.side), check: [...d.check], starter: d.starter })),
   });
 }
 
@@ -396,7 +414,7 @@ export function decodeUser(text) {
     slots: (b.slots || []).filter((s) => typeof s.id === "string").map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
   }, b));
   let decks = o.decks.map((d) => ({
-    id: Number(d.id), name: clip(d.name, 60), leader: d.leader || null, base: d.base || null,
+    id: Number(d.id), name: clip(d.name, 60), ...twin(d), leader: d.leader || null, base: d.base || null,
     cards: toCounts(d.cards), side: toCounts(d.side), check: new Set((d.check || []).filter((x) => typeof x === "string")), starter: !!d.starter,
   }));
   if ((o.version || 1) < 2) decks = decks.reverse(); // version 1 kept decks oldest-first
@@ -407,6 +425,7 @@ export function decodeUser(text) {
 export function deckExport(d) {
   const o = { metadata: { name: d.name, author: "The Collector" } };
   if (d.leader) o.leader = { id: d.leader, count: 1 };
+  if (d.leader2) o.secondleader = { id: d.leader2, count: 1 };
   if (d.base) o.base = { id: d.base, count: 1 };
   o.deck = countsJson(d.cards);
   o.sideboard = countsJson(d.side);
@@ -416,7 +435,8 @@ export function deckExport(d) {
 export function deckImport(text, id) {
   const o = JSON.parse(String(text).trim());
   return {
-    id, name: clip(o.metadata?.name || "Imported deck", 60), leader: o.leader?.id || null, base: o.base?.id || null,
+    id, name: clip(o.metadata?.name || "Imported deck", 60), ...twin({ format: o.secondleader?.id ? "twinsuns" : "premier", leader2: o.secondleader?.id }),
+    leader: o.leader?.id || null, base: o.base?.id || null,
     cards: toCounts(o.deck), side: toCounts(o.sideboard), check: new Set(), starter: false,
   };
 }

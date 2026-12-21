@@ -135,3 +135,24 @@ test("deck list import and export", { skip: !have }, () => {
   const wrongNumber = importMtgDeck("Commander\n1 Tymna the Weaver (CM2) 6\n\nDeck\n1 Sol Ring", db, parseCsv);
   assert.equal(db.cardOf(wrongNumber.commanders[0]).name, "Tymna the Weaver", "the name wins over a wrong number");
 });
+
+test("60-card formats: size, sideboard, four copies, legality, saving", async () => {
+  const L = await import("../js/mtg-logic.js");
+  const card = (i, name, type, text, legal) => ({ i, name, type, text, ci: "", legal });
+  const cards = [card(0, "Bolt", "Instant", "", "b"), card(1, "Mountain", "Basic Land — Mountain", "", "l"), card(2, "Rats", "Creature — Rat", "A deck can have any number of cards named Rats.", "l"), card(3, "Odd", "Creature", "", "n")];
+  const db = { cards, cardOf: (k) => cards[Number(k)], legality: (c) => ({ l: "Legal", b: "Banned", n: "Not legal" })[c.legal] };
+  assert.equal(L.copies60(cards[0]), 4);
+  assert.equal(L.copies60(cards[1]), Infinity);
+  assert.equal(L.copies60(cards[2]), Infinity);
+  const d = { id: 1, name: "M", format: "modern", commanders: [], cards: { 0: 3, 1: 20, 3: 1 }, side: { 0: 2, 2: 14 } };
+  const issues = L.deckIssuesMtg(d, db);
+  assert.ok(issues.some((i) => /24 cards; Modern needs at least 60/.test(i)));
+  assert.ok(issues.some((i) => /sideboard has 16 cards/.test(i)));
+  assert.ok(issues.some((i) => /Bolt: 5 copies \(up to 4/.test(i)));
+  assert.ok(issues.some((i) => /Bolt is banned in Modern/.test(i)));
+  assert.ok(issues.some((i) => /Odd isn't legal in Modern/.test(i)));
+  assert.ok(!issues.some((i) => /Mountain|Rats:/.test(i)));
+  const u = { binders: [], decks: [{ id: 1, name: "M", format: "pauper", commanders: [], cards: { "lea:161:n": 4 }, side: { "lea:162:n": 2 } }] };
+  assert.deepEqual(L.decodeMtg(L.encodeMtg(u)), u);
+  assert.match(L.deckText({ ...u.decks[0], cards: {}, side: {} }, { cardOf: () => null }), /^Deck/);
+});

@@ -4,7 +4,7 @@ import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   SorceryDb, ELEMENTS, RARITIES, SORT_MODES, FINISH, group, elementsExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeSorcery, decodeSorcery, checkSorcery, importSorceryCollection,
-  COPIES, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
+  COPIES, FORMATS, formatOf, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
 } from "./sorcery-logic.js";
 import { SORCERY_STARTERS } from "./sorcery-starters.js";
 import { moveSlot, parseCsv } from "./logic.js";
@@ -161,7 +161,7 @@ export function install(x) {
       <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
       <div class="muted">${esc([c.rarity, c.type, c.subtypes.join(" ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
       ${c.rules ? `<p class="otext">${esc(c.rules)}</p>` : ""}
-      ${c.avatar || c.site ? "" : `<p class="small">Up to ${copiesAllowed(c)} in a deck (${esc(c.rarity || "Ordinary")}).</p>`}
+      ${c.avatar || c.site ? "" : `<p class="small">Up to ${copiesAllowed(c)} in a Constructed deck (${esc(c.rarity || "Ordinary")}); any number in Limited.</p>`}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="soPrintQ" placeholder="Search set, product, artist or foil" value="${esc(m.pq || "")}" data-input="soPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="soPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -187,6 +187,7 @@ export function install(x) {
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="soDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/Sorcery/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
+        <a class="btn sec" href="https://130point.com/sales/?q=${encodeURIComponent(`${c.name} sorcery`)}" target="_blank" rel="noopener noreferrer">Recent sales</a>
         <button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
@@ -254,7 +255,7 @@ export function install(x) {
 
   const deck = () => R.user.decks.find((d) => d.id === S.view?.id);
   const editDeck = (id, fn) => commit({ ...R.user, decks: R.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
-  const sizeText = (d) => { const { spellbook, atlas } = deckCounts(d, R.db); return `Spellbook ${spellbook}/60+ · Atlas ${atlas}/30+`; };
+  const sizeText = (d) => { const { spellbook, atlas } = deckCounts(d, R.db), F = FORMATS[formatOf(d)]; return `Spellbook ${spellbook}/${F.spell}+ · Atlas ${atlas}/${F.atlas}+`; };
   const SPELL_GROUPS = ["Minion", "Magic", "Aura", "Artifact"];
 
   function tabDecks() {
@@ -279,7 +280,7 @@ export function install(x) {
       const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
       return `<div class="list-item deck-item" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${av ? plainBg(d.avatar) : ""}<div class="lead">${av ? plainImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
-        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(av?.name || "No avatar yet")}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].short || FORMATS[formatOf(d)].name)} · ${esc(av?.name || "No avatar yet")}</div>
         <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`)}</div>
     <button class="fab" data-act="soNewDeckMenu">+ New deck</button>`;
@@ -296,7 +297,7 @@ export function install(x) {
     const groups = [...SPELL_GROUPS.map((t) => [`${t === "Magic" ? "Magic" : t + "s"}`, spells.filter((y) => y.c.type === t)]), ["Other", spells.filter((y) => !SPELL_GROUPS.includes(y.c.type))], ["Atlas: sites", rows.filter((y) => y.c.site)]].filter(([, r]) => r.length);
     const val = value([...(d.avatar ? [{ id: d.avatar, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
     const vis = S.prefs.rVisual;
-    const { spellbook, atlas } = deckCounts(d, R.db);
+    const { spellbook, atlas } = deckCounts(d, R.db), fmt = formatOf(d), F = FORMATS[fmt];
     // counts by kind, and the cost curve of the spellbook (sites cost nothing)
     const kindLine = [...groups.filter(([g]) => g !== "Atlas: sites"), ["Sites", rows.filter((y) => y.c.site)]].map(([g, r]) => [g, r.reduce((a, y) => a + y.n, 0)]).filter(([, n]) => n).map(([g, n]) => `${g} ${n}`).join(" · ");
     const curve = Array(8).fill(0);
@@ -305,13 +306,14 @@ export function install(x) {
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="soDeckMenu" aria-label="Deck options">⋮</button></div>
       <div class="row mt8"><div class="w120" ${av ? `data-act="soOpenDeckCard" data-k="${esc(d.avatar)}"` : ""}>${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
-        <div class="grow"><div class="muted">Constructed${av ? ` · ${esc(av.name)}` : ""}</div>
+        <div class="grow"><div class="muted">${esc(F.name)}${av ? ` · ${esc(av.name)}` : ""}</div>
           ${av ? `<div class="small">${esc(stats(av))}</div>` : ""}
-          <button class="txt" data-act="soPickAvatar">${av ? "Change avatar" : "Choose an avatar"}</button></div></div>
-      <div class="row wrap mt8"><b class="${spellbook >= 60 ? "ok" : "warn"}">Spellbook ${spellbook}/60+</b><b class="${atlas >= 30 ? "ok" : "warn"}">Atlas ${atlas}/30+</b></div>
+          <button class="txt" data-act="soPickAvatar">${av ? "Change avatar" : "Choose an avatar"}</button>
+          <button class="txt" data-act="soDeckFormat">Change format</button></div></div>
+      <div class="row wrap mt8"><b class="${spellbook >= F.spell ? "ok" : "warn"}">Spellbook ${spellbook}/${F.spell}+</b><b class="${atlas >= F.atlas ? "ok" : "warn"}">Atlas ${atlas}/${F.atlas}+</b></div>
       <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="soShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
       <p class="stat ok dvalue">Deck value ~${eur(val)}</p>
-      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the constructed rules.</p>`}
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.short || F.name)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)}</p>` : ""}
       ${spells.length ? `<div class="muted">Cost curve (spellbook)</div>
       <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / cmax) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>` : ""}
@@ -335,7 +337,8 @@ export function install(x) {
       .map((c) => [rank(c), c]).sort((a, b) => a[0] - b[0]).slice(0, m.mode === "avatar" ? 200 : 80).map((y) => y[1]);
     const inDeck = (c) => (d ? Object.entries(d.cards).filter(([k]) => R.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0) : 0);
     const title = { avatar: "Choose an avatar", spell: "Add spells", site: "Add sites" }[m.mode];
-    const hint = m.mode === "avatar" ? "Every deck has one avatar." : `Tap a card to add one. Up to ${COPIES.Ordinary} of an Ordinary card, ${COPIES.Exceptional} Exceptional, ${COPIES.Elite} Elite and ${COPIES.Unique} Unique.`;
+    const lim = FORMATS[formatOf(d || m)].rarity === false;
+    const hint = m.mode === "avatar" ? "Every deck has one avatar." : lim ? "Tap a card to add one. Limited has no copy limits by rarity." : `Tap a card to add one. Up to ${COPIES.Ordinary} of an Ordinary card, ${COPIES.Exceptional} Exceptional, ${COPIES.Elite} Elite and ${COPIES.Unique} Unique.`;
     return `<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p>
       <input type="search" id="soPickQ" placeholder="Search name, type${m.mode !== "avatar" ? " or rules text" : ""}" value="${esc(m.q || "")}" data-input="soPickQ" autocomplete="off">
       ${m.mode !== "avatar" ? elementFilter(els, "soPickEl", "mt6") : ""}
@@ -525,7 +528,7 @@ export function install(x) {
     soDeckFilters: () => { R.dq.filters = !R.dq.filters; render(); },
     soDeckStatus: (el) => { R.dq.status = R.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
     soDeckTag: (el) => { const t = R.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
-    soNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "soNewDeck"], ["Starting decks ›", "soStarterMenu"], ["Import a deck list", "soDeckImportOpen"]]),
+    soNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Constructed deck", "soNewDeck", 'data-f="constructed"'], ["New Limited deck (Sealed or Draft)", "soNewDeck", 'data-f="limited"'], ["Starting decks ›", "soStarterMenu"], ["Import a deck list", "soDeckImportOpen"]]),
     soStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewDeckMenu"], ...SORCERY_STARTERS.map((s) => [s.name, "soStarter", `data-id="${s.id}"`])]),
     soWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
     soWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
@@ -550,7 +553,9 @@ export function install(x) {
       if (R.user.decks.some((d) => d.name === s.name.slice(0, 60))) { S.modal = { kind: "confirm", title: `Add ${s.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "soStarterGo", sid: s.id }; renderModal(); return; }
       confirms.soStarterGo({ sid: s.id });
     },
-    soNewDeck: () => { closeMenu(); S.modal = { kind: "soPick", mode: "avatar", q: "", create: true }; renderModal(); },
+    soNewDeck: (el) => { closeMenu(); S.modal = { kind: "soPick", mode: "avatar", q: "", create: true, format: FORMATS[el?.dataset?.f] ? el.dataset.f : "constructed" }; renderModal(); },
+    soDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "soSetFormat", `data-f="${k}"`])),
+    soSetFormat: (el) => { closeMenu(); if (FORMATS[el.dataset.f]) editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
     soDeckImportOpen: () => { closeMenu(); S.modal = { kind: "soDeckImport" }; renderModal(); $("#importText")?.focus(); },
     soDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
     soDeckImportGo: async () => {
@@ -570,7 +575,7 @@ export function install(x) {
     soPickGo: async (el) => {
       const m = S.modal, c = R.db.cards[Number(el.dataset.c)], k = c.def;
       if (m.create) {
-        const d = { id: newId(), name: c.name.slice(0, 60), avatar: k, cards: {} };
+        const d = { id: newId(), name: c.name.slice(0, 60), format: m.format || "constructed", avatar: k, cards: {} };
         closeModal(); await commit({ ...R.user, decks: [d, ...R.user.decks] });
         S.view = { type: "deck", id: d.id }; render(); return;
       }
@@ -578,7 +583,7 @@ export function install(x) {
       if (m.mode === "avatar") { closeModal(); await editDeck(id, (d) => ({ ...d, avatar: k })); return; }
       const d = R.user.decks.find((y) => y.id === id);
       const have = Object.entries(d.cards).find(([kk]) => R.db.cardOf(kk)?.i === c.i);
-      const n = have ? have[1] : 0, max = copiesAllowed(c);
+      const n = have ? have[1] : 0, max = copiesAllowed(c, formatOf(d));
       if (n >= max) { toast(`${c.name}: ${max === 1 ? "only 1 copy" : `at most ${max} copies`} (${c.rarity || "Ordinary"})`); return; }
       await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [have ? have[0] : k]: n + 1 } }));
       const cnt = deckCounts(R.user.decks.find((y) => y.id === id), R.db);
@@ -588,7 +593,7 @@ export function install(x) {
     soDeckCount: (el) => {
       const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = R.db.cardOf(k);
       const total = Object.entries(d.cards).filter(([kk]) => R.db.cardOf(kk)?.i === c.i).reduce((a, [, n]) => a + n, 0);
-      if (dd > 0 && total >= copiesAllowed(c)) { toast(`At most ${copiesAllowed(c)} (${c.rarity || "Ordinary"})`); return; }
+      if (dd > 0 && total >= copiesAllowed(c, formatOf(d))) { toast(`At most ${copiesAllowed(c, formatOf(d))} (${c.rarity || "Ordinary"})`); return; }
       editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
     },
     soDeckUsePrint: (el) => {

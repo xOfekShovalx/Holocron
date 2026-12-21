@@ -1,6 +1,6 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
-  CardDb, deckNeeds, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
+  CardDb, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
   aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
@@ -289,7 +289,7 @@ function viewWelcome() {
 async function startWith(chosen, own) {
   const decks = chosen.map((d) => ({ ...d, id: newId() }));
   const have = {};
-  if (own) for (const d of decks) for (const [k, v] of [[d.leader, 1], [d.base, 1], ...Object.entries(d.cards), ...Object.entries(d.side)]) if (k) have[k] = (have[k] || 0) + v;
+  if (own) for (const d of decks) for (const [k, v] of [[d.leader, 1], [d.leader2, 1], [d.base, 1], ...Object.entries(d.cards), ...Object.entries(d.side)]) if (k) have[k] = (have[k] || 0) + v;
   const binder = resort({ id: newId(), name: "My collection", trade: false, sort: "SET", slots: Object.entries(have).map(([id, qty], i) => ({ id, qty, pos: i })) });
   S.needsSetup = false;
   await commit({ binders: [binder], decks });
@@ -493,7 +493,7 @@ function tabDecks() {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
       return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${l ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
-        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${s.main} cards${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${s.main} cards${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
         ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
     }).join("") || `<p class="muted">${S.user.decks.length ? "No decks match these filters." : "No decks yet."}</p>`}</div>
@@ -504,7 +504,9 @@ function viewDeck() {
   const d = S.user.decks.find((x) => x.id === S.view.id);
   if (!d) { S.view = null; return TABS[S.tab](); }
   const o = owned();
-  const leader = S.db.byId.get(d.leader), base = S.db.byId.get(d.base);
+  const base = S.db.byId.get(d.base), fmt = swuFormat(d), F = SWU_FORMATS[fmt];
+  const leader1 = S.db.byId.get(d.leader), leader2 = F.leaders === 2 ? S.db.byId.get(d.leader2) : null;
+  const leader = leaderPool(leader1, leader2); // both leaders' aspect icons count toward costs
   const st = deckStats(d, o);
   const issues = deckIssues(d, S.db.byId);
   const cv = curve(d.cards, S.db.byId, leader, base);
@@ -519,7 +521,7 @@ function viewDeck() {
   // deck value: leader, base, deck and sideboard, in the versions shown below; one copy each times its count
   let tEur = 0, tUsd = 0;
   const addValue = (c, n) => { if (!c) return; tEur += (S.db.eur(c) || 0) * n; tUsd += (swuUsd(c) || 0) * n; };
-  addValue(leader, 1); addValue(base, 1);
+  addValue(leader1, 1); addValue(leader2, 1); addValue(base, 1);
   for (const m of [d.cards, d.side]) for (const [id, s] of shownCards(m, o, S.db)) addValue(S.db.byId.get(id), s.count);
   const part = (side) => {
     const m = side ? d.side : d.cards;
@@ -551,11 +553,12 @@ function viewDeck() {
   return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">←</button>
       <h2 class="grow m0 ell">${esc(d.name)}</h2>
       <button class="icon" data-act="deckMenu" aria-label="Deck options">⋮</button></div>
-    <div class="lb mt8">
-      <div data-act="pickLeader" data-hold="leaderVersion" data-k="leader">${leader ? cardImg(leader, { effects: false }) : `<div class="panel">Choose a leader</div>`}</div>
+    <div class="lb mt8${F.leaders === 2 ? " lb3" : ""}">
+      <div data-act="pickLeader" data-hold="leaderVersion" data-k="leader">${leader1 ? cardImg(leader1, { effects: false }) : `<div class="panel">Choose a leader</div>`}</div>
+      ${F.leaders === 2 ? `<div data-act="pickLeader2" data-hold="leaderVersion" data-k="leader2">${leader2 ? cardImg(leader2, { effects: false }) : `<div class="panel">Choose a second leader</div>`}</div>` : ""}
       <div data-act="pickBase" data-hold="leaderVersion" data-k="base">${base ? cardImg(base, { effects: false }) : `<div class="panel">Choose a base</div>`}</div></div>
-    <p class="muted">Tap the leader or base to change it; press and hold to change its version.</p>
-    <div class="row wrap"><b class="${st.main >= 50 ? "ok" : "warn"}">${st.main}/50</b><span class="ok">Owned ${st.owned}</span>${st.missing ? `<button class="bad" data-act="showMissing">Missing ${st.missing} ›</button>` : ""}</div>
+    <p class="muted">${esc(F.name)} · Tap a leader or the base to change it; press and hold to change its version.</p>
+    <div class="row wrap"><b class="${st.main >= F.min ? "ok" : "warn"}">${st.main}/${F.min}</b><span class="ok">Owned ${st.owned}</span>${st.missing ? `<button class="bad" data-act="showMissing">Missing ${st.missing} ›</button>` : ""}</div>
     <p class="stat ok dvalue">Deck value ${totalText(tEur, tUsd, "~")}</p>
     ${st.missing ? `<button class="btn sec mt8" data-act="addMissing">Add ${st.missing} missing to collection</button>` : ""}
     ${issues.length ? `<div class="issues">${issues.map((i) => "⚠ " + esc(i)).join("<br>")}</div>` : ""}
@@ -565,8 +568,8 @@ function viewDeck() {
     <div class="row wrap mseg"><div class="seg"><button class="${visual ? "" : "on"}" data-act="deckVisual" data-v="0">List</button><button class="${visual ? "on" : ""}" data-act="deckVisual" data-v="1">Visual</button></div>
       ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="deckAdd" data-side="0">+ Add</button></div>
     ${part(false) || `<p class="muted">No cards yet.</p>`}
-    <div class="row mt10"><h3 class="grow">Sideboard (${st.side})</h3><button class="txt" data-act="deckAdd" data-side="1">+ Add</button></div>
-    ${part(true)}`;
+    ${F.side || st.side ? `<div class="row mt10"><h3 class="grow">Sideboard (${st.side})</h3>${F.side ? `<button class="txt" data-act="deckAdd" data-side="1">+ Add</button>` : ""}</div>
+    ${part(true)}` : ""}`;
 }
 
 // ------------------------------------------------------------ shop
@@ -853,7 +856,7 @@ const A = {
   deckFilters: () => { S.decks.filters = !S.decks.filters; render(); },
   deckStatus: (el) => { S.decks.status = S.decks.status === el.dataset.k ? null : el.dataset.k; render(); },
   deckAspect: (el) => { const s = S.decks.aspects, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); render(); },
-  newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New deck", "newDeck"], ["Starting decks ›", "starterMenu"], ["Import JSON", "importDeck"]]),
+  newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Premier deck", "newDeck", 'data-f="premier"'], ["New Twin Suns deck", "newDeck", 'data-f="twinsuns"'], ["Starting decks ›", "starterMenu"], ["Import JSON", "importDeck"]]),
   starterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newDeckMenu"], ...S.starterDecks.map((d) => [d.name, "addStarter", `data-id="${d.id}"`])]),
   addStarter: (el) => {
     closeMenu();
@@ -862,7 +865,7 @@ const A = {
     if (S.user.decks.some((d) => d.name === s.name)) { S.modal = { kind: "confirm", title: `Add ${s.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "addStarterGo", sid: s.id }; renderModal(); return; }
     CONFIRM.addStarterGo({ sid: s.id });
   },
-  newDeck: () => { closeMenu(); S.modal = { kind: "picker", title: "New deck: choose a leader", types: ["Leader"], q: "", then: "createDeck" }; renderModal(); },
+  newDeck: (el) => { closeMenu(); const f = SWU_FORMATS[el?.dataset?.f] ? el.dataset.f : "premier"; S.modal = { kind: "picker", title: f === "twinsuns" ? "New Twin Suns deck: choose the first leader" : "New deck: choose a leader", types: ["Leader"], q: "", then: "createDeck", format: f }; renderModal(); },
   importDeck: () => { closeMenu(); S.modal = { kind: "importDeck", text: "" }; renderModal(); },
   importDeckGo: async () => {
     const text = $("#deckJson").value;
@@ -878,9 +881,9 @@ const A = {
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
-  deckMenu: (el) => openMenu(el, [["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu"], ["Copy deck JSON", "deckCopy"], ["Download deck JSON", "deckDownload"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
   binderOffline: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); OFF.open(swuSpec(`swu:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
-  deckOffline: () => { closeMenu(); const d = curDeck(); OFF.open(swuSpec(`swu:deck:${d.id}`, d.name, [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)])); },
+  deckOffline: () => { closeMenu(); const d = curDeck(); OFF.open(swuSpec(`swu:deck:${d.id}`, d.name, [d.leader, d.leader2, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)])); },
   deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
   deckDownload: () => { closeMenu(); const d = curDeck(); download(`${d.name.replace(/[^\w -]+/g, "").trim() || "deck"}.json`, deckExport(d)); },
   deckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: curDeck().name, then: "renameDeck" }; renderModal(); },
@@ -890,6 +893,9 @@ const A = {
   deckMenuCount: (el) => { closeMenu(); changeDeckCount(el.dataset.id, el.dataset.side === "1", Number(el.dataset.d)); },
   deckAdd: (el) => { S.modal = { kind: "picker", title: el.dataset.side === "1" ? "Add to sideboard" : "Add to deck", q: "", then: "pickToDeck", side: el.dataset.side === "1" }; renderModal(); },
   deckAddCard: (el) => { const side = S.modal.deckAdd.side; changeDeckCount(el.dataset.id, side, 1); toast("Added"); },
+  deckFormatMenu: () => openMenu(S.menu.anchor, [["‹ Back", "deckMenu"], ...Object.entries(SWU_FORMATS).map(([k, f]) => [(swuFormat(curDeck()) === k ? "✓ " : "") + f.name, "deckSetFormat", `data-f="${k}"`])]),
+  deckSetFormat: (el) => { closeMenu(); if (SWU_FORMATS[el.dataset.f]) editDeck(S.view.id, (d) => ({ ...d, format: el.dataset.f })); },
+  pickLeader2: () => { S.modal = { kind: "picker", title: "Choose the second leader", types: ["Leader"], q: "", then: "setLeader2" }; renderModal(); },
   pickLeader: () => { S.modal = { kind: "picker", title: "Choose a leader", types: ["Leader"], q: "", then: "setLeader" }; renderModal(); },
   pickBase: () => { S.modal = { kind: "picker", title: "Choose a base", types: ["Base"], q: "", then: "setBase" }; renderModal(); },
   leaderVersion: (el) => { const d = curDeck(); const id = d[el.dataset.k]; if (!id) return; S.modal = { kind: "versions", id, field: el.dataset.k }; renderModal(); },
@@ -958,11 +964,12 @@ const PICK = {
   pickToBinder: (id) => { S.modal = { kind: "detail", id, binderId: S.view.id }; renderModal(); },
   createDeck: async (id) => {
     const c = S.db.byId.get(id);
-    const d = { id: newId(), name: c.name, leader: id, base: null, cards: {}, side: {}, check: new Set(), starter: false };
+    const d = { id: newId(), name: c.name, format: S.modal.format || "premier", leader: id, leader2: null, base: null, cards: {}, side: {}, check: new Set(), starter: false };
     closeModal(); await commit({ ...S.user, decks: [d, ...S.user.decks] });
     S.view = { type: "deck", id: d.id }; render();
   },
   setLeader: (id) => { closeModal(); editDeck(S.view.id, (d) => ({ ...d, leader: id })); },
+  setLeader2: (id) => { closeModal(); editDeck(S.view.id, (d) => ({ ...d, leader2: id })); },
   setBase: (id) => { closeModal(); editDeck(S.view.id, (d) => ({ ...d, base: id })); },
   pickToDeck: (id) => { const side = S.modal.side; S.modal = { kind: "detail", id, deckAdd: { side } }; renderModal(); },
 };
