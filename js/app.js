@@ -248,9 +248,8 @@ function viewHome() {
     const last = h.g === S.game, c = n[h.g];
     return `<button class="home-tile ht-${h.g} ${last ? "last" : ""}" data-act="pickGame" data-g="${h.g}" aria-label="${esc(h.name)}${last ? ", last used" : ""}">
       <span class="home-pic"><img src="${esc(h.pic)}" alt="" decoding="async"></span>
-      ${last ? `<span class="home-last">Last used</span>` : ""}
       <span class="home-cap"><span class="home-logo"><img src="logos/${h.g}.png" alt="${esc(h.name)}" decoding="async"></span><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
-        <span class="home-n">${c == null ? "" : c ? plural(c, "card") : "No cards yet"}</span></span></button>`;
+        ${last ? `<span class="home-last">Last used</span>` : ""}<span class="home-n">${c == null ? "" : c ? plural(c, "card") : "No cards yet"}</span></span></button>`;
   }).join("")}</div>
   <p class="small home-note">Card pictures and logos belong to their publishers. Tap "The Collector" at the top to come back here.</p></div>`;
 }
