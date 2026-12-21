@@ -199,7 +199,7 @@ function render() {
   document.body.classList.toggle("fnb", g === "fab");
   document.body.classList.toggle("sor", g === "sorcery");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS[g]);
-  const gb = $("#gname"); if (gb && gb.dataset.g !== g) { gb.dataset.g = g; gb.firstChild.textContent = GAME_NAMES[g] + " "; }
+  const gb = $("#gname"); if (gb && gb.dataset.g !== g) { gb.dataset.g = g; setGameButton(gb, g); }
   $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
@@ -213,11 +213,18 @@ function render() {
   if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); return renderModal(); }
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
   main.innerHTML = other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
-  if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); }
+  if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
   applySizes(main);
   renderModal();
   renderMenu();
+}
+/** The header's game button shows the game's own logo; if the logo file can't load, its name shows instead. */
+function setGameButton(gb, g) {
+  gb.classList.remove("nologo");
+  gb.setAttribute("aria-label", `Choose game, now ${GAME_NAMES[g]}`);
+  gb.innerHTML = `<img class="glogo" src="logos/${g}.png" alt="" decoding="async"><span class="gtext">${esc(GAME_NAMES[g])}</span> <span aria-hidden="true">▾</span>`;
+  gb.querySelector("img").addEventListener("error", () => gb.classList.add("nologo"), { once: true });
 }
 // CSP forbids inline style attributes, so sizes are set through the DOM
 /** What "Save for offline" keeps for Star Wars cards: front and back pictures (the card data is always kept). */
@@ -389,7 +396,7 @@ function tabBinders() {
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
     const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
     return `<div class="list-item" data-act="openBinder" data-id="${b.id}">
-      <div class="row w120">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
+      <div class="row w120 bfan">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
       <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
   }).join("") || `<p class="muted">No binders yet.</p>`}
@@ -482,7 +489,7 @@ function tabDecks() {
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
       return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        <div class="lead">${cardImg(l, { effects: false })}</div>
+        ${l ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${s.main} cards${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
         ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;

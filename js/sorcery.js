@@ -84,6 +84,10 @@ export function install(x) {
   /** In a tile or pocket a site stands on its side, the way it fits a binder pocket. */
   const tileImg = (p, name) => (p?.card?.site ? `<div class="rel side">${img(p, name)}</div>` : img(p, name));
   const slotImg = (id) => { const p = R.db.printing(id); return tileImg(p, p?.card.name || id); };
+  /** A deck's avatar in the deck list: always the card's regular printing, never a foil. */
+  const plainOf = (id) => { const q = R.db.printing(id); return (q && R.db.printing(q.card.def)) || q; };
+  const plainImg = (id) => { const p = plainOf(id); return tileImg(p ? { ...p, finish: "s" } : p, p?.card.name || id); };
+  const plainBg = (id) => { const src = R.db.img(plainOf(id)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
   const cardImg = (c) => tileImg(R.db.printing(c.def), c.name);
   const badge = (id) => (S.prefs.prices ? priceBadge(eur(R.db.price(id)[0])) : "");
   /** A deck card in Visual view: one picture per copy, up to 3, fanned like the Star Wars decks. */
@@ -191,8 +195,8 @@ export function install(x) {
       recordValue(GAME, b.id, v, 0);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item" data-act="soOpenBinder" data-id="${b.id}">
-        <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
+      return `<div class="list-item binder-item" data-act="soOpenBinder" data-id="${b.id}">
+        <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${eur(v)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
@@ -271,7 +275,7 @@ export function install(x) {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
       const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
       return `<div class="list-item deck-item" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        <div class="lead">${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
+        ${av ? plainBg(d.avatar) : ""}<div class="lead">${av ? plainImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(av?.name || "No avatar yet")}</div>
         <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing an avatar, or import a deck list ("3 Card name" lines, with Avatar, Spellbook and Atlas sections).</p>`)}</div>

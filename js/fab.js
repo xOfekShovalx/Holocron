@@ -81,6 +81,10 @@ export function install(x) {
     return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil !== "S" ? `<span class="ftag">${{ R: "Rainbow", C: "Cold", G: "Gold" }[foil]}</span>` : ""}</div>`;
   }
   const slotImg = (id) => { const p = F.db.printing(id); return img(p, p?.card.name || id); };
+  /** A deck's hero in the deck list: always the card's regular printing, never a foil. */
+  const plainOf = (id) => { const q = F.db.printing(id); return (q && F.db.printing(q.card.def)) || q; };
+  const plainImg = (id) => { const p = plainOf(id); return img(p ? { ...p, foil: "S" } : p, p?.card.name || id); };
+  const plainBg = (id) => { const p = plainOf(id); return p?.img ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(IMG(p.img))}" alt=""></span>` : ""; };
   const cardImg = (c) => img(F.db.printing(c.def), c.name);
   const badge = (id) => (S.prefs.prices ? priceBadge(fmt(pv(id))) : "");
   /** A deck card in Visual view: one picture per copy, up to 3, fanned like the Star Wars decks. */
@@ -193,8 +197,8 @@ export function install(x) {
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, F.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item" data-act="fOpenBinder" data-id="${b.id}">
-        <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
+      return `<div class="list-item binder-item" data-act="fOpenBinder" data-id="${b.id}">
+        <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
@@ -273,7 +277,7 @@ export function install(x) {
       const hero = d.hero && F.db.cardOf(d.hero), issues = deckIssues(d, F.db).length;
       const miss = deckNeeds(d, F.db, own).reduce((a, y) => a + y.missing, 0);
       return `<div class="list-item deck-item" data-act="fOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="fDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        <div class="lead">${hero ? slotImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
+        ${hero ? plainBg(d.hero) : ""}<div class="lead">${hero ? plainImg(d.hero) : `<div class="mimg"><span class="alt">No hero</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[d.format].name)} · ${esc(hero?.name || "No hero yet")}</div>
         <div class="stat">${esc(sizeText(d).split(" · ")[0])} cards${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a format and a hero, add a starting deck, or import a deck list from Fabrary or any "3x Card name (red)" list.</p>`)}</div>

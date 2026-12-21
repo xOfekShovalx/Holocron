@@ -97,6 +97,9 @@ export function install(x) {
   }
   /** Price badge for a slot (printing and finish); its set file may still be loading. */
   const slotBadge = (id) => { if (!S.prefs.prices) return ""; const [e, u] = M.db.price(id); return priceBadge(priceTag(e, u)); };
+  /** A deck's commander in the deck list: always the regular picture, never the foil frame. */
+  const plainImg = (id) => { const { key } = parseSlot(id); const p = M.db.printing(key), c = M.db.cardOf(key); return img(p?.img, c?.name || key); };
+  const plainBg = (id) => { const p = M.db.printing(parseSlot(id).key); return p?.img ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(IMG(p.img))}" alt=""></span>` : ""; };
   const slotImg = (id) => {
     const { key, finish } = parseSlot(id);
     const p = M.db.printing(key), c = M.db.cardOf(key);
@@ -228,8 +231,8 @@ export function install(x) {
       if (ready) recordValue("mtg", b.id, eur, usd);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, M.db).length / 9));
       const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3);
-      return `<div class="list-item" data-act="mOpenBinder" data-id="${b.id}">
-        <div class="row w120">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
+      return `<div class="list-item binder-item" data-act="mOpenBinder" data-id="${b.id}">
+        <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`}
@@ -310,7 +313,7 @@ export function install(x) {
       const miss = deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0);
       const names = d.commanders.map((k) => M.db.cardOf(k)?.name).filter(Boolean).join(" + ");
       return `<div class="list-item deck-item" data-act="mOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="mDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
-        <div class="lead">${d.commanders[0] ? slotImg(d.commanders[0]) : `<div class="mimg"><span class="alt">No commander</span></div>`}</div>
+        ${d.commanders[0] ? plainBg(d.commanders[0]) : ""}<div class="lead">${d.commanders[0] ? plainImg(d.commanders[0]) : `<div class="mimg"><span class="alt">No commander</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(names || "No commander yet")}</div>
         <div class="stat"><span class="${size === 100 ? "ok" : "warn"}">${size}/100</span> · <span class="ok">Owned ${size - miss}</span>${miss ? ` · <span class="bad">Missing ${miss}</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
     }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a commander, or import a list from Moxfield, Archidekt or any "1 Card name" list.</p>`)}</div>
