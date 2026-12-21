@@ -276,7 +276,7 @@ function viewWelcome() {
     ${decks.map((d) => { const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base); return `
       <label class="pick"><input type="checkbox" data-act="welcomePick" data-id="${d.id}" ${w.chosen.has(d.id) ? "checked" : ""}>
         <div class="lead">${cardImg(l, { effects: false })}</div>
-        <div class="grow"><b>${esc(d.name)}</b><div class="muted">${sum(d.cards)} cards${sum(d.side) ? ` + ${sum(d.side)} side` : ""} · ${esc(b?.name || "")}</div></div></label>`; }).join("")}
+        <div class="grow"><b>${esc(d.name)}</b><div class="muted">${plural(sum(d.cards), "card")}${sum(d.side) ? ` + ${sum(d.side)} side` : ""} · ${esc(b?.name || "")}</div></div></label>`; }).join("")}
     <label class="switch"><input type="checkbox" data-act="welcomeOwned" ${w.owned && w.chosen.size ? "checked" : ""} ${w.chosen.size ? "" : "disabled"}>
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
     <button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
@@ -343,7 +343,7 @@ function tabCards() {
         <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
       </div>
       ${aspectFilter(f.cols, "cardsCol", true)}
-      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
+      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
     </div>
     <div class="grid">${shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
@@ -493,7 +493,7 @@ function tabDecks() {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
       return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${l ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>` : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
-        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${s.main} cards${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${plural(s.main, "card")}${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
         ${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">≡</div>`}</div>`;
     }).join("") || `<p class="muted">${S.user.decks.length ? "No decks match these filters." : "No decks yet."}</p>`}</div>
@@ -582,7 +582,7 @@ function tabShop() {
   const tEur = needs.reduce((a, n) => a + (eurOf(n) || 0) * n.missing, 0), tUsd = needs.reduce((a, n) => a + (n.sample.usdPrice || 0) * n.missing, 0);
   return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time.</p>
     <div class="chips">${S.user.decks.map((d) => `<button class="chip ${S.shop.has(d.id) ? "on" : ""}" data-act="shopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>
-    <div class="panel"><b>${needs.reduce((a, n) => a + n.missing, 0)} cards · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
+    <div class="panel"><b>${plural(needs.reduce((a, n) => a + n.missing, 0), "card")} · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
       <div class="small">Normal versions, Cardmarket trend price. Shipping not included.</div>
       <div class="row mt10"><button class="btn grow" data-act="copyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
       <a class="btn sec grow" href="https://www.cardmarket.com/en/StarWarsUnlimited/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
@@ -688,7 +688,7 @@ const MODALS = {
   },
   csv: (m) => importModal(m, "Star Wars: Unlimited", "csvFile", "csvPaste", "csvTarget", "csvGo", S.user.binders,
     "CSV (Set, CardNumber, Count, IsFoil, for example from HoloScan), JSON (SWUDB or Karabast deck, or a list of id and count), The Collector's own .txt, .csv and .json downloads, or a text list like \"3 Luke Skywalker, Faithful Friend\" or \"3x SOR 5\"."),
-  backupPreview: (m) => `<h2>Replace your data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
+  backupPreview: (m) => `<h2>Replace your data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}, and ${m.s.decks} decks.</p>
     <p class="muted">Now you have ${S.user.binders.length} binders and ${S.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
     ${m.s.unknown ? `<p class="warn">${m.s.unknown} card ids aren't in the card data yet; they'll show once the data has them.</p>` : ""}
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="backupReplace">Replace</button></div>`,
@@ -699,18 +699,18 @@ function importModal(m, game, fileAct, pasteAct, targetAct, goAct, binders, form
   const r = m.result, target = m.target ?? "new";
   const matched = r ? Object.values(r.add).reduce((a, n) => a + n, 0) : 0;
   return `<h2>Import collection</h2>
-    <p class="muted">Adds ${esc(game)} cards to a binder. Accepts ${esc(formats)} Your current data is kept as an earlier version first.</p>
+    <p class="muted">Adds ${plural(esc(game), "card")} to a binder. Accepts ${esc(formats)} Your current data is kept as an earlier version first.</p>
     <label class="btn sec u-if">Choose file (CSV, JSON or TXT)<input type="file" accept=".csv,.json,.txt,text/csv,application/json,text/plain" hidden data-change="${fileAct}"></label>
     <details class="mt8" ${m.paste ? "open" : ""}><summary class="muted">Or paste a list</summary>
       <textarea id="importText" placeholder="One card per line">${esc(m.paste || "")}</textarea>
       <button class="btn sec mt6" data-act="${pasteAct}">Read the list</button></details>
     ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
-    ${r ? `<div class="panel mt8"><b>${r.lines} lines · ${r.cards} cards</b><br><span class="ok">${matched} cards matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
+    ${r ? `<div class="panel mt8"><b>${r.lines} lines · ${plural(r.cards, "card")}</b><br><span class="ok">${plural(matched, "card")} matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
         ${r.unmatched.length ? `<div class="small mt6">Not found (skipped): ${r.unmatched.slice(0, 60).map((u) => `${esc(u.label)}${u.count > 1 ? ` ×${u.count}` : ""}`).join(", ")}${r.unmatched.length > 60 ? ", …" : ""}</div>` : ""}</div>
       <p><b>Add to:</b></p>
       <label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="new" ${target === "new" ? "checked" : ""}> A new binder "Imported collection"</label>
       ${binders.map((b) => `<label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="${b.id}" ${String(b.id) === String(target) ? "checked" : ""}> ${esc(b.name)}</label>`).join("")}
-      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="${goAct}" ${matched ? "" : "disabled"}>Import ${matched} cards</button></div>`
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="${goAct}" ${matched ? "" : "disabled"}>Import ${plural(matched, "card")}</button></div>`
     : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
 }
 
@@ -802,7 +802,7 @@ const A = {
     for (const [id, n] of Object.entries(r.add)) user = addToBinder(bid, id, n, user);
     closeModal();
     await commit(user, "import collection");
-    toast(`Imported ${sum(r.add)} cards`);
+    toast(`Imported ${plural(sum(r.add), "card")}`);
   },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
   about: () => { closeMenu(); S.modal = { kind: "info", title: "About The Collector", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
@@ -865,7 +865,7 @@ const A = {
   binderCover: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("setCover", coverOf(b)) }; renderModal(); },
   setCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
   binderRename: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "prompt", title: "Rename binder", value: b.name, then: "renameBinder" }; renderModal(); },
-  binderDelete: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
+  binderDelete: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
   binderAdd: () => { S.modal = { kind: "picker", title: "Add cards", q: "", then: "pickToBinder" }; renderModal(); $("#pickQ")?.focus(); },
 
   // decks
@@ -889,13 +889,13 @@ const A = {
     let d;
     let missed = 0;
     try { const r = deckImportAny(text, newId(), S.db); d = r.deck; missed = r.unmatched.reduce((a, u) => a + u.count, 0); } catch (e) { toast(e.message || "That deck couldn't be read"); return; }
-    if (!d.leader && !sum(d.cards)) { toast(missed ? `None of the ${missed} cards were found` : "The deck has no leader and no cards"); return; }
+    if (!d.leader && !sum(d.cards)) { toast(missed ? `None of the ${plural(missed, "card")} were found` : "The deck has no leader and no cards"); return; }
     const unknown = [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)].filter((x) => x && !S.db.byId.has(x));
     closeModal();
     await commit({ ...S.user, decks: [d, ...S.user.decks] }, "import deck");
     S.view = { type: "deck", id: d.id }; render();
     if (unknown.length) toast(`${unknown.length} card ids weren't found (for example promo cards)`);
-    else if (missed) toast(`${missed} cards weren't found and were left out`);
+    else if (missed) toast(`${plural(missed, "card")} weren't found and were left out`);
   },
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
@@ -931,7 +931,7 @@ const A = {
     for (const [id, n] of Object.entries(add)) user = addToBinder(bid, id, n, user);
     closeModal();
     await commit(user, "add cards");
-    toast(`Added ${sum(add)} cards to your collection`);
+    toast(`Added ${plural(sum(add), "card")} to your collection`);
   },
 
   // shop
@@ -998,7 +998,7 @@ const PROMPT = {
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
-  <p>Sign in to keep your Star Wars and Magic collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
+  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood and Sorcery collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
@@ -1308,7 +1308,7 @@ function viewSync() {
   const st = SY.st, s = st.session;
   const head = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Account &amp; sync</h2></div>`;
   const msg = S.syncMsg ? `<p class="warn">${esc(S.syncMsg)}</p>` : "";
-  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars and Magic collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
+  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood and Sorcery collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
       <input type="email" id="syEmail" placeholder="Email" autocomplete="username">
       <input type="password" id="syPw" placeholder="Password (at least 8 characters)" autocomplete="current-password" class="mt6">
       ${msg}<div class="row mt8"><button class="btn" data-act="syncIn" data-mode="in">Sign in</button><button class="btn sec" data-act="syncIn" data-mode="up">Create account</button></div></div>

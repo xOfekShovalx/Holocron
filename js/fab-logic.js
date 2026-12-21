@@ -1,5 +1,5 @@
 import { withCover } from "./covers.js";
-import { ourList, ourGroups } from "./logic.js";
+import { ourList, ourGroups, plural } from "./logic.js";
 // The Collector, Flesh and Blood side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -353,9 +353,9 @@ export function deckIssues(d, db) {
   const { deck, pool } = deckCounts(d, db);
   // Blitz and Silver Age: you play exactly 40 each game, chosen from a card pool of up to 52 or 55 with weapons and equipment,
   // so more than 40 is fine while the whole pool fits (the official Silver Age decks come as a 55-card pool)
-  if (f.exact && deck < f.exact) out.push(`The deck has ${deck} cards; ${f.name} needs ${f.exact} each game`);
-  if (!f.exact && deck < f.min) out.push(`The deck has ${deck} cards; ${f.name} needs at least ${f.min}`);
-  if (pool > f.pool) out.push(`${pool} cards with weapons, equipment and sideboard; ${f.name} allows at most ${f.pool}`);
+  if (f.exact && deck < f.exact) out.push(`The deck has ${plural(deck, "card")}; ${f.name} needs ${f.exact} each game`);
+  if (!f.exact && deck < f.min) out.push(`The deck has ${plural(deck, "card")}; ${f.name} needs at least ${f.min}`);
+  if (pool > f.pool) out.push(`${plural(pool, "card")} with weapons, equipment and sideboard; ${f.name} allows at most ${f.pool}`);
   return out;
 }
 /** [{c, key, n, owned, missing}] for a deck: owned counts any printing of the same card (name and pitch). */

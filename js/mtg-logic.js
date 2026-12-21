@@ -1,5 +1,5 @@
 import { withCover } from "./covers.js";
-import { ourList, ourGroups } from "./logic.js";
+import { ourList, ourGroups, plural } from "./logic.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -384,7 +384,7 @@ export function sixtyIssues(d, db) {
   const out = [], f = mtgFormat(d), name = MTG_FORMATS[f].name;
   const size = deckSize(d), side = sideSum(d);
   if (size < 60) out.push(`The deck has ${size} card${size === 1 ? "" : "s"}; ${name} needs at least 60 (${60 - size} more).`);
-  if (side > 15) out.push(`The sideboard has ${side} cards; at most 15.`);
+  if (side > 15) out.push(`The sideboard has ${plural(side, "card")}; at most 15.`);
   const byName = new Map();
   for (const [k, n] of [...Object.entries(d.cards), ...Object.entries(d.side || {})]) { const c = db.cardOf(k); if (c) byName.set(c.i, (byName.get(c.i) || 0) + n); }
   for (const [i, n] of byName) {
@@ -396,7 +396,7 @@ export function sixtyIssues(d, db) {
     else if (lg === "Not legal") out.push(`${c.name} isn't legal in ${name}.`);
   }
   const unknown = [...Object.keys(d.cards), ...Object.keys(d.side || {})].filter((k) => !db.cardOf(k)).length;
-  if (unknown) out.push(`${unknown} cards aren't in the card data.`);
+  if (unknown) out.push(`${plural(unknown, "card")} aren't in the card data.`);
   return out;
 }
 export const deckIssuesMtg = (d, db) => (isSixty(d) ? sixtyIssues(d, db) : commanderIssues(d, db));
@@ -431,7 +431,7 @@ export function commanderIssues(d, db) {
     else if (lg === "Not legal") out.push(`${c.name} isn't legal in Commander.`);
   }
   const unknown = Object.keys(d.cards).filter((k) => !db.cardOf(k)).length;
-  if (unknown) out.push(`${unknown} cards aren't in the card data.`);
+  if (unknown) out.push(`${plural(unknown, "card")} aren't in the card data.`);
   return out;
 }
 

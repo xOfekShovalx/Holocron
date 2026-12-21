@@ -130,7 +130,7 @@ export function install(x) {
           <select data-change="soType" aria-label="Type"><option value="">All types</option>${R.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
           <select data-change="soRarity" aria-label="Rarity"><option value="">All rarities</option>${RARITIES.map((k) => `<option ${f.rarity === k ? "selected" : ""}>${k}</option>`).join("")}</select>
         </div>
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${list.length} cards</span>${priceSwitch()}</div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
       </div>
       <div class="grid">${shown.map((c) => {
         const n = own.get(c.i);
@@ -357,7 +357,7 @@ export function install(x) {
       <div class="row mt6"><button class="btn sec" data-act="soDeckRead">Read the list</button>
         <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="soDeckFile"></label></div>
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
-      ${r ? `<div class="panel mt8"><b>${count} cards</b> · avatar: ${av ? esc(av.name) : `<span class="warn">none found (choose it after importing)</span>`}
+      ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · avatar: ${av ? esc(av.name) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
         <input type="text" id="deckName" maxlength="60" value="${esc(m.name || r.name || av?.name || "Imported deck")}" class="mt8">
         <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="soDeckImportGo">Create deck</button></div>`
@@ -424,7 +424,7 @@ export function install(x) {
     const tot = (i) => needs.reduce((a, x) => a + (R.db.price(x.key)[i] || 0) * x.missing, 0);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
       ${R.user.decks.length ? `<div class="chips">${R.user.decks.map((d) => `<button class="chip ${R.shop.has(d.id) ? "on" : ""}" data-act="soShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      <div class="panel"><b>${needs.reduce((a, x) => a + x.missing, 0)} cards · ~${money(tot(0), "EUR")}</b>
+      <div class="panel"><b>${plural(needs.reduce((a, x) => a + x.missing, 0), "card")} · ~${money(tot(0), "EUR")}</b>
         <div class="small">Cardmarket prices of the printing each deck uses. Shipping not included.</div>
         <div class="row mt10"><button class="btn grow" data-act="soCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
         <a class="btn sec grow" href="https://www.cardmarket.com/en/Sorcery/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
@@ -445,7 +445,7 @@ export function install(x) {
       <p class="muted">Want to begin with some ready-made Sorcery decks? You can also add them later from Decks, + New deck, Starting decks.</p>
       ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="soWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
         <div class="lead">${r.avatar ? slotImg(r.avatar) : ""}</div>
-        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${n} cards</div></div></label>`).join("")}
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
       <label class="switch"><input type="checkbox" data-act="soWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="soWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
@@ -458,9 +458,9 @@ export function install(x) {
     soMissing: modalMissing,
     soImport: (m) => x.importModal(m, "Sorcery", "soImportFile", "soImportPaste", "soImportTarget", "soImportGo", R.user.binders,
       "CSV with a header (quantity and name, and optionally finish and set columns: Curiosa and similar exports), JSON (a list of name, quantity, finish, set), The Collector's own .txt, .csv and .json downloads, or a text list like \"3 Apprentice Wizard\" or \"1 Apprentice Wizard (foil)\"."),
-    soBackupPreview: (m) => `<h2>Replace your Sorcery data?</h2><p>The backup has ${m.s.binders} binders with ${m.s.cards} cards, and ${m.s.decks} decks.</p>
+    soBackupPreview: (m) => `<h2>Replace your Sorcery data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}, and ${m.s.decks} decks.</p>
       <p class="muted">Now you have ${R.user.binders.length} binders and ${R.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
-      ${m.s.unknown ? `<p class="warn">${m.s.unknown} cards aren't in the card data yet; they'll show once the data has them.</p>` : ""}
+      ${m.s.unknown ? `<p class="warn">${plural(m.s.unknown, "card")} aren't in the card data yet; they'll show once the data has them.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="soBackupReplace">Replace</button></div>`,
   };
 
@@ -536,7 +536,7 @@ export function install(x) {
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, R.db);
       closeModal();
       await commit(user, "import collection");
-      toast(`Imported ${Object.values(r.add).reduce((a, n) => a + n, 0)} cards`);
+      toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")}`);
     },
     soNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "soCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     soOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.rtarget = Number(el.dataset.id); render(); },
@@ -554,7 +554,7 @@ export function install(x) {
     soBinderCover: () => { closeMenu(); const b = binder(); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("soSetCover", coverOf(b)) }; renderModal(); },
     soSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     soBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "soRenameBinder" }; renderModal(); },
-    soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${b.slots.reduce((a, s) => a + s.qty, 0)} cards in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
+    soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
 
     soDeckFilters: () => { R.dq.filters = !R.dq.filters; render(); },
     soDeckStatus: (el) => { R.dq.status = R.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
@@ -575,7 +575,7 @@ export function install(x) {
         if (m.owned) for (const [k, n] of [[d.avatar, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, R.db); added += n; }
       }
       await commit(user, "add starting decks");
-      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${added} cards to ${b.name}` : ""}.`);
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${plural(added, "card")} to ${b.name}` : ""}.`);
     },
     soStarter: (el) => {
       closeMenu();
@@ -673,7 +673,7 @@ export function install(x) {
       const np = Object.keys(R.db.prices).length;
       const pics = R.db.cards.reduce((a, c) => a + c.prints.filter((p) => p.pic).length, 0);
       S.modal = { kind: "info", title: "About The Collector (Sorcery)", html: `<p>${esc(FAN_NOTICE)}</p>
-        <p class="muted">${R.db.cards.length.toLocaleString()} cards, ${R.db.keyCard.size.toLocaleString()} printings in ${R.db.sets.length} sets, from Sorcery's public card API, updated with each site update. Pictures for ${pics.toLocaleString()} printings, from the picture folder that the game's makers share for fan sites, made smaller for phones.</p>
+        <p class="muted">${plural(R.db.cards.length.toLocaleString(), "card")}, ${R.db.keyCard.size.toLocaleString()} printings in ${R.db.sets.length} sets, from Sorcery's public card API, updated with each site update. Pictures for ${pics.toLocaleString()} printings, from the picture folder that the game's makers share for fan sites, made smaller for phones.</p>
         <p class="muted">${np ? `Prices: Cardmarket trend in euros${R.db.priceDate ? ", from " + esc(R.db.priceDate.slice(0, 10)) : ""}. They are per card, not per printing: the lowest trend among Cardmarket's versions of the card, normal for standard printings and foil for foils.` : "Prices: not available yet."}</p>
         <p class="muted">Your Sorcery binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();

@@ -186,9 +186,9 @@ export function deckIssues(deck, byId) {
   }
   if (!deck.base) issues.push("No base");
   const main = sum(deck.cards);
-  if (main < F.min) issues.push(`Deck has ${main} cards (needs at least ${F.min})`);
+  if (main < F.min) issues.push(`Deck has ${plural(main, "card")} (needs at least ${F.min})`);
   const sb = sum(deck.side);
-  if (sb > F.side) issues.push(F.side ? `Sideboard has ${sb} cards (max ${F.side})` : `${F.name} has no sideboard (${sb} cards in it)`);
+  if (sb > F.side) issues.push(F.side ? `Sideboard has ${plural(sb, "card")} (max ${F.side})` : `${F.name} has no sideboard (${sb} ${sb === 1 ? "card" : "cards"} in it)`);
   const copies = new Map();
   for (const [id, n] of [...Object.entries(deck.cards), ...Object.entries(deck.side)]) {
     const c = byId.get(id); if (!c) continue;
@@ -494,6 +494,8 @@ const toCounts = (arr) => {
 };
 const countsJson = (m) => Object.entries(m).map(([id, count]) => ({ id, count }));
 const clip = (s, n) => String(s ?? "").slice(0, n);
+/** "1 card", "3 cards". */
+export const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // Premier decks are saved exactly as before (the Android app reads this format); Twin Suns adds two fields.
 const twin = (d) => (swuFormat(d) === "twinsuns" ? { format: "twinsuns", leader2: typeof d.leader2 === "string" && d.leader2 ? d.leader2 : null } : {});
