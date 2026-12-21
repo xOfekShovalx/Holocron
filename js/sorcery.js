@@ -14,7 +14,7 @@ export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or e
 const ELEM_ORDER = ["A", "E", "F", "W", "N"];
 const ELEM_MARK = { A: "△", E: "▽", F: "▲", W: "▼", N: "" }; // the game's alchemical triangles
 const ELEM_FILE = { A: "air", E: "earth", F: "fire", W: "water" }; // symbols cut from real cards
-const elemImg = (k, alt = "") => (ELEM_FILE[k] ? `<img src="symbols/sorcery/${ELEM_FILE[k]}.png" alt="${alt}">` : "");
+const elemImg = (k, alt = "") => (ELEM_FILE[k] ? `<img src="symbols/elements/${ELEM_FILE[k]}.png" alt="${alt}">` : "");
 
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;

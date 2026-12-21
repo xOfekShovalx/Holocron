@@ -17,7 +17,7 @@ export function install(x) {
   const F = (S.f = { db: null, user: null, err: null, loading: false, cards: { q: "", pitch: [], cls: "", type: "", owned: false, limit: 60 } });
 
   /** One row of pitch circles (red, yellow, blue, and none for heroes and equipment); several can be picked. */
-  const pitchFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Pitch">${[[1, "pR"], [2, "pY"], [3, "pB"], [0, "pN"]].map(([k, c]) => `<button class="mcol ${c} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${PITCH_NAMES[k]}" aria-label="${PITCH_NAMES[k]}" aria-pressed="${on.includes(k)}">${k ? `<img src="symbols/fab/pitch${k}.png" alt=""><span class="mk">${k}</span>` : ""}</button>`).join("")}</div>`;
+  const pitchFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Pitch">${[[1, "pR"], [2, "pY"], [3, "pB"], [0, "pN"]].map(([k, c]) => `<button class="mcol ${c} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${PITCH_NAMES[k]}" aria-label="${PITCH_NAMES[k]}" aria-pressed="${on.includes(k)}">${k ? `<img src="symbols/pitch/pitch${k}.png" alt=""><span class="mk">${k}</span>` : ""}</button>`).join("")}</div>`;
 
   // ---------------------------------------------------------- data
 
@@ -97,7 +97,7 @@ export function install(x) {
   const fmt = (v) => money(v, usd() ? "USD" : "EUR");
   const nameOf = (c) => c.name + (c.pitch ? ` (${PITCH_NAMES[c.pitch]})` : "");
   /** A small coloured dot for the card's pitch, so the red, yellow and blue versions can be told apart by name. */
-  const pitchIcon = (p) => `<span class="pdot p${p}" title="${PITCH_NAMES[p]}"><img src="symbols/fab/pitch${p}.png" alt="${PITCH_NAMES[p]}"></span>`;
+  const pitchIcon = (p) => `<span class="pdot p${p}" title="${PITCH_NAMES[p]}"><img src="symbols/pitch/pitch${p}.png" alt="${PITCH_NAMES[p]}"></span>`;
   const dot = (c) => (c?.pitch ? ` ${pitchIcon(c.pitch)}` : "");
   const value = (slots) => slots.reduce((a, s) => a + (pv(s.id) || 0) * s.qty, 0);
   /** Value in one currency (0 euros, 1 dollars), for the value history, which keeps both. */
