@@ -431,7 +431,7 @@ export function install(x) {
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
       ${R.user.decks.length ? `<div class="chips">${R.user.decks.map((d) => `<button class="chip ${R.shop.has(d.id) ? "on" : ""}" data-act="soShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
       <div class="panel"><b>${plural(needs.reduce((a, x) => a + x.missing, 0), "card")} · ~${fmt(tot(usd() ? 1 : 0))}</b>
-        <div class="small">Cardmarket prices of the printing each deck uses. Shipping not included.</div>
+        <div class="small">${usd() ? "TCGplayer" : "Cardmarket"} prices of the printing each deck uses. Shipping not included.</div>
         <div class="row mt10"><button class="btn grow" data-act="soCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
         <a class="btn sec grow" href="https://www.cardmarket.com/en/Sorcery/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
       ${needs.map((x) => { const p = R.db.price(x.key); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="soOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}${dots(x.c)}<br><span class="set">own ${x.owned} of ${x.n}</span></span><span class="p"><b>${fmt(p[usd() ? 1 : 0])}</b></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
