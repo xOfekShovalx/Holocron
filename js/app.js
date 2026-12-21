@@ -1279,7 +1279,8 @@ function fly(src, from, to, box, shrink) {
     await picReady(2500);
     show();
     if (!f.isConnected) return;
-    const out = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" });
+    // the real picture fades in over 0.2 s; the copy waits a moment, then fades out above it, so nothing dips
+    const out = f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: 120, easing: "ease-out", fill: "forwards" });
     out.finished.then(() => f.remove(), () => f.remove());
   })();
   return a;
@@ -1295,8 +1296,8 @@ function shrinkBack() {
   $("#modal").classList.add("closing");
   sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" });
   $("#modal .back")?.animate([{ backgroundColor: "#000a" }, { backgroundColor: "#0000" }], { duration: 300, easing: EASE_IN_OUT, fill: "forwards" });
-  const img = box.querySelector("img");
-  return fly(img?.currentSrc || img?.src || g.pic.src, from, to, box, true).finished;
+  // the picture it grew from, so a card turned to its other side still lands as the picture on the page behind
+  return fly(g.pic.currentSrc || g.pic.src, from, to, box, true).finished;
 }
 /** Switching a card to its other side turns it over: a quarter turn, the other side loads, then it turns back in. */
 const FLIPS = new Set(["flipCard", "mFlip", "fFlip"]);
