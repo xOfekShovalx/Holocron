@@ -336,7 +336,7 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
 }
 /* computers: card grids show about 6 a row (never under 150px a card), so cards stay big on wide screens; phones and iPads keep auto-fill */
 @media (min-width:1100px) and (hover:hover) and (pointer:fine){
-  .grid:not(.gear){grid-template-columns:repeat(auto-fill,minmax(max(150px,calc((100% - 50px) / 6)),1fr));gap:12px}
+  .grid:not(.gear){grid-template-columns:repeat(auto-fill,minmax(max(150px,calc((100% - 66px) / 6)),1fr));gap:12px}
   .grid:not(.gear) .tile .nm{font-size:13px}
 }
 /* decks: swipe right to show Delete; holding never selects text */
