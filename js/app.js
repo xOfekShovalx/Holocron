@@ -69,7 +69,7 @@ const S = {
   tab: "cards", view: null, modal: null, menu: null,
   cards: { q: "", set: "", cols: [], type: "", owned: false, limit: 60 },
   decks: { q: "", aspects: new Set(), status: null, filters: false },
-  shop: null, prefs: { deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
+  shop: null, prefs: { anim: "fly", deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
 };
 const isMtg = () => S.game === "mtg";
@@ -748,6 +748,12 @@ function renderMenu() {
   el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
 }
 function openMenu(anchor, items) { S.menu = { anchor, items }; renderMenu(); }
+/** The gear menu in every game ends with the card animation choice, so Ofek can compare the two on his phone. */
+function withAnimItem() {
+  if (!S.menu) return;
+  S.menu.items = [...S.menu.items, [S.prefs.anim === "fade" ? "Card animation: quick fade" : "Card animation: flying card", "animStyle"]];
+  renderMenu();
+}
 function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
 
 // ------------------------------------------------------------ actions
@@ -757,12 +763,16 @@ const curDeck = () => S.user.decks.find((d) => d.id === S.view?.id);
 const A = {
   tab: (el) => { S.tab = el.dataset.tab; S.view = null; render(); },
   back: () => { S.view = null; render(); },
+  animStyle: () => {
+    S.prefs.anim = S.prefs.anim === "fade" ? "fly" : "fade"; store.setPref("anim", S.prefs.anim); closeMenu();
+    toast(S.prefs.anim === "fade" ? "Cards now open with a quick fade" : "Cards now fly into their page");
+  },
   openCollection: () => { S.view = { type: "collection", open: null, lim: 60, anim: true }; render(); },
   collSet: (el) => { const v = S.view; v.open = v.open === el.dataset.s ? null : el.dataset.s; v.lim = 60; render(); },
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
+  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); withAnimItem(); },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
@@ -1249,6 +1259,7 @@ function growIn(pic, from) {
   grown = null;
   const box = detailPic(), sheet = $("#modal .sheet");
   if (still() || !box || !sheet) return;
+  if (S.prefs.anim === "fade") { grown = { fade: true, kind: S.modal.kind }; fadeIn(sheet); return; }
   const to = box.getBoundingClientRect();
   if (!to.width || !to.height || to.top > innerHeight) return;
   grown = { pic, kind: S.modal.kind };
@@ -1256,6 +1267,16 @@ function growIn(pic, from) {
   // only opacity and movement, which the phone's graphics chip does by itself, so nothing waits on the page
   sheet.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 60, easing: "ease-out", fill: "backwards" });
   $("#modal .shade")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+}
+/** The other style: the card's page fades in, growing a touch, with no flying picture. */
+function fadeIn(sheet) {
+  sheet.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
+  $("#modal .shade")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+}
+function fadeOut(sheet) {
+  $("#modal").classList.add("closing");
+  $("#modal .shade")?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-in", fill: "forwards" });
+  return sheet.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }], { duration: 160, easing: "ease-in", fill: "forwards" }).finished;
 }
 const EASE_OUT = "cubic-bezier(.22,1,.36,1)", EASE_IN_OUT = "cubic-bezier(.45,0,.2,1)";
 /** Waits until the picture now on the card's page has loaded and decoded (the page can redraw meanwhile), at most ms. */
@@ -1296,6 +1317,7 @@ function fly(src, from, to, box, shrink) {
 function shrinkBack() {
   const g = grown; grown = null;
   const box = detailPic(), sheet = $("#modal .sheet");
+  if (g?.fade && sheet && !still()) return fadeOut(sheet);
   if (still() || !g || !box || !sheet || !g.pic.isConnected || S.modal?.kind !== g.kind) return false;
   const from = picBox(g.pic), to = box.getBoundingClientRect();
   const r = g.pic.getBoundingClientRect();
@@ -1596,6 +1618,7 @@ async function start() {
   try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
   try {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
+    S.prefs.anim = (await store.getPref("anim")) === "fade" ? "fade" : "fly";
     // price source: Cardmarket unless the person chose otherwise; an earlier "Show prices" off means off
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";
