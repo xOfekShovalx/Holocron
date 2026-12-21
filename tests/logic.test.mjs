@@ -167,6 +167,8 @@ test("Twin Suns: two different leaders, 80+ cards, 1 copy, no Heroism with Villa
   assert.ok(L.deckIssues({ ...d, leader2: "H1" }, byId).includes("The two leaders must be different"));
   assert.ok(L.deckIssues({ ...d, side: { U: 1 } }, byId).some((i) => /no sideboard/.test(i)));
   assert.ok(!L.deckIssues({ ...d, format: undefined }, byId).some((i) => /80|second leader/.test(i))); // Premier
+  byId.set("P", { identity: "p", fullName: "Palpatine", aspects: ["Cunning", "Heroism", "Villainy"] });
+  assert.ok(!L.deckIssues({ ...d, leader2: "P" }, byId).some((i) => /Heroism/.test(i)));
   assert.equal(L.realCost({ cost: 2, aspects: ["Aggression"] }, L.leaderPool(byId.get("H1"), byId.get("V1")), byId.get("B")), 2);
 });
 

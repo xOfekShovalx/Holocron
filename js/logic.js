@@ -180,7 +180,8 @@ export function deckIssues(deck, byId) {
   if (F.leaders === 2) {
     if (!deck.leader2) issues.push("No second leader");
     else if (deck.leader && byId.get(deck.leader)?.identity === byId.get(deck.leader2)?.identity) issues.push("The two leaders must be different");
-    const morals = new Set([deck.leader, deck.leader2, deck.base].flatMap((id) => byId.get(id)?.aspects || []).filter((a) => a === "Heroism" || a === "Villainy"));
+    // a card that has both (Chancellor Palpatine // Darth Sidious) fits either side, so it doesn't count
+    const morals = new Set([deck.leader, deck.leader2, deck.base].map((id) => (byId.get(id)?.aspects || []).filter((a) => a === "Heroism" || a === "Villainy")).filter((m) => m.length === 1).flat());
     if (morals.size > 1) issues.push("Leaders and base mix Heroism and Villainy");
   }
   if (!deck.base) issues.push("No base");
