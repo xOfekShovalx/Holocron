@@ -121,8 +121,8 @@ export function install(x) {
   function tabCards() {
     const f = R.cards, own = ownedByCard(R.user, R.db);
     let list = R.db.cards.filter((c) => cardMatches(c, f, own));
-    // while filtering: avatars first, then cheapest first, then sites; a search keeps its name ranking first
-    const byCost = !!(f.els.length || f.type || f.rarity || f.owned), costKey = (c) => [c.avatar ? 0 : c.site ? 2 : 1, c.cost ?? 99];
+    // while filtering: sites first (like Star Wars leaders and bases), then avatars, then cheapest first; a search keeps its name ranking first
+    const byCost = !!(f.els.length || f.type || f.rarity || f.owned), costKey = (c) => [c.site ? 0 : c.avatar ? 1 : 2, c.cost ?? 99];
     const q = f.q.trim().toLowerCase();
     if (q || byCost) {
       const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
@@ -138,9 +138,10 @@ export function install(x) {
         </div>
         <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
       </div>
-      <div class="grid">${shown.map((c) => {
+      <div class="grid">${shown.map((c, i) => {
         const n = own.get(c.i);
-        return `<div class="tile" data-act="soOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        const first = byCost && i > 0 && !c.site && shown[i - 1].site; // the rest starts a fresh row after the sites
+        return `<div class="tile ${first ? "gstart" : ""}" data-act="soOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       }).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="soMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;

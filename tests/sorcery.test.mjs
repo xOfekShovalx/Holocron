@@ -36,7 +36,7 @@ test("element filter is exact; groups", () => {
   assert.deepEqual(db.cards.filter((c) => cardMatches(c, { els: ["F"] }, own)).map((c) => c.name).sort(), ["Arid Desert", "Fireball"]);
   assert.deepEqual(db.cards.filter((c) => cardMatches(c, { rarity: "Elite" }, own)).map((c) => c.name), ["Mudflow"]);
   assert.equal(group(card("Mudflow")), "Several elements");
-  assert.equal(group(card("Spire")), "Sites");
+  assert.equal(group(card("Spire")), "Air"); // a site goes with its element
   assert.equal(group(card("Sorcerer")), "Avatars");
 });
 
@@ -44,10 +44,10 @@ test("binders: element pages, saving", () => {
   let u = { binders: [{ id: 1, name: "All", trade: false, sort: "ELEMENT", slots: [] }], decks: [] };
   for (const k of ["001-spire-b-s", "001-fireball-b-s", "002-apprentice_wizard-b-s", "001-sorcerer-b-s"]) u = addToBinder(u, 1, k, 1, db);
   const cells = layoutSlots(u.binders[0].slots, "ELEMENT", db);
-  assert.equal(cells[0].id, "001-sorcerer-b-s"); // avatars first, then air, fire, …, sites
-  assert.equal(cells[9].id, "002-apprentice_wizard-b-s");
+  assert.equal(cells[0].id, "001-sorcerer-b-s"); // avatars first, then air (its sites first), fire, …
+  assert.equal(cells[9].id, "001-spire-b-s");
+  assert.equal(cells[10].id, "002-apprentice_wizard-b-s");
   assert.equal(cells[18].id, "001-fireball-b-s");
-  assert.equal(cells[27].id, "001-spire-b-s");
   assert.equal(sortSlots(u.binders[0].slots, "VALUE", db)[0].id, "001-fireball-b-s");
   assert.equal(ownedByCard(u, db).get(card("Spire").i), 1);
   u.decks = [{ id: 2, name: "Air", format: "limited", avatar: "001-sorcerer-b-s", cards: { "001-spire-b-s": 3 } }];

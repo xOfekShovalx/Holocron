@@ -9,7 +9,7 @@ export const TYPES = ["Avatar", "Minion", "Magic", "Aura", "Artifact", "Site"];
 export const FINISH = { s: "Standard", f: "Foil" };
 export const SORT_MODES = { ELEMENT: "Element (each on new pages)", SET: "Set", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
 /** Binder groups, in page order. */
-export const GROUPS = ["Avatars", "Air", "Earth", "Fire", "Water", "Several elements", "No element", "Sites"];
+export const GROUPS = ["Avatars", "Air", "Earth", "Fire", "Water", "Several elements", "No element"];
 
 /** Printing key (the API's slug): "006-apply_alkahest-b-f" = set 006, product b (booster), foil. */
 export function parseKey(key) {
@@ -59,7 +59,7 @@ export class SorceryDb {
 export function group(c) {
   if (!c) return "No element";
   if (c.avatar) return "Avatars";
-  if (c.site) return "Sites";
+  // a site goes with its element, like a Star Wars base with its aspect
   if (!c.elements) return "No element";
   if (c.elements.length > 1) return "Several elements";
   return ELEMENTS[c.elements];
@@ -86,7 +86,8 @@ export function sortSlots(slots, mode, db) {
   const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? -1 }; };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
   const cmp = {
-    ELEMENT: (a, b) => a.g - b.g || COST(a.c) - COST(b.c) || together(a, b),
+    // each element's sites open its pages, the way Star Wars leaders and bases open an aspect's pages
+    ELEMENT: (a, b) => a.g - b.g || !!b.c?.site - !!a.c?.site || COST(a.c) - COST(b.c) || together(a, b),
     SET: (a, b) => a.so - b.so || together(a, b),
     NAME: together,
     VALUE: (a, b) => b.v - a.v || together(a, b),
