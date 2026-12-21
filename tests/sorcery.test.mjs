@@ -99,9 +99,10 @@ test("decks: limited rules (24 spells, 12 sites, no rarity limit)", () => {
   assert.equal(decodeSorcery(encodeSorcery({ binders: [], decks: [{ id: 3, name: "Old", avatar: null, cards: {} }] })).decks[0].format, "constructed");
 });
 
-test("Beta precon starting decks have an avatar, 36 spells and 16 sites", async () => {
+test("Beta and Gothic precon starting decks have an avatar, 36 spells and 16 sites", async () => {
   const { SORCERY_STARTERS } = await import("../js/sorcery-starters.js");
-  assert.equal(SORCERY_STARTERS.length, 4);
+  assert.equal(SORCERY_STARTERS.length, 8);
+  assert.equal(new Set(SORCERY_STARTERS.map((s) => s.id)).size, 8);
   for (const s of SORCERY_STARTERS) {
     let part = null; const n = { Avatar: 0, Spellbook: 0, Atlas: 0 };
     for (const line of s.list.split("\n")) {
