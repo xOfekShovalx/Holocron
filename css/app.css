@@ -461,3 +461,20 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 /* Twin Suns: two leaders and a base */
 .lb.lb3{grid-template-columns:1fr 1fr 1fr}
 @media (max-width:560px){.lb.lb3{grid-template-columns:1fr 1fr}.lb.lb3>div:last-child{grid-column:1/-1;width:50%;justify-self:center}}
+/* a card picture growing into its page, or shrinking back (js/app.js growIn, shrinkBack) */
+.fly{position:fixed;z-index:40;margin:0;object-fit:fill;border-radius:4.5%/3.3%;pointer-events:none;transform-origin:50% 50%;will-change:transform;box-shadow:0 10px 30px #0008}
+.hide-fly{visibility:hidden}
+#modal.closing{pointer-events:none}
+.fly.wide{border-radius:3.6%/5%}
+/* the Collection page: most valuable cards and how complete each set is */
+.bhead{align-items:center}.bhead h2{margin:14px 0}
+.grid.g3{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.cset{display:block;width:100%;text-align:left;background:var(--s2);border-radius:14px;padding:12px 14px;margin:8px 0}
+.cset.on{background:var(--s3)}
+.cset .t{font-weight:600}
+.cbar{display:block;height:8px;border-radius:5px;background:var(--s1);overflow:hidden;margin:8px 0 5px}
+.cbar span{display:block;height:100%;width:0;border-radius:5px;background:var(--pri);transform-origin:0 50%}
+.csets.anim .cbar span{animation:barin .8s cubic-bezier(.2,.8,.2,1) both}
+.cset.done .cbar span{background:var(--ok)}
+.cmiss{margin:4px 0 10px}
+@keyframes barin{from{transform:scaleX(0)}}

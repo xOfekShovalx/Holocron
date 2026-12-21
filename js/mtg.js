@@ -231,7 +231,7 @@ export function install(x) {
   function tabBinders() {
     const all = M.user.binders.flatMap((b) => b.slots.map((s) => s.id));
     const ready = need(all); // value history only once every price has loaded
-    return `<h2>Binders</h2>${M.user.binders.map((b) => {
+    return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${M.user.binders.map((b) => {
       const [eur, usd] = value(b.slots);
       if (ready) recordValue("mtg", b.id, eur, usd);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, M.db).length / 9));
@@ -971,5 +971,12 @@ export function install(x) {
   /** The deck list and how to save a new order, for dragging decks. */
   const deckDragCtx = () => ({ decks: M.user.decks, save: (decks) => commit({ ...M.user, decks }) });
 
-  return { resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** What the Collection page needs from Magic: every printing, pictures, prices and the action that opens a card. */
+  let printsMemo = null;
+  const collection = () => M.db && M.user && {
+    db: M.db, user: M.user, open: "mOpenSlot", img: slotImg, need, keyOf: (id) => parseSlot(id).key,
+    sets: M.db.sets, setOf: (id) => parseSlot(id).set, name: (id) => M.db.cardOf(id)?.name || id, price: (id) => M.db.price(id),
+    prints: () => (printsMemo?.db === M.db ? printsMemo.list : (printsMemo = { db: M.db, list: M.db.cards.flatMap((c) => c.keys.map((k) => ({ id: k, set: parseSlot(k).set, card: c.i }))) }).list),
+  };
+  return { collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

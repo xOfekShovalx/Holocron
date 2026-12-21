@@ -6,6 +6,7 @@ import {
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
+import { completion, mostValuable, allSlots } from "./collection.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
 import { install as installSorcery } from "./sorcery.js";
@@ -214,6 +215,13 @@ function render() {
   }
   const scroll = main.scrollTop;
   if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); return renderModal(); }
+  if (S.view?.type === "collection") {
+    const k = g + ":collection";
+    main.innerHTML = viewCollection();
+    if (main.dataset.key === k) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
+    main.dataset.key = k; applySizes(main); renderModal(); renderMenu();
+    return;
+  }
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
   main.innerHTML = other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
@@ -238,6 +246,7 @@ function swuSpec(key, name, ids) {
 }
 function applySizes(root) {
   root.querySelectorAll("[data-h]").forEach((e) => { e.style.height = e.dataset.h + "%"; });
+  root.querySelectorAll("[data-w]").forEach((e) => { e.style.width = e.dataset.w + "%"; });
 }
 
 // ------------------------------------------------------------ home (choose a game)
@@ -393,7 +402,7 @@ function binderValue(b) {
 }
 
 function tabBinders() {
-  return `<h2>Binders</h2>${S.user.binders.map((b) => {
+  return `${bindersHead()}${S.user.binders.map((b) => {
     const [eur, usd] = binderValue(b);
     recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
@@ -637,7 +646,13 @@ function renderModal() {
   if (focused && root.querySelector("#" + CSS.escape(focused))) { const e = $("#" + CSS.escape(focused)); e.focus(); try { if (e.value) e.setSelectionRange(e.value.length, e.value.length); } catch { /* not a text field */ } }
   applySizes(root);
 }
-const closeModal = () => { S.modal = null; renderModal(); };
+const closeModal = () => {
+  const shrink = S.modal ? shrinkBack() : false;
+  S.modal = null;
+  if (!shrink) { grown = null; renderModal(); return; }
+  const end = () => { $("#modal").classList.remove("closing"); if (!S.modal) renderModal(); };
+  shrink.then(end, end);
+};
 
 const MODALS = {
   detail: modalDetail,
@@ -738,6 +753,9 @@ const curDeck = () => S.user.decks.find((d) => d.id === S.view?.id);
 const A = {
   tab: (el) => { S.tab = el.dataset.tab; S.view = null; render(); },
   back: () => { S.view = null; render(); },
+  openCollection: () => { S.view = { type: "collection", open: null, lim: 60, anim: true }; render(); },
+  collSet: (el) => { const v = S.view; v.open = v.open === el.dataset.s ? null : el.dataset.s; v.lim = 60; render(); },
+  collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
   menu: (el) => (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])),
@@ -1133,8 +1151,153 @@ document.addEventListener("click", (e) => {
   if (el.matches("input[type=checkbox][data-act], input[type=radio][data-act]")) { A[el.dataset.act]?.(el, e); return; }
   if (el.tagName === "LABEL") return;
   const fn = A[el.dataset.act];
-  if (fn) { if (el.tagName === "A") return; e.preventDefault(); fn(el, e); }
+  if (!fn || el.tagName === "A") return;
+  e.preventDefault();
+  if (FLIPS.has(el.dataset.act)) { flipTurn(() => fn(el, e)); return; }
+  // a card picture tapped with no dialog open: the picture grows into the card's page
+  const pic = S.modal ? null : el.tagName === "IMG" ? el : el.querySelector("img");
+  const from = pic?.complete && pic.naturalWidth ? picBox(pic) : null;
+  fn(el, e);
+  if (from && S.modal) growIn(pic, from);
 });
+
+const ICON_BACK = `<button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>`;
+// ------------------------------------------------------------ the Collection page: most valuable cards and set completion
+
+/** The Binders tab's heading, with the button to the game's Collection page (every game uses it). */
+function bindersHead() {
+  return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>`;
+}
+/** Star Wars, in the shape the Collection page reads; the other games give the same shape from their own module. */
+let swuPrints = null;
+function swuCollection() {
+  if (!S.db || !S.user) return null;
+  const card = (id) => S.db.byId.get(id);
+  const core = S.db.setOrder.filter((s) => !S.db.promo.has(s)).reverse(), promo = S.db.setOrder.filter((s) => S.db.promo.has(s));
+  const names = new Map(S.db.sets);
+  return {
+    db: S.db, user: S.user, open: "openCard", need: () => true, keyOf: (id) => id,
+    sets: [...core, ...promo].map((code) => ({ code, name: names.get(code) || code })),
+    prints: () => (swuPrints?.db === S.db ? swuPrints.list : (swuPrints = { db: S.db, list: S.db.cards.map((c) => ({ id: c.id, set: c.set, card: c.identity, main: c.variant === "Normal" })) }).list),
+    img: (id) => { const c = card(id); return c ? cardImg(c, { effects: false }) : ""; },
+    setOf: (id) => card(id)?.set || "", name: (id) => card(id)?.fullName || id,
+    price: (id) => { const c = card(id); return c ? [S.db.eur(c), swuUsd(c)] : [null, null]; },
+    tag: (id) => { const c = card(id); return c ? swuPrice(c) : "–"; },
+  };
+}
+let collMemo = null;
+function viewCollection() {
+  const a = side() ? side().collection?.() : swuCollection();
+  const head = `<div class="row mt6">${ICON_BACK}<h2 class="m0 grow">Collection</h2>${priceSwitch()}</div>`;
+  if (!a) return head + `<p class="muted">Loading cards…</p>`;
+  const v = S.view, slots = allSlots(a.user.binders), k = S.prefs.priceSrc === "tcg" ? 1 : 0;
+  const ready = a.need(slots.map(([id]) => id)); // Magic loads each set's prices and pictures as needed
+  if (collMemo?.user !== a.user || collMemo.db !== a.db) {
+    const owned = new Set(slots.map(([id]) => a.keyOf(id)));
+    collMemo = { user: a.user, db: a.db, sets: completion(a.sets, a.prints(), owned) };
+  }
+  const sets = collMemo.sets;
+  let eur = 0, usd = 0, copies = 0;
+  for (const [id, q] of slots) { const [e, u] = a.price(id); eur += (e || 0) * q; usd += (u || 0) * q; copies += q; }
+  const one = (id) => { const p = a.price(id); return p[k] ?? p[1 - k]; };
+  const tag = a.tag || ((id) => priceTag(...a.price(id)));
+  const top = mostValuable(a.user.binders, one, 10);
+  const tile = (id, extra, line) => `<div class="tile" data-act="${a.open}" data-id="${esc(id)}"><div class="rel">${a.img(id)}${extra}</div><div class="nm">${line}</div></div>`;
+  let html = head + `<p class="muted">${plural(copies, "card")} · ${plural(slots.length, "printing")}${S.prefs.priceSrc === "off" ? "" : ` · <span class="ok">${totalText(eur, usd)}</span>`}</p>`;
+  html += `<h3>Most valuable</h3>` + (top.length
+    ? `<div class="grid g3">${top.map((x, i) => tile(x.id, x.qty > 1 ? `<span class="qty">x${x.qty}</span>` : "", `<b class="ok">${tag(x.id)}</b> ${i + 1}. ${esc(a.name(x.id))}`)).join("")}</div>${ready ? "" : `<p class="small muted">Loading prices…</p>`}`
+    : `<p class="muted">${ready ? "No priced cards in your binders yet." : "Loading prices…"}</p>`);
+  html += `<h3>Sets</h3><p class="small muted">Different cards you own from each set. Any version counts: normal, foil and special art.</p>`;
+  html += `<div class="csets ${v.anim ? "anim" : ""}">` + sets.map((s) => {
+    const pct = Math.floor((s.have / s.total) * 100), on = v.open === s.code, done = s.have === s.total;
+    let out = `<button class="cset ${done ? "done" : ""} ${on ? "on" : ""}" data-act="collSet" data-s="${esc(s.code)}" aria-expanded="${on}">
+      <span class="row"><span class="grow t">${esc(s.name)}</span><span class="stat"><b>${s.have}</b> / ${s.total}</span></span>
+      <span class="cbar"><span data-w="${s.have ? Math.max(1, (s.have / s.total) * 100).toFixed(1) : 0}"></span></span>
+      <span class="small muted">${done ? `<span class="ok">Complete</span>` : `${pct}% · ${s.missing.length} missing · tap to ${on ? "hide" : "see"} them`}</span></button>`;
+    if (on && !done) {
+      const shown = s.missing.slice(0, v.lim);
+      a.need(shown);
+      out += `<div class="grid g3 cmiss">${shown.map((id) => tile(id, "", esc(a.name(id)))).join("")}</div>${s.missing.length > shown.length ? `<button class="btn sec mt8" data-act="collMore">Show more (${s.missing.length - shown.length} left)</button>` : ""}`;
+    }
+    return out;
+  }).join("") + `</div>` + (sets.length ? "" : `<p class="muted">Add cards to a binder and their sets show here.</p>`);
+  if (ready) v.anim = false; // the bars fill once, when the page opens
+  return html;
+}
+
+// ------------------------------------------------------------ card animations (off when the phone asks for less motion)
+
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The picture box at the top of a card's page, in every game. */
+const detailPic = () => $("#modal .detail-img .cimg, #modal .mdetail > *");
+let grown = null; // the picture a card's page grew from, so closing can shrink it back there
+/** Where a picture sits on screen: its centre, unturned size and turn (leaders and bases lie sideways in binder pockets). */
+function picBox(pic) {
+  const r = pic.getBoundingClientRect(), card = pic.closest(".cimg, .mimg") || pic;
+  const rot = card.classList.contains("land") && getComputedStyle(card).transform !== "none" ? 90 : 0;
+  return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: rot ? card.offsetWidth : r.width, h: rot ? card.offsetHeight : r.height, rot };
+}
+/** Flies a copy of the tapped picture from where it was to its place on the card's page while the page fades in. */
+function growIn(pic, from) {
+  grown = null;
+  const box = detailPic(), sheet = $("#modal .sheet");
+  if (still() || !box || !sheet) return;
+  const to = box.getBoundingClientRect();
+  if (!to.width || !to.height || to.top > innerHeight) return;
+  grown = { pic, kind: S.modal.kind };
+  fly(pic.currentSrc || pic.src, from, to, box, false);
+  sheet.animate([{ opacity: 0, transform: "translateY(28px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
+  $("#modal .back")?.animate([{ backgroundColor: "#0000" }, { backgroundColor: "#000a" }], { duration: 260 });
+}
+/** A copy of a picture that moves from one place to another above everything; box stays hidden until it lands. */
+function fly(src, from, to, box, shrink) {
+  const f = document.createElement("img");
+  f.className = to.width > to.height ? "fly wide" : "fly"; f.alt = ""; f.src = src;
+  Object.assign(f.style, { left: to.left + "px", top: to.top + "px", width: to.width + "px", height: to.height + "px" });
+  document.body.append(f);
+  box.classList.add("hide-fly");
+  const at = (b) => `translate(${b.cx - to.left - to.width / 2}px,${b.cy - to.top - to.height / 2}px) rotate(${b.rot}deg) scale(${b.w / to.width},${b.h / to.height})`;
+  const steps = [{ transform: at(from) }, { transform: "none" }];
+  const a = f.animate(shrink ? steps.reverse() : steps, { duration: shrink ? 240 : 340, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+  const done = () => { f.remove(); box.classList.remove("hide-fly"); };
+  a.finished.then(done, done);
+  return a;
+}
+/** Closing a card's page that grew from a picture: the picture shrinks back into its place. Returns false when it can't. */
+function shrinkBack() {
+  const g = grown; grown = null;
+  const box = detailPic(), sheet = $("#modal .sheet");
+  if (still() || !g || !box || !sheet || !g.pic.isConnected || S.modal?.kind !== g.kind) return false;
+  const from = picBox(g.pic), to = box.getBoundingClientRect();
+  const r = g.pic.getBoundingClientRect();
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) return false;
+  $("#modal").classList.add("closing");
+  sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+  $("#modal .back")?.animate([{ backgroundColor: "#000a" }, { backgroundColor: "#0000" }], { duration: 240, fill: "forwards" });
+  const img = box.querySelector("img");
+  return fly(img?.currentSrc || img?.src || g.pic.src, from, to, box, true).finished;
+}
+/** Switching a card to its other side turns it over: a quarter turn, the other side loads, then it turns back in. */
+const FLIPS = new Set(["flipCard", "mFlip", "fFlip"]);
+let flipping = false;
+async function flipTurn(swap) {
+  const a = detailPic();
+  if (still() || !a || flipping) { swap(); return; }
+  flipping = true;
+  const turn = (x, y) => [{ transform: `perspective(1200px) rotateY(${x}deg)` }, { transform: `perspective(1200px) rotateY(${y}deg)` }];
+  try {
+    await a.animate(turn(0, 90), { duration: 150, easing: "ease-in", fill: "forwards" }).finished;
+    swap();
+    const b = detailPic();
+    if (!b) return;
+    const back = b.animate(turn(-90, 0), { duration: 190, easing: "ease-out", fill: "backwards" });
+    back.pause();
+    const img = b.querySelector("img");
+    if (img && !img.complete) await Promise.race([new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); }), new Promise((r) => setTimeout(r, 700))]);
+    back.play();
+    await back.finished;
+  } catch { /* the dialog closed mid-turn */ } finally { flipping = false; }
+}
 
 // press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
 document.addEventListener("pointerdown", (e) => {

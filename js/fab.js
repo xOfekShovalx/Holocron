@@ -196,7 +196,7 @@ export function install(x) {
   // ---------------------------------------------------------- binders
 
   function tabBinders() {
-    return `<h2>Binders</h2>${F.user.binders.map((b) => {
+    return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${F.user.binders.map((b) => {
       const v = value(b.slots);
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, F.db).length / 9));
@@ -813,5 +813,12 @@ export function install(x) {
   /** The deck list and how to save a new order, for dragging decks. */
   const deckDragCtx = () => ({ decks: F.user.decks, save: (decks) => commit({ ...F.user, decks }) });
 
-  return { reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
+  let printsMemo = null;
+  const collection = () => F.db && F.user && {
+    db: F.db, user: F.user, open: "fOpenSlot", img: slotImg, need: () => true, keyOf: (id) => id,
+    sets: F.db.sets, setOf: (id) => F.db.printing(id)?.set || "", name: (id) => F.db.cardOf(id)?.name || id, price: (id) => F.db.price(id),
+    prints: () => (printsMemo?.db === F.db ? printsMemo.list : (printsMemo = { db: F.db, list: F.db.cards.flatMap((c) => c.prints.map((p) => ({ id: p.key, set: p.set, card: c.i, main: p.key === c.def }))) }).list),
+  };
+  return { collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
