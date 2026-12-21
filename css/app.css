@@ -327,7 +327,12 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
 }
 /* computers (mouse, wide landscape screen): the four game tiles grow to fill the screen height; phones and iPads keep the layout above */
 @media (min-width:700px) and (orientation:landscape) and (hover:hover) and (pointer:fine){
-  .home-wrap{max-width:min(100%,calc((100dvh - 200px) * .72 * 4 + 60px));margin:auto}
+  .home-wrap{max-width:min(100%,calc((100dvh - 250px) * .72 * 4 + 60px));margin:auto}
+  /* game picker on a computer: The Collector title centred and bigger at the top */
+  body.home #top h1{display:flex;justify-content:center}
+  body.home #top{padding-top:calc(18px + var(--safe-t))}
+  body.home .gname,body.home .top-actions{display:none}
+  body.home .wordmark{width:clamp(320px,24vw,480px)}
   .home-grid{gap:18px}
   .home-q{font-size:17px;margin-bottom:16px}
   .home-logo.ready{height:clamp(84px,7vw,140px)}
