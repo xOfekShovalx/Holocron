@@ -104,8 +104,10 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 /* modal / sheet */
 #modal .shade{position:fixed;inset:0;background:#000a;z-index:20}
 #modal .back{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
-#modal .sheet{background:var(--s1);width:min(720px,100%);max-height:92vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + var(--safe-b))}
-@media(min-width:760px){#modal .back{align-items:center}#modal .sheet{border-radius:22px;max-height:88vh}}
+/* sizes are a share of the visible screen, not of vh: in a browser tab with the address bar showing, 92vh is taller than
+   the screen and pushed the card page's top out of sight */
+#modal .sheet{background:var(--s1);width:min(720px,100%);max-height:92%;overflow-y:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + var(--safe-b))}
+@media(min-width:760px){#modal .back{align-items:center}#modal .sheet{border-radius:22px;max-height:88%}}
 .sheet h2{margin-top:0}
 .sheet .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 .detail-img{max-width:360px;margin:0 auto 12px}
