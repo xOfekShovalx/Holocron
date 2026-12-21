@@ -395,7 +395,7 @@ function tabBinders() {
     recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
     const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
-    return `<div class="list-item" data-act="openBinder" data-id="${b.id}">
+    return `<div class="list-item binder-item" data-act="openBinder" data-id="${b.id}">
       <div class="row w120 bfan">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
       <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;

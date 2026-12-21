@@ -381,6 +381,7 @@ body.home{background:url(../icons/stars.svg) 0 0/640px 640px,radial-gradient(130
 /* header: the game's logo (its name shows if the logo can't load) */
 .gname{display:flex;align-items:center;gap:6px}
 .gname .glogo{display:block;height:24px;width:auto;max-width:110px;object-fit:contain}
+body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:32px;margin:-4px 0}body:not(.mtg):not(.fnb):not(.sor) .gname .glogo{height:34px;margin:-5px 0}
 .gname .gtext{color:var(--pri);font-size:13px}
 .gname .glogo+.gtext{display:none}
 .gname.nologo .glogo{display:none}.gname.nologo .glogo+.gtext{display:inline}
