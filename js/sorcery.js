@@ -303,7 +303,7 @@ export function install(x) {
     const groups = [...SPELL_GROUPS.map((t) => [`${t === "Magic" ? "Magic" : t + "s"}`, spells.filter((y) => y.c.type === t)]), ["Other", spells.filter((y) => !SPELL_GROUPS.includes(y.c.type))], ["Atlas: sites", rows.filter((y) => y.c.site)]].filter(([, r]) => r.length);
     const val = value([...(d.avatar ? [{ id: d.avatar, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
     const vis = S.prefs.rVisual;
-    const { spellbook, atlas } = deckCounts(d, R.db), fmt = formatOf(d), F = FORMATS[fmt];
+    const { spellbook, atlas } = deckCounts(d, R.db), F = FORMATS[formatOf(d)];
     // counts by kind, and the cost curve of the spellbook (sites cost nothing)
     const kindLine = [...groups.filter(([g]) => g !== "Atlas: sites"), ["Sites", rows.filter((y) => y.c.site)]].map(([g, r]) => [g, r.reduce((a, y) => a + y.n, 0)]).filter(([, n]) => n).map(([g, n]) => `${g} ${n}`).join(" · ");
     const curve = Array(8).fill(0);
