@@ -1,0 +1,100 @@
+// Pokémon side. Run with: node --test tests/*.test.mjs
+// Uses tests/fixtures/pokemon-cards.json (six cards cut from a real build of tools/build_pokemon.py) and the tiny
+// TCGdex sample in tests/fixtures/tcgdex-mini.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  PokemonDb, group, hasTypes, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodePokemon, decodePokemon, checkPokemon, energy, energies, TYPE_ORDER,
+} from "../js/pokemon-logic.js";
+
+const fx = JSON.parse(readFileSync(new URL("./fixtures/pokemon-cards.json", import.meta.url)));
+const db = new PokemonDb(fx.cards, { createdAt: "2026-12-22", p: { "base1-4~h.u": 350 }, u: { "me06-006~r": 0.25 } });
+const card = (name) => db.cards.find((c) => c.name === name);
+
+test("card data: versions, keys, pictures, prices", () => {
+  const zard = card("Charizard");
+  assert.equal(zard.kind, "P"); assert.equal(zard.types, "R"); assert.equal(zard.sub, "Stage2"); assert.equal(zard.hp, 120);
+  const base = db.printing("base1-4~h.1.sl");
+  assert.equal(base.version, "1st Edition Holo (Shadowless)");
+  assert.ok(base.foil);
+  assert.equal(db.img(base), "https://assets.tcgdex.net/en/base/base1/4/high.webp");
+  assert.deepEqual(db.price("base1-4~h.u"), [350, null]);
+  assert.deepEqual(db.price("me06-006~r"), [null, 0.25]);
+  const combee = card("Combee");
+  assert.deepEqual(db.printingKeys(combee), ["me06-006~n", "me06-006~r"]);
+  assert.equal(combee.def, "me06-006~n"); // the plain copy, not the reverse holo
+  assert.ok(!db.printing("me06-006~n").foil && db.printing("me06-006~r").foil);
+  assert.equal(db.printing("me06-006~n").mark, "J");
+  assert.ok(db.marks.includes("J"));
+});
+
+test("rules text arrives later and makes text search work", () => {
+  const d = new PokemonDb(fx.cards);
+  const f = { q: "fire spin", in: "text", types: [] };
+  assert.equal(d.cards.filter((c) => cardMatches(c, f, new Map())).length, 0);
+  d.setText(fx.text);
+  assert.ok(d.hasText);
+  const zard = d.cards.find((c) => c.name === "Charizard");
+  assert.ok(zard.atk.some((a) => a[0] === "Fire Spin" && a[1] === "RRRR"));
+  assert.deepEqual(d.cards.filter((c) => cardMatches(c, f, new Map())).map((c) => c.name), ["Charizard"]);
+  assert.ok(zard.printings[0].ill);
+});
+
+test("filters: energy types, kind, stage, set number search", () => {
+  const m = (f) => db.cards.filter((c) => cardMatches(c, { q: "", types: [], ...f }, new Map())).map((c) => c.name).sort();
+  assert.deepEqual(m({ types: ["R"] }), ["Basic Fire Energy", "Charizard"]);
+  assert.deepEqual(m({ types: ["R"], kind: "P" }), ["Charizard"]);
+  assert.deepEqual(m({ kind: "T" }), ["Professor's Research", "Rare Candy"]);
+  assert.deepEqual(m({ sub: "Supporter" }), ["Professor's Research"]);
+  assert.deepEqual(m({ q: "bs 4" }), ["Charizard"]); // set code and number
+  assert.deepEqual(m({ q: "me06-006" }), ["Combee"]);
+  assert.deepEqual(m({ mark: "J" }), ["Combee"]);
+  assert.ok(hasTypes(card("Charizard"), []));
+});
+
+test("binders: type pages, owned counts, saved data round trip", () => {
+  let u = { binders: [{ id: 1, name: "My collection", trade: false, sort: "TYPE", slots: [] }], decks: [] };
+  for (const k of ["me06-006~r", "base1-4~h.u", "sv03-230~h", "me06-006~n"]) u = addToBinder(u, 1, k, 1, db);
+  u = addToBinder(u, 1, "me06-006~n", 2, db);
+  const slots = u.binders[0].slots;
+  assert.deepEqual(slots.map((s) => group(db.cardOf(s.id))), ["Grass", "Grass", "Fire", "Energy"]);
+  const cells = layoutSlots(slots, "TYPE", db);
+  assert.equal(cells.indexOf(slots.find((s) => s.id === "base1-4~h.u")), 9); // Fire starts a new page
+  assert.equal(ownedByCard(u, db).get(card("Combee").i), 4);
+  const back = decodePokemon(encodePokemon(u));
+  assert.deepEqual(back.binders[0].slots.map((s) => [s.id, s.qty]), slots.map((s) => [s.id, s.qty]));
+  assert.equal(checkPokemon(back, db).cards, 6);
+  assert.throws(() => decodePokemon(JSON.stringify({ format: "collector-onepiece", binders: [] })), /Not Pokémon data/);
+  assert.deepEqual(sortSlots(slots, "VALUE", db)[0].id, "base1-4~h.u");
+});
+
+test("energy symbols: inline SVG with classes only (the page allows no inline styles)", () => {
+  for (const t of TYPE_ORDER) {
+    const s = energy(t);
+    assert.match(s, /^<svg class="pen /);
+    assert.doesNotMatch(s, /style=/);
+  }
+  assert.equal(energy("X"), "");
+  assert.equal((energies("WCC").match(/<svg/g) || []).length, 3);
+});
+
+test("TCGdex reader: reads the database as data and refuses anything that isn't", () => {
+  const out = join(mkdtempSync(join(tmpdir(), "pk-")), "out.json");
+  const log = execFileSync(process.execPath, [new URL("../tools/tcgdex_dump.mjs", import.meta.url).pathname, new URL("./fixtures/tcgdex-mini", import.meta.url).pathname, out], { encoding: "utf8" });
+  const d = JSON.parse(readFileSync(out, "utf8"));
+  assert.equal(d.cards.length, 1);
+  assert.equal(d.errors.length, 1); // 99.ts tries to run a command: it is skipped, not run
+  assert.match(d.errors[0], /unknown name require/);
+  assert.match(log, /1 files not read/);
+  const c = d.cards[0];
+  assert.equal(c.name, "Charizard");
+  assert.match(c.abilities[0][2], /Fire Energy for the rest of the turn\. This power/); // joined string
+  assert.equal(c.attacks[0][3], "Discard 2 Energy cards attached to Charizard in order to use this attack. It's hot.");
+  assert.deepEqual(c.attacks[0].slice(0, 3), ["Fire Spin", "Fire,Fire,Fire,Fire", 100]);
+  assert.equal(d.sets.base1.serie, "base");
+  assert.equal(d.sets.base1.code, "BS");
+});

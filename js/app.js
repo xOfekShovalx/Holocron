@@ -13,6 +13,7 @@ import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
 import { install as installSorcery } from "./sorcery.js";
 import { install as installOnePiece } from "./onepiece.js";
+import { install as installPokemon } from "./pokemon.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 
@@ -49,12 +50,12 @@ const isMtg = () => S.game === "mtg";
 /** Picking another game clears every game's search and filters, so nothing from before carries over. */
 function resetFilters() {
   S.cards = newSwuCards(); S.decks = newSwuDecks();
-  for (const g of [M, FB, SO, OP]) g?.resetFilters?.();
+  for (const g of [M, FB, SO, OP, PK]) g?.resetFilters?.();
 }
 /** The other games' modules (Star Wars is built into this file). */
-const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : null);
-const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece" };
-const GAME_FULL = { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm", onepiece: "One Piece Card Game" };
+const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : S.game === "pokemon" ? PK : null);
+const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece", pokemon: "Pokémon" };
+const GAME_FULL = { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm", onepiece: "One Piece Card Game", pokemon: "Pokémon Trading Card Game" };
 /** The welcome screen: one tile per game, with a well-known card picture and the game's official logo (logos/, Ofek's
  * choice; the written name shows until a logo has loaded, and if it can't). */
 const HOME_GAMES = [
@@ -63,11 +64,12 @@ const HOME_GAMES = [
   { g: "fab", name: "Flesh and Blood", sub: "", key: "fab-user", pic: "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP138.webp", alt: "Dorinthea Ironsong" },
   { g: "sorcery", name: "Sorcery", sub: "Contested Realm", key: "sorcery-user", pic: "https://xofekshovalx.github.io/collector-sorcery-images/img/005-adtonitum-b-s.webp", alt: "Adtonitum" },
   { g: "onepiece", name: "One Piece", sub: "Card Game", key: "onepiece-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/453505_in_1000x1000.jpg", alt: "Trafalgar Law" },
+  { g: "pokemon", name: "Pokémon", sub: "Trading Card Game", key: "pokemon-user", pic: "https://assets.tcgdex.net/en/base/base1/4/high.webp", alt: "Charizard" },
 ];
 const HOME_ON = true;
 /** Each game's logo file in logos/ (One Piece's comes from Bandai as a WebP picture). */
 const logoSrc = (g) => `logos/${g}.${g === "onepiece" ? "webp" : "png"}`;
-const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420" };
+const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420", pokemon: "#0f1a33" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
 
@@ -138,7 +140,7 @@ const priceTag = (eur, usd, approx = false) => {
   return (S.prefs.priceSrc === "tcg" ? u ?? e : e ?? u) ?? "–";
 };
 // ------------------------------------------------------------ binder value history (kept on this device, one entry a day)
-S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {}, onepiece: {} };
+S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {}, onepiece: {}, pokemon: {} };
 const today = () => new Date().toLocaleDateString("en-CA");
 function recordValue(game, id, eur, usd) {
   const h = (S.hist[game] ||= {}), list = (h[id] ||= []), d = today(), e = Math.round(eur * 100) / 100, u = Math.round(usd * 100) / 100;
@@ -170,7 +172,7 @@ document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.tar
 
 /** The light version of a card picture: Scryfall's own small picture for Magic, otherwise a ~300 px WebP made by wsrv.nl
  * (the image service offline saving already uses). */
-const liteUrl = (u) => (u.includes("cards.scryfall.io/normal/") ? u.replace("/normal/", "/small/") : `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=300&h=300&fit=inside&output=webp&q=70`);
+const liteUrl = (u) => (u.includes("cards.scryfall.io/normal/") ? u.replace("/normal/", "/small/") : u.includes("assets.tcgdex.net/") ? u.replace("/high.webp", "/low.webp") : `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=300&h=300&fit=inside&output=webp&q=70`);
 /** The src attribute(s) for a tile picture: with Lighter pictures on, only the light picture (Ofek's pick: downloading both was
  * slower on a hotspot); data-full is the fallback if the light one fails. Card pages (play) and One Piece's 200 px tiles stay full. */
 function picSrc(u, play = false) {
@@ -217,7 +219,7 @@ function render() {
   document.body.classList.toggle("home", !!S.home);
   if (S.home) {
     const tg = S.home === "tree" ? S.tree?.g : null; // inside a game's main binder: that game's colours, as on its Binders tab
-    for (const [c, gg] of [["mtg", "mtg"], ["fnb", "fab"], ["sor", "sorcery"], ["opc", "onepiece"]]) document.body.classList.toggle(c, tg === gg);
+    for (const [c, gg] of [["mtg", "mtg"], ["fnb", "fab"], ["sor", "sorcery"], ["opc", "onepiece"], ["pkm", "pokemon"]]) document.body.classList.toggle(c, tg === gg);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
     $("#nav").hidden = true;
     const k = S.home === "tree" ? "tree" : "home", keep = main.dataset.key === k ? main.scrollTop : 0;
@@ -230,9 +232,10 @@ function render() {
   document.body.classList.toggle("fnb", g === "fab");
   document.body.classList.toggle("sor", g === "sorcery");
   document.body.classList.toggle("opc", g === "onepiece");
+  document.body.classList.toggle("pkm", g === "pokemon");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS[g]);
   const gb = $("#gname"); if (gb && gb.dataset.g !== g) { gb.dataset.g = g; setGameButton(gb, g); }
-  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : g === "onepiece" ? !S.o.db : S.needsSetup || !S.db;
+  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : g === "onepiece" ? !S.o.db : g === "pokemon" ? !S.pk.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
     b.hidden = !!other?.tabs && !other.tabs.includes(b.dataset.tab);
@@ -306,7 +309,7 @@ function viewHome() {
 // ------------------------------------------------------------ All my binders: every game, then its binders, then their cards
 
 /** Each game's module (Star Wars lives in this file). */
-const MODS = () => ({ mtg: M, fab: FB, sorcery: SO, onepiece: OP });
+const MODS = () => ({ mtg: M, fab: FB, sorcery: SO, onepiece: OP, pokemon: PK });
 /** A game's card data and binders in the Collection page's shape, or null while they load (loading starts here). */
 function treeGame(g) {
   if (g === "swu") return S.db ? swuCollection() : null;
@@ -394,10 +397,11 @@ const TREE_ACTIONS = {
   /** The empty All my binders popup: open the chosen game with its starter decks, once its data has loaded. */
   treePickGo: async (el) => {
     const g = el.dataset.g;
-    if (!STARTER_KIND[g]) return;
+    if (!GAME_NAMES[g]) return;
     closeModal();
     S.backToTree = null; S.tab = "cards";
     A.pickGame(el);
+    if (!STARTER_KIND[g]) return; // a game with no starter decks yet opens on its Cards tab
     // other games: the dialog opens straight away and fills in once the cards are here (startersLoading)
     if (g !== "swu") { if (!S.modal) START_ACTIONS.startersOpen({ dataset: { kind: STARTER_KIND[g] } }); return; }
     for (let i = 0; i < 120 && !S.db; i++) await new Promise((r) => setTimeout(r, 250));
@@ -1025,7 +1029,7 @@ const A = {
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
+  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : S.game === "pokemon" ? A.pkMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   // the sign-in page is a game page, so it has to leave the home page (and All my binders) first; Back returns there
   syncAskGo: () => { closeModal(); A.openSync(); setTimeout(() => $("#syEmail")?.focus(), 50); },
@@ -1778,6 +1782,7 @@ const SY = installSync({
     else if (game === "fab") FB.reload(text);
     else if (game === "sorcery") SO.reload(text);
     else if (game === "onepiece") OP.reload(text);
+    else if (game === "pokemon") PK.reload(text);
     else M.reload(text);
   },
 });
@@ -1808,6 +1813,11 @@ Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
+// ------------------------------------------------------------ Pokémon side
+
+const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+Object.assign(MODALS, PK.modals); Object.assign(A, PK.actions); Object.assign(PROMPT, PK.prompts); Object.assign(CONFIRM, PK.confirms);
+Object.assign(INPUT, PK.inputs); Object.assign(CHANGE, PK.changes);
 // ------------------------------------------------------------ start
 
 /** Card data. A dropped connection (a train hotspot) is tried again up to three more times, a little later each time, before it
@@ -1830,7 +1840,7 @@ async function start() {
   // the site opens on the welcome screen: one tile per game, the last one used marked
   // (for now only with ?home in the address, as a preview, until Ofek has seen it)
   S.home = HOME_ON;
-  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g; } catch { /* optional */ }
+  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon") S.game = g; } catch { /* optional */ }
   render();
   loadHomeCounts();
   try {
@@ -1851,7 +1861,7 @@ async function start() {
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";
     if (S.db) S.db.priceSrc = S.prefs.priceSrc;
-    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {} };
+    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {}, pokemon: (await store.getPref("hist:pokemon")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
@@ -1861,7 +1871,7 @@ async function start() {
     S.prefs.oVisual = !!(await store.getPref("oVisual"));
     S.prefs.treeView = (await store.getPref("treeView")) || "binders";
     store.setPref("litePics", null).catch(() => {}); // lighter pictures no longer carry over to the next visit
-    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g;
+    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {
     // re-apply each binder's sort, so a changed sort rule takes effect on saved binders
@@ -1914,7 +1924,7 @@ async function applyDataUpdates(tries = 0) {
   let changed = false;
   const games = new Set(); // one swap per game, except Magic's per-set files
   for (const p of paths) {
-    const g = /\/mtg\/sets\//.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece)\//) || [])[1];
+    const g = /\/mtg\/sets\//.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece|pokemon)\//) || [])[1];
     if (!g || games.has(g)) continue;
     games.add(g);
     try {
@@ -1924,6 +1934,7 @@ async function applyDataUpdates(tries = 0) {
       else if (p.includes("/fab/")) done = await FB.refreshDb(p);
       else if (p.includes("/sorcery/")) done = await SO.refreshDb(p);
       else if (p.includes("/onepiece/")) done = await OP.refreshDb(p);
+      else if (p.includes("/pokemon/")) done = await PK.refreshDb(p);
       else continue;
       if (done) changed = true; else again.push(p);
     } catch { /* keep what's showing */ }

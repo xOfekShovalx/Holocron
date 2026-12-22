@@ -307,10 +307,10 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-wrap{padding:6px 12px 24px;max-width:900px;width:100%;margin:0 auto}
 .home-q{color:var(--dim);margin:4px 2px 12px;font-size:15px}
 .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (min-width:700px) and (orientation:landscape){.home-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (min-width:700px) and (orientation:landscape){.home-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .home-tile{position:relative;display:block;aspect-ratio:.72;border-radius:16px;overflow:hidden;border:1px solid #ffffff1f;padding:0;text-align:left;color:#fff;cursor:pointer}
 .home-tile.last{border:3px solid var(--pri)}
-.ht-swu{background:#0b1220}.ht-mtg{background:#1a120c}.ht-fab{background:#160d0e}.ht-sor{background:#14110b}.ht-sorcery{background:#14110b}.ht-onepiece{background:#0e1420}
+.ht-swu{background:#0b1220}.ht-mtg{background:#1a120c}.ht-fab{background:#160d0e}.ht-sor{background:#14110b}.ht-sorcery{background:#14110b}.ht-onepiece{background:#0e1420}.ht-pokemon{background:#0f1a33}
 .home-pic{position:absolute;inset:0}
 .home-pic img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block;opacity:0;transition:opacity .25s;transform:scale(1.07)}
 .home-pic.ready img{opacity:1}
@@ -334,7 +334,7 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
 @media (max-width:699px),(orientation:portrait){
   .home-wrap{flex:1;display:flex;flex-direction:column;width:100%;padding:4px 0 8px}
   .home-grid{flex:1;grid-template-rows:repeat(3,minmax(190px,1fr))}
-  /* five games: two rows of two, then the fifth tile centred on its own row */
+  /* an odd number of games: the last tile centred on its own row */
   .home-tile:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 6px)}
   .home-tile{aspect-ratio:auto}
   /* the tiles are taller than a card here, so filling them cut off the card's sides: the picture keeps the tile's full width
@@ -344,7 +344,7 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
 }
 /* computers (mouse, wide landscape screen): the four game tiles grow to fill the screen height; phones and iPads keep the layout above */
 @media (min-width:700px) and (orientation:landscape) and (hover:hover) and (pointer:fine){
-  .home-wrap{max-width:min(100%,calc((100dvh - 330px) * .72 * 5 + 80px));margin:auto}
+  .home-wrap{max-width:min(100%,calc((100dvh - 330px) * .72 * 6 + 100px));margin:auto}
   /* game picker on a computer: The Collector title centred and bigger at the top */
   body.home #top h1{display:flex;justify-content:center}
   body.home #top{padding-top:calc(18px + var(--safe-t))}
@@ -386,6 +386,7 @@ body.mtg{--glow:#9a5a1e55;--glow2:#5a2a1244;--lth1:#86532a;--lth2:#2c180b;--stit
 body.fnb{--glow:#8a1e2a55;--glow2:#4a1a3a44;--lth1:#742a30;--lth2:#2a0d10;--stitch:#eba7a08c;--navglow:#e8a85c59}
 body.sor{--glow:#1f5f6a55;--glow2:#5a4a1e44;--lth1:#6f5d34;--lth2:#2a2112;--stitch:#e2cc8e8c;--navglow:#d9a44159}
 body.opc{--glow:#b8282855;--glow2:#1e4a8a44;--lth1:#7a2a24;--lth2:#2a0f0d;--stitch:#f0c27a8c;--navglow:#e0463a59}
+body.pkm{--glow:#f5c51855;--glow2:#2a62c944;--lth1:#23408a;--lth2:#0c1838;--stitch:#ffd94a8c;--navglow:#ffcb0559}
 body{background:radial-gradient(130% 55% at 50% -8%,var(--glow),transparent 72%),radial-gradient(90% 45% at 100% 105%,var(--glow2),transparent 70%),var(--bg)}
 body.home{background:url(../icons/stars.svg) 0 0/640px 640px,radial-gradient(130% 60% at 50% -10%,#2c4a9a73,transparent 72%),radial-gradient(90% 50% at 100% 105%,#3a238066,transparent 70%),var(--bg)}
 .filters{background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -399,7 +400,7 @@ body.home{background:url(../icons/stars.svg) 0 0/640px 640px,radial-gradient(130
 /* header: the game's logo (its name shows if the logo can't load) */
 .gname{display:flex;align-items:center;gap:6px}
 .gname .glogo{display:block;height:24px;width:auto;max-width:110px;object-fit:contain}
-body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:32px;margin:-4px 0}body:not(.mtg):not(.fnb):not(.sor):not(.opc) .gname .glogo{height:34px;margin:-5px 0}body.opc .gname .glogo{height:30px;margin:-3px 0}
+body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:32px;margin:-4px 0}body:not(.mtg):not(.fnb):not(.sor):not(.opc):not(.pkm) .gname .glogo{height:34px;margin:-5px 0}body.opc .gname .glogo{height:30px;margin:-3px 0}body.pkm .gname .glogo{height:32px;margin:-4px 0}
 .gname .gtext{color:var(--pri);font-size:13px}
 .gname .glogo+.gtext{display:none}
 .gname.nologo .glogo{display:none}.gname.nologo .glogo+.gtext{display:inline}
@@ -551,3 +552,26 @@ body.opc #toast{background:#eef2fa;color:#0e1420}
 /* the empty All my binders popup: one button per game, stacked */
 .gpick{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .gpick .btn{width:100%;justify-content:center}
+/* Pokémon TCG: deep blue and yellow theme, from the Pokémon logo */
+body.pkm{--bg:#0f1a33;--s1:#16244a;--s2:#1d2f5c;--s3:#283d72;--line:#33497f;--ink:#f2f5fc;--dim:#a6b4d6;--pri:#ffcb05;--pri-ink:#1a2a5a}
+body.pkm .pocket-grid{background:#13204a}
+body.pkm .pocket{border-color:#3a5290}
+body.pkm .fab{background:#ffcb05;color:#1a2a5a}
+body.pkm .ftag,body.pkm .mqty,body.pkm .pbadge{background:#0f1a33e0}
+body.pkm #toast{background:#f2f5fc;color:#0f1a33}
+/* Pokémon energy discs (drawn for The Collector): a colour per type with a simple white mark */
+.pen{display:inline-block;width:14px;height:14px;vertical-align:-2px}
+.pen .pm{fill:#fff;fill-opacity:.92}
+.pen .peG{fill:#3f9a3a}.pen .peR{fill:#e0442a}.pen .peW{fill:#2f86d8}.pen .peL{fill:#f2c618}.pen .peP{fill:#9a4ab8}.pen .peF{fill:#b8622c}
+.pen .peD{fill:#2c3a40}.pen .peM{fill:#8a96a4}.pen .peY{fill:#e45aa6}.pen .peN{fill:#b8962e}.pen .peC{fill:#d8d4c8}
+.pen .peL+.pm,.pen .peC+.pm{fill:#3a2e08;fill-opacity:.85}
+.pkw{display:inline-flex;gap:1px;margin-left:2px;vertical-align:-1px}
+.manas.pens{gap:4px;flex-wrap:wrap}
+.pens .mcol{width:30px;height:30px;padding:0;line-height:0;background:none;border:0;filter:drop-shadow(0 1px 1px #0009)}
+.pens .mcol>.pen{width:100%;height:100%}
+.pens .mcol.on{filter:drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 1.5px var(--ink))}
+.pkab,.pkatk{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--s1)}
+.pkab b{color:#ff8a7a}
+.pkcost{display:inline-flex;gap:2px;margin-right:6px}
+.pkcost .pen{width:16px;height:16px}
+.pkfoot .pen{margin:0 1px}

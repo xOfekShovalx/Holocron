@@ -1,6 +1,6 @@
 // Offline support.
 // - The app itself (shell) is cached per version and replaced when a new version is published.
-// - Card data (data/, mtg/, fab/, sorcery/ and onepiece/) opens from the saved copy at once and is refreshed in the background
+// - Card data (data/, mtg/, fab/, sorcery/, onepiece/ and pokemon/) opens from the saved copy at once and is refreshed in the background
 //   (Ofek's choice, for slow train hotspots); when a newer copy arrives the open pages are told, and they swap it in. The first
 //   visit, with nothing saved, waits for the network. It lives in its own cache that survives app updates.
 // - Card pictures (SWU-DB, Scryfall, Flesh and Blood's picture server, official site) are kept once seen and shown from the saved copy, so
@@ -20,7 +20,7 @@ function fullOf(url) {
   if (url.hostname === "wsrv.nl") return url.searchParams.get("url");
   return null;
 }
-const SHELL = ["./", "index.html", "css/app.css", "js/boot.js", "js/intro.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "js/search.js", "js/graded.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "js/boot.js", "js/intro.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/pokemon.js", "js/pokemon-logic.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "js/search.js", "js/graded.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png", "icons/stars.svg"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);
@@ -105,7 +105,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return; // other sites (sync) go straight to the network
   // the opening video goes straight to the network: browsers ask for videos in parts, which a saved copy can't answer
   if (e.request.headers.has("range") || url.pathname.endsWith(".mp4")) return;
-  const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/") || url.pathname.includes("/onepiece/");
+  const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/") || url.pathname.includes("/onepiece/") || url.pathname.includes("/pokemon/");
   if (isData && e.request.cache !== "no-store") {
     // saved copy first (this game's data from the last visit), checked for a newer one in the background
     const key = url0(url);

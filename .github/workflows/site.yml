@@ -68,7 +68,18 @@ jobs:
         run: python3 -I tools/build_sorcery.py || { echo "::warning::Sorcery data build failed"; mkdir -p sorcery; }
       - name: Build the One Piece card data (TCGplayer via tcgcsv.com, Cardmarket prices)
         run: python3 -I tools/build_onepiece.py || { echo "::warning::One Piece data build failed"; mkdir -p onepiece; }
-      - name: Fetch the Magic, Sorcery and One Piece logos from their publishers' sites
+      - name: Build the Pokémon card data (TCGdex's open database, TCGplayer and Cardmarket prices)
+        # TCGdex's database is TypeScript object literals: tcgdex_dump.mjs reads them as plain data with its own small parser
+        # (nothing from the database is run), then build_pokemon.py writes pokemon/
+        run: |
+          set -o pipefail
+          if git clone -q --depth 1 --filter=blob:none --sparse https://github.com/tcgdex/cards-database.git /tmp/tcgdex \
+             && git -C /tmp/tcgdex sparse-checkout set --no-cone /data/ \
+             && node tools/tcgdex_dump.mjs /tmp/tcgdex /tmp/tcgdex-en.json \
+             && python3 -I tools/build_pokemon.py /tmp/tcgdex-en.json; then echo "Pokémon data built"
+          else echo "::warning::Pokémon data build failed"; mkdir -p pokemon; fi
+          rm -rf /tmp/tcgdex /tmp/tcgdex-en.json
+      - name: Fetch the Magic, Sorcery, One Piece and Pokémon logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile
         # shows the game's written name
         run: |
@@ -77,6 +88,8 @@ jobs:
           curl -sfL --max-time 60 -o logos/sorcery.png "https://sorcerytcg.com/_next/static/media/gotlogo.2rj65lzigv5gt.png" || echo "::warning::Sorcery logo not fetched"
           # Bandai's white logo from the official site's footer (a WebP picture, saved under its own extension).
           curl -sfL --max-time 60 -o logos/onepiece.webp "https://en.onepiece-cardgame.com/renewal/images/common/pc/footer_illust_logo.webp" || echo "::warning::One Piece logo not fetched"
+          # the Pokémon Trading Card Game logo from the official site's header
+          curl -sfL --max-time 60 -o logos/pokemon.png "https://tcg.pokemon.com/assets/img/global/logos/en-us/tcg-logo-2x.png" || echo "::warning::Pokémon logo not fetched"
       - name: Fetch the Star Wars aspect icons from the game's brand assets page
         # official icons from starwarsunlimited.com/brand-assets, made small for the app; a failure here only means
         # the app shows coloured dots in their place
@@ -128,7 +141,7 @@ jobs:
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece icons logos media mana aspects symbols opattr _site/
+          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece pokemon icons logos media mana aspects symbols opattr _site/
           # a new cache name per deploy, so phones and iPads switch to the new version right away
           sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
