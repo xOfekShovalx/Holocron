@@ -4,6 +4,7 @@
   function show(msg) {
     var el = document.getElementById("loading");
     if (!el || window.__collectorStarted) return;
+    el.hidden = false;
     el.textContent = "The Collector couldn't start (" + msg + "). Close the tab and open the site again; if it stays like this, a fix is on the way.";
   }
   window.addEventListener("error", function (e) { show(e && e.message ? e.message : "a file didn't load"); });
