@@ -275,7 +275,7 @@ function render() {
     b.hidden = !!other?.tabs && !other.tabs.includes(b.dataset.tab);
   });
   if (!other && !S.db) { // Star Wars data still loading (the welcome screen shows first)
-    if (main.dataset.key !== "loading") { main.innerHTML = S.swuErr ? `<p class="loading">Couldn't load the card data. Check your connection and reload. (${esc(S.swuErr)})</p>` : `<p class="loading" id="loading">Loading cards…</p>`; main.dataset.key = "loading"; }
+    if (main.dataset.key !== "loading") { main.innerHTML = S.swuErr ? `<div class="loading"><p>Couldn't load the card data. Check your connection and try again. (${esc(S.swuErr)})</p><button class="btn" data-act="retryLoad">Try again</button></div>` : `<p class="loading" id="loading">Loading cards…</p>`; main.dataset.key = "loading"; }
     return;
   }
   const scroll = main.scrollTop;
@@ -479,6 +479,10 @@ function startersLoading(m, decks, pre, game, err) {
     ${err ? `<p class="warn">${esc(err)}</p>` : ""}
     <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" disabled>${err ? "Cards didn't load" : "Getting the cards ready…"}</button></div>`;
 }
+const RETRY_ACTIONS = {
+  // a game's cards didn't load: try that game again; Star Wars loads at start, so the page starts again
+  retryLoad: () => { const m = MODS()[S.game]; if (m?.retry) m.retry(); else location.reload(); },
+};
 const START_ACTIONS = {
   startersOpen: (el) => {
     const k = el.dataset.kind;
@@ -1822,7 +1826,7 @@ const SY = installSync({
 // ------------------------------------------------------------ Magic side
 
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
-Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS);
+Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
@@ -1847,10 +1851,19 @@ Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PR
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ start
 
+/** Card data. A dropped connection (a train hotspot) is tried again up to three more times, a little later each time, before it
+ * counts as a failure; a missing file (HTTP error) fails at once. */
 async function fetchJson(path) {
-  const r = await fetch(path, { cache: "no-cache" });
-  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
-  return r.json();
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(path, { cache: "no-cache" });
+      if (!r.ok) throw Object.assign(new Error(`${path}: HTTP ${r.status}`), { http: true });
+      return await r.json();
+    } catch (e) {
+      if (e.http || i >= 3) throw e;
+      await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+    }
+  }
 }
 
 async function start() {
@@ -1866,8 +1879,9 @@ async function start() {
     S.db = new CardDb(cards, products, prices); setCardsCache.clear(); S.db.priceSrc = S.prefs.priceSrc;
     S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
   } catch (e) {
-    if ($("#loading")) $("#loading").textContent = "Couldn't load the card data. Check your connection and reload. (" + e.message + ")";
-    else S.swuErr = e.message;
+    S.swuErr = e.message;
+    const mainEl = $("#main"); if (mainEl) mainEl.dataset.key = ""; // redraw the loading line as the error with its Try again button
+    render();
     return;
   }
   let loaded;

@@ -33,7 +33,7 @@ export function install(x) {
     try {
       const [cards, prices] = await Promise.all([fetchJson("fab/cards.json"), fetchJson("fab/prices.json").catch(() => null)]);
       F.db = new FabDb(cards, prices);
-    } catch (e) { F.err = "Couldn't load the Flesh and Blood card data. Check your connection and reload. (" + e.message + ")"; F.loading = false; render(); if (S.modal?.kind === "fWelcome") renderModal(); return; }
+    } catch (e) { F.err = "Couldn't load the Flesh and Blood card data. Check your connection and try again. (" + e.message + ")"; F.loading = false; render(); if (S.modal?.kind === "fWelcome") renderModal(); return; }
     F.user = await loadUser().catch((e) => { F.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     F.user = resortAll(F.user);
     F.loading = false;
@@ -78,6 +78,8 @@ export function install(x) {
     F.db = new FabDb(cards, prices);
     return true;
   }
+  /** Try again after the cards didn't load: main() starts the download again. */
+  function retry() { F.err = null; render(); }
   function reload(text) { if (F.db) { F.user = resortAll(decodeFab(text)); render(); } else F.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, F.db) })) });
   const target = () => F.user.binders.find((b) => b.id === S.prefs.ftarget) || F.user.binders.find((b) => !b.trade) || F.user.binders[0] || null;
@@ -489,7 +491,7 @@ export function install(x) {
   }
 
   function main() {
-    if (F.err) return `<p class="loading">${esc(F.err)}</p>`;
+    if (F.err) return `<div class="loading"><p>${esc(F.err)}</p><button class="btn" data-act="retryLoad">Try again</button></div>`;
     if (!F.db || !F.user) { load(); return `<p class="loading">Loading Flesh and Blood cards…</p>`; }
     if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
     return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
@@ -849,5 +851,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => F.db.cardOf(id) === c, label: (id) => { const p = F.db.printing(id); if (!p) return id; const v = versionLabel(id); return `${F.db.set.get(p.set)?.name || p.set} ${p.id}${v ? " · " + v : ""}`; }, edit: editBinder };
   }
   const resetFilters = () => { F.cards = newCards(); F.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

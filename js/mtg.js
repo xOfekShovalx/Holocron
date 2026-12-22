@@ -33,7 +33,7 @@ export function install(x) {
     try {
       const [cards, sets] = await Promise.all([fetchJson("mtg/cards.json"), fetchJson("mtg/sets.json")]);
       M.db = new MtgDb(cards, sets); M.db.priceSrc = S.prefs.priceSrc;
-    } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and reload. (" + e.message + ")"; M.loading = false; render(); if (S.modal?.kind === "mWelcome") renderModal(); return; }
+    } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and try again. (" + e.message + ")"; M.loading = false; render(); if (S.modal?.kind === "mWelcome") renderModal(); return; }
     M.user = await loadUser().catch((e) => { M.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     M.loading = false;
     if (M.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(M.notice)}</p>` };
@@ -87,6 +87,8 @@ export function install(x) {
     M.db = db;
     return true;
   }
+  /** Try again after the cards didn't load: main() starts the download again. */
+  function retry() { M.err = null; render(); }
   function reload(text) { if (M.db) { M.user = resortAll(decodeMtg(text)); render(); } else M.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, M.db) })) });
 
@@ -607,7 +609,7 @@ export function install(x) {
   // ---------------------------------------------------------- main
 
   function main() {
-    if (M.err) return `<p class="loading">${esc(M.err)}</p>`;
+    if (M.err) return `<div class="loading"><p>${esc(M.err)}</p><button class="btn" data-act="retryLoad">Try again</button></div>`;
     if (!M.db || !M.user) { load(); return `<p class="loading">Loading Magic cards…</p>`; }
     if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
     return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
@@ -1021,5 +1023,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => M.db.cardOf(id) === c, label: (id) => { const p = M.db.printing(id), f = parseSlot(id).finish; return p ? `${p.setName} ${p.num} · ${FINISH_NAMES[f]}` : id; }, edit: editBinder };
   }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
-  return { resetFilters, grading, binderList, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
