@@ -68,13 +68,15 @@ jobs:
         run: python3 -I tools/build_sorcery.py || { echo "::warning::Sorcery data build failed"; mkdir -p sorcery; }
       - name: Build the One Piece card data (TCGplayer via tcgcsv.com, Cardmarket prices)
         run: python3 -I tools/build_onepiece.py || { echo "::warning::One Piece data build failed"; mkdir -p onepiece; }
-      - name: Fetch the Magic and Sorcery logos from their publishers' sites
+      - name: Fetch the Magic, Sorcery and One Piece logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile
         # shows the game's written name
         run: |
           mkdir -p logos
           curl -sfL --max-time 60 -o logos/mtg.png "https://images.ctfassets.net/s5n2t79q9icq/3dB5uyWzUH95O1ZPBNNUX5/6cff7c65a809285755ea24b164b6ac65/magic-logo.png" || echo "::warning::Magic logo not fetched"
           curl -sfL --max-time 60 -o logos/sorcery.png "https://sorcerytcg.com/_next/static/media/gotlogo.2rj65lzigv5gt.png" || echo "::warning::Sorcery logo not fetched"
+          # Bandai's white logo from the official site's footer (a WebP picture, saved under its own extension).
+          curl -sfL --max-time 60 -o logos/onepiece.webp "https://en.onepiece-cardgame.com/renewal/images/common/pc/footer_illust_logo.webp" || echo "::warning::One Piece logo not fetched"
       - name: Fetch the Star Wars aspect icons from the game's brand assets page
         # official icons from starwarsunlimited.com/brand-assets, made small for the app; a failure here only means
         # the app shows coloured dots in their place

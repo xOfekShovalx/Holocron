@@ -88,6 +88,8 @@ const HOME_GAMES = [
   { g: "onepiece", name: "One Piece", sub: "Card Game", key: "onepiece-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/453505_in_1000x1000.jpg", alt: "Trafalgar Law" },
 ];
 const HOME_ON = true;
+/** Each game's logo file in logos/ (One Piece's comes from Bandai as a WebP picture). */
+const logoSrc = (g) => `logos/${g}.${g === "onepiece" ? "webp" : "png"}`;
 const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
@@ -238,7 +240,7 @@ function render() {
 function setGameButton(gb, g) {
   gb.classList.remove("nologo");
   gb.setAttribute("aria-label", `Choose game, now ${GAME_NAMES[g]}`);
-  gb.innerHTML = `<img class="glogo" src="logos/${g}.png" alt="" decoding="async"><span class="gtext">${esc(GAME_NAMES[g])}</span> <span class="gdown">${ICON.down}</span>`;
+  gb.innerHTML = `<img class="glogo" src="${logoSrc(g)}" alt="" decoding="async"><span class="gtext">${esc(GAME_NAMES[g])}</span> <span class="gdown">${ICON.down}</span>`;
   gb.querySelector("img").addEventListener("error", () => gb.classList.add("nologo"), { once: true });
 }
 // CSP forbids inline style attributes, so sizes are set through the DOM
@@ -271,7 +273,7 @@ function viewHome() {
     const last = h.g === S.game, c = n[h.g];
     return `<button class="home-tile ht-${h.g} ${last ? "last" : ""}" data-act="pickGame" data-g="${h.g}" aria-label="${esc(h.name)}${last ? ", last used" : ""}">
       <span class="home-pic"><img src="${esc(h.pic)}" alt="" decoding="async"></span>
-      <span class="home-cap"><span class="home-logo"><img src="logos/${h.g}.png" alt="${esc(h.name)}" decoding="async"></span><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
+      <span class="home-cap"><span class="home-logo"><img src="${logoSrc(h.g)}" alt="${esc(h.name)}" decoding="async"></span><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
         ${last ? `<span class="home-last">Last used</span>` : ""}<span class="home-n">${c == null ? "" : c ? plural(c, "card") : "No cards yet"}</span></span></button>`;
   }).join("")}</div>
   <p class="small home-note">Card pictures and logos belong to their publishers. Tap "The Collector" at the top to come back here.</p></div>`;
