@@ -87,7 +87,7 @@ export function install(x) {
   /** A card picture. Sites lie on their side, as they are printed; foils get a coloured frame and a label. */
   function img(p, name, { cls = "", play = false } = {}) {
     const foil = p?.finish === "f", src = R.db.img(p), site = p?.card?.site ? "site" : "";
-    return `<div class="mimg ${site} ${foil ? `mfx ${play ? "play" : ""}` : ""} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil ? `<span class="ftag">Foil</span>` : ""}</div>`;
+    return `<div class="mimg ${site} ${foil ? `mfx ${play ? "play" : ""}` : ""} ${cls}">${src ? `<img loading="lazy" decoding="async" ${x.picSrc(src, play)} alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil ? `<span class="ftag">Foil</span>` : ""}</div>`;
   }
   /** A site fills its tile on its side, turned the same way as a Star Wars base in a binder pocket (css .mimg.site). */
   const tileImg = (p, name) => img(p, name);
@@ -679,7 +679,7 @@ export function install(x) {
     soDeleteDeckNow: (el) => { const d = R.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; confirms.soDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
     soDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = R.user.decks.find((x) => x.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "soDeleteDeck" }; renderModal(); },
 
-    soMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "soOpenBackup"], ["About and data", "soAbout"]]),
+    soMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "soOpenBackup"], x.liteItem(), ["About and data", "soAbout"]]),
     soOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     soAbout: () => {
       closeMenu();

@@ -89,7 +89,7 @@ export function install(x) {
     const src = O.db.img(p, big);
     const f = p?.foil ? `mfx ${big ? "play" : ""}` : "";
     const tag = p?.version ? shortVer(p.version) : p?.foil ? "Foil" : "";
-    return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${tag ? `<span class="ftag">${esc(tag)}</span>` : ""}</div>`;
+    return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" ${x.picSrc(src, big)} alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${tag ? `<span class="ftag">${esc(tag)}</span>` : ""}</div>`;
   }
   const shortVer = (v) => (v.length > 14 ? v.slice(0, 13) + "…" : v);
   const slotImg = (id) => { const p = O.db.printing(id); return img(p, p?.card.name || id); };
@@ -681,7 +681,7 @@ export function install(x) {
     opDeleteDeckNow: (el) => { const d = O.user.decks.find((y) => y.id === Number(el.dataset.id)); if (!d) return; confirms.opDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
     opDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = O.user.decks.find((y) => y.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "opDeleteDeck" }; renderModal(); },
 
-    opMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "opOpenBackup"], ["About and data", "opAbout"]]),
+    opMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "opOpenBackup"], x.liteItem(), ["About and data", "opAbout"]]),
     opOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     opAbout: () => {
       closeMenu();

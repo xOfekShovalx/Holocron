@@ -891,7 +891,7 @@ export function install(x) {
       m.num = ""; renderModal(); $("#mqNum")?.focus();
     },
 
-    mMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "mOpenBackup"], [S.lite ? "Lighter pictures first: on" : "Lighter pictures first: off", "liteToggle"], ["About and data", "mAbout"]]),
+    mMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "mOpenBackup"], x.liteItem(), ["About and data", "mAbout"]]),
     mOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     mAbout: () => {
       closeMenu();

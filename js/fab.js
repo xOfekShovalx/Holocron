@@ -85,7 +85,7 @@ export function install(x) {
     const foil = p?.foil || "S";
     const f = foil !== "S" ? `mfx ${foil === "C" ? "metch" : foil === "G" ? "mgold" : ""} ${play ? "play" : ""}` : "";
     const src = IMG(back ? p?.back : p?.img);
-    return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil !== "S" ? `<span class="ftag">${{ R: "Rainbow", C: "Cold", G: "Gold" }[foil]}</span>` : ""}</div>`;
+    return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" ${x.picSrc(src, play)} alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${foil !== "S" ? `<span class="ftag">${{ R: "Rainbow", C: "Cold", G: "Gold" }[foil]}</span>` : ""}</div>`;
   }
   const slotImg = (id) => { const p = F.db.printing(id); return img(p, p?.card.name || id); };
   /** A deck's hero in the deck list: always the card's regular printing, never a foil. */
@@ -719,7 +719,7 @@ export function install(x) {
     fDeleteDeckNow: (el) => { const d = F.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; confirms.fDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
     fDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = F.user.decks.find((x) => x.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "fDeleteDeck" }; renderModal(); },
 
-    fMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "fOpenBackup"], ["About and data", "fAbout"]]),
+    fMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "fOpenBackup"], x.liteItem(), ["About and data", "fAbout"]]),
     fOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     fAbout: () => {
       closeMenu();

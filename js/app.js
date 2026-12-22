@@ -148,7 +148,7 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.ad
 function cardImg(c, { play = false, effects = true, cls = "" } = {}) {
   if (!c) return `<div class="cimg ${cls}"></div>`;
   const foil = effects && c.foil ? "foil" : "";
-  return `<div class="cimg ${c.landscape ? "land" : ""} ${foil} ${play ? "play" : ""} ${cls}"><img loading="lazy" decoding="async" src="${esc(c.image)}" alt="${esc(c.fullName)}"><span class="alt">${esc(c.fullName)}</span></div>`;
+  return `<div class="cimg ${c.landscape ? "land" : ""} ${foil} ${play ? "play" : ""} ${cls}"><img loading="lazy" decoding="async" ${picSrc(c.image, play)} alt="${esc(c.fullName)}"><span class="alt">${esc(c.fullName)}</span></div>`;
 }
 // official aspect icons (fetched into aspects/ when the site deploys); the coloured dot shows if one is missing
 const aspectIcon = (a) => (ASPECTS.includes(a) ? `<span class="aic"><img src="aspects/${a.toLowerCase()}.png" alt="${a}" title="${a}"><i class="dot d-${a}"></i></span>` : `<i class="dot d-${esc(a)}" title="${esc(a)}"></i>`);
@@ -199,7 +199,18 @@ const priceBadge = (text) => (S.prefs.prices ? `<span class="pbadge">${text}</sp
 // images fade in when loaded; foil sweeps start only then
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") { e.target.parentElement?.classList.add("ready"); swapFull(e.target); } }, true);
 
-// ------------------------------------------------------------ lighter pictures on a slow connection (Magic)
+// ------------------------------------------------------------ lighter pictures on a slow connection (every game)
+
+/** The light version of a card picture: Scryfall's own small picture for Magic, otherwise a ~300 px WebP made by wsrv.nl
+ * (the image service offline saving already uses). */
+const liteUrl = (u) => (u.includes("cards.scryfall.io/normal/") ? u.replace("/normal/", "/small/") : `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=300&h=300&fit=inside&output=webp&q=70`);
+/** The src attribute(s) for a tile picture: with Lighter pictures first on, the light picture now and the full one in data-full,
+ * swapped in as it arrives. Big card-page pictures (play) and One Piece's 200 px tiles stay as they are. */
+function picSrc(u, play = false) {
+  return S.lite && !play && u && !u.includes("_200w") ? `src="${esc(liteUrl(u))}" data-full="${esc(u)}"` : `src="${esc(u)}"`;
+}
+/** The gear menu item that turns Lighter pictures first on or off (same in every game). */
+const liteItem = () => [S.lite ? "Lighter pictures first: on" : "Lighter pictures first: off", "liteToggle"];
 
 /** A light picture has loaded: fetch the full one in the background and swap it in once it's here. */
 function swapFull(im) {
@@ -209,17 +220,17 @@ function swapFull(im) {
   big.decode().then(() => { if (im.isConnected) im.src = full; }).catch(() => { /* keep the light one */ });
 }
 let liteTimer = null;
-/** Magic only: if pictures on screen are still loading after a few seconds (or the browser says the link is slow), offer lighter
- * pictures once per visit (Ofek's choice: a popup, not a hidden setting). */
+/** If pictures on screen are still loading after a few seconds (or the browser says the link is slow), offer lighter pictures once
+ * per visit, in any game (Ofek's choice: a popup, not a hidden setting). */
 function watchSlowPictures() {
-  if (S.game !== "mtg" || S.home || S.lite != null || S.liteAsked) return;
+  if (S.home || S.lite != null || S.liteAsked) return;
   clearTimeout(liteTimer);
   const c = navigator.connection;
   const slowLink = !!c && (c.saveData || ["slow-2g", "2g", "3g"].includes(c.effectiveType));
   liteTimer = setTimeout(() => {
-    if (S.game !== "mtg" || S.home || S.lite != null || S.liteAsked || S.modal) return;
+    if (S.home || S.lite != null || S.liteAsked || S.modal) return;
     const vh = innerHeight;
-    const waiting = [...document.querySelectorAll("#main .mimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh && !im.complete; }).length;
+    const waiting = [...document.querySelectorAll("#main .mimg img, #main .cimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh && !im.complete; }).length;
     if (slowLink || waiting >= 4) { S.liteAsked = true; S.modal = { kind: "liteAsk" }; renderModal(); }
   }, slowLink ? 800 : 5000);
 }
@@ -228,7 +239,11 @@ const LITE_ACTIONS = {
   liteNo: () => { S.lite = false; S.liteAsked = true; closeModal(); },
   liteToggle: () => { closeMenu(); S.lite = !S.lite; store.setPref("litePics", S.lite); render(); toast(S.lite ? "Lighter pictures first: on. Full pictures replace them as they arrive." : "Lighter pictures first: off"); },
 };
-document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("noimg"); }, true);
+document.addEventListener("error", (e) => {
+  const im = e.target; if (im.tagName !== "IMG") return;
+  if (im.dataset.full) { const full = im.dataset.full; delete im.dataset.full; im.src = full; return; } // light picture failed: load the full one
+  im.parentElement?.classList.add("noimg");
+}, true);
 
 // ------------------------------------------------------------ render
 
@@ -1010,7 +1025,7 @@ const A = {
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); },
+  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   // the sign-in page is a game page, so it has to leave the home page (and All my binders) first; Back returns there
   syncAskGo: () => { closeModal(); A.openSync(); setTimeout(() => $("#syEmail")?.focus(), 50); },
@@ -1269,7 +1284,7 @@ const PROMPT = {
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
 MODALS.liteAsk = () => `<h2>Your connection looks slow</h2>
-  <p>Magic card pictures are taking a while to load. Show lighter pictures first? They're about a tenth of the size, and each one is swapped for the full picture as soon as it arrives.</p>
+  <p>Card pictures are taking a while to load. Show lighter pictures first? They're about a tenth of the size, and each one is swapped for the full picture as soon as it arrives.</p>
   <div class="actions"><button class="btn sec" data-act="liteNo">Keep full pictures</button><button class="btn" data-act="liteYes">Use lighter pictures</button></div>
   <p class="small muted center mt8">You can turn this on or off any time in the gear menu, under Lighter pictures first.</p>`;
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
@@ -1772,25 +1787,25 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS);
 
-const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ start
