@@ -380,10 +380,10 @@ const TREE_ACTIONS = {
   treeAll: () => { S.tree = { g: null }; render(); },
   treeView: (el) => { S.prefs.treeView = el.dataset.v === "list" ? "list" : "binders"; store.setPref("treeView", S.prefs.treeView); render(); },
   treeMore: (el) => { const t = S.tree; t.lim = { ...(t.lim || {}), [el.dataset.id]: (t.lim?.[el.dataset.id] || 200) + 400 }; render(); },
-  treeOpenBinder: (el) => { A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
+  treeOpenBinder: (el) => { A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.backToTree = el.dataset.g; render(); },
   treeOpenCard: (el) => {
     const g = el.dataset.g, id = el.dataset.id;
-    A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.b), page: 0 }; render();
+    A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.b), page: 0 }; S.backToTree = g; render();
     if (g === "swu") A.openCard({ dataset: { id, binder: el.dataset.b } });
     else { const a = MODS()[g]?.collection?.(); if (a) A[a.open]?.({ dataset: { id } }); }
   },
@@ -967,8 +967,9 @@ function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
 const curDeck = () => S.user.decks.find((d) => d.id === S.view?.id);
 
 const A = {
-  tab: (el) => { S.tab = el.dataset.tab; S.view = null; render(); },
-  back: () => { S.view = null; render(); },
+  tab: (el) => { S.backToTree = null; S.tab = el.dataset.tab; S.view = null; render(); },
+  // a binder opened from All my binders goes back there
+  back: () => { const g = S.view?.type === "binder" ? S.backToTree : null; S.backToTree = null; S.view = null; if (g) { S.home = "tree"; S.tree = { g }; } render(); },
   openCollection: () => { S.view = { type: "collection", open: null, lim: 60, anim: true }; render(); },
   collSet: (el) => { const v = S.view; v.open = v.open === el.dataset.s ? null : el.dataset.s; v.lim = 60; render(); },
   collMore: () => { S.view.lim += 120; render(); },
@@ -1000,7 +1001,7 @@ const A = {
   },
   syncNow: async () => { await SY.syncAll(); toast(SY.st.error ? "Sync failed: " + SY.st.error : "Synced"); render(); },
   syncOut: () => { S.modal = { kind: "confirm", title: "Sign out of sync?", text: "Your data stays on this device. It just stops syncing until you sign in again.", yes: "Sign out", then: "syncOutGo" }; renderModal(); },
-  home: () => { if (!HOME_ON) return; closeMenu(); S.modal = null; S.view = null; S.home = true; render(); loadHomeCounts(); },
+  home: () => { if (!HOME_ON) return; S.backToTree = null; closeMenu(); S.modal = null; S.view = null; S.home = true; render(); loadHomeCounts(); },
   pickGame: (el) => {
     const g = el.dataset.g;
     if (!GAME_NAMES[g]) return;
