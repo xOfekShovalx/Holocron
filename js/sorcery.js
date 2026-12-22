@@ -1,5 +1,6 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
+import { searchInMenu, searchHint } from "./search.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
@@ -134,7 +135,7 @@ export function install(x) {
     }
     const shown = list.slice(0, f.limit);
     return `<div class="filters">
-        <input type="search" placeholder="Search name, type or rules text" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">
+        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type or rules text"))}" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">${searchInMenu(f.in, "soIn")}</div>
         ${elementFilter(f.els, "soEl", "mt6")}
         <div class="row mt6">
           <select data-change="soType" aria-label="Type"><option value="">All types</option>${R.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
@@ -751,6 +752,7 @@ export function install(x) {
       S.modal.paste = null; readImport(await f.text());
     },
     soType: (v) => { R.cards.type = v; R.cards.limit = 60; render(); },
+    soIn: (v) => { R.cards.in = v; R.cards.limit = 60; render(); },
     soRarity: (v) => { R.cards.rarity = v; R.cards.limit = 60; render(); },
     soDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.rtarget = Number(v); renderModal(); },
     soBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),

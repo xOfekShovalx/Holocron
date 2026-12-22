@@ -7,6 +7,8 @@ import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
+import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
+import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
 import { install as installSorcery } from "./sorcery.js";
@@ -122,7 +124,7 @@ function addToBinder(binderId, cardId, delta, user = S.user) {
       let slots = b.slots;
       if (!ex && delta > 0) slots = [...slots, { id: cardId, qty: delta, pos: Math.max(-1, ...slots.map((s) => s.pos)) + 1 }];
       else if (ex && ex.qty + delta <= 0) slots = slots.filter((s) => s.id !== cardId);
-      else if (ex) slots = slots.map((s) => (s.id === cardId ? { ...s, qty: s.qty + delta } : s));
+      else if (ex) slots = slots.map((s) => (s.id === cardId ? fitGraded({ ...s, qty: s.qty + delta }) : s));
       return resort({ ...b, slots });
     }),
   };
@@ -328,7 +330,8 @@ function cardMatches(c, f, o) {
   if (f.owned && !ownedOfIdentity(c, o)) return false;
   if (f.q) {
     const q = f.q.toLowerCase();
-    if (!(c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || (c.text || "").toLowerCase().includes(q) || `${c.set} ${c.number}`.toLowerCase() === q)) return false;
+    const hit = fieldHit(f.in, q, { name: [c.identity], traits: c.traits.map((t) => t.toLowerCase()), text: [(c.text || "").toLowerCase(), (c.backText || "").toLowerCase()], type: [(c.type || "").toLowerCase(), ...c.arenas.map((a) => a.toLowerCase())] });
+    if (!(hit || (!f.in || f.in === "name") && `${c.set} ${c.number}`.toLowerCase() === q)) return false;
   }
   return true;
 }
@@ -360,7 +363,7 @@ function tabCards() {
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
   const shownList = list.slice(0, f.limit);
   return `<div class="filters">
-      <input type="search" id="cq" placeholder="Search name, trait, text or SET 123" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">
+      <div class="row sq"><input type="search" id="cq" class="grow" placeholder="${esc(searchHint(f.in, "Search name, trait, text or SET 123"))}" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">${searchInMenu(f.in, "cardsIn", SWU_SEARCH_FIELDS)}</div>
       <div class="row mt6">
         <select data-change="cardsSet" aria-label="Set"><option value="">All sets</option>${S.db.sets.map(([id, n]) => `<option value="${esc(id)}" ${f.set === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
         <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
@@ -1109,6 +1112,7 @@ const INPUT = {
 const CHANGE = {
   cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
   cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
+  cardsIn: (v) => { S.cards.in = v; S.cards.limit = 60; render(); },
 
   priceSrc: (v) => {
     S.prefs.priceSrc = ["off", "cm", "tcg"].includes(v) ? v : "cm"; S.prefs.prices = S.prefs.priceSrc !== "off";

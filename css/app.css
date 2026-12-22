@@ -85,6 +85,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 /* compact filter controls so the cards get more of the screen */
 .filters input[type=search],.filters select{padding:7px 10px;border-radius:10px}
+.sq{gap:6px}.sq input[type=search]{min-width:0}.sq select.sin{width:auto;flex:none;max-width:9.5em}
 .filters .chip{min-height:32px;padding:4px 10px}
 .filters .mt6{margin-top:5px}
 .filters .psrc{padding:5px 10px}

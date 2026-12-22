@@ -1,5 +1,6 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
+import { searchInMenu, searchHint } from "./search.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
@@ -128,7 +129,7 @@ export function install(x) {
     }
     const shown = list.slice(0, f.limit);
     return `<div class="filters">
-        <input type="search" placeholder="Search name, type, rules text or card number" value="${esc(f.q)}" data-input="fCardsQ" autocomplete="off">
+        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or card number"))}" value="${esc(f.q)}" data-input="fCardsQ" autocomplete="off">${searchInMenu(f.in, "fIn")}</div>
         ${pitchFilter(f.pitch, "fPitch", "mt6")}
         <div class="row mt6">
           <select data-change="fClass" aria-label="Class"><option value="">All classes</option>${F.db.classes.map((k) => `<option ${f.cls === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
@@ -791,6 +792,7 @@ export function install(x) {
     },
     fClass: (v) => { F.cards.cls = v; F.cards.limit = 60; render(); },
     fType: (v) => { F.cards.type = v; F.cards.limit = 60; render(); },
+    fIn: (v) => { F.cards.in = v; F.cards.limit = 60; render(); },
     fDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.ftarget = Number(v); renderModal(); },
     fBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     fBackupFile: async (_v, el) => {

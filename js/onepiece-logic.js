@@ -1,4 +1,6 @@
 import { withCover } from "./covers.js";
+import { slotOut, slotIn, fitGraded } from "./graded.js";
+import { fieldHit } from "./search.js";
 import { tcgTag } from "./logic.js";
 // The Collector, One Piece Card Game side: card data, owned cards, binder sorting and layout, collection import.
 // No DOM here, so it runs under node for tests.
@@ -77,7 +79,7 @@ export function cardMatches(c, f, owned, db) {
   if (f.set && !c.prints.some((p) => p.set === f.set)) return false;
   if (f.owned && !owned.get(c.i)) return false;
   const q = (f.q || "").trim().toLowerCase();
-  if (q && !(c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q) || c.ltext.includes(q))) return false;
+  if (q && !fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext], other: [c.lnum] })) return false;
   return true;
 }
 
@@ -128,7 +130,7 @@ export function addToBinder(user, binderId, id, delta, db) {
       let slots = b.slots;
       if (!ex && delta > 0) slots = [...slots, { id, qty: Math.min(999, delta), pos: Math.max(-1, ...slots.map((s) => s.pos)) + 1 }];
       else if (ex && ex.qty + delta <= 0) slots = slots.filter((s) => s.id !== id);
-      else if (ex) slots = slots.map((s) => (s.id === id ? { ...s, qty: Math.min(999, s.qty + delta) } : s));
+      else if (ex) slots = slots.map((s) => (s.id === id ? fitGraded({ ...s, qty: Math.min(999, s.qty + delta) }) : s));
       return { ...b, slots: sortSlots(slots, b.sort, db) };
     }),
   };
@@ -141,7 +143,7 @@ const okKey = (k) => typeof k === "string" && k.length > 0 && k.length < 100;
 export function encodeOnePiece(u) {
   return JSON.stringify({
     format: "collector-onepiece", version: 1,
-    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, leader: d.leader, cards: d.cards })),
   });
 }
@@ -152,7 +154,7 @@ export function decodeOnePiece(text) {
   return {
     binders: o.binders.map((b, i) => withCover({
       id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "COLOUR",
-      slots: (b.slots || []).filter((s) => okKey(s?.id)).map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
+      slots: (b.slots || []).filter((s) => okKey(s?.id)).map((s, j) => slotIn({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j }, s)),
     }, b)),
     decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
       id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: typeof d.format === "string" ? clip(d.format, 20) : "standard",

@@ -1,4 +1,5 @@
 import { withCover } from "./covers.js";
+import { slotOut, slotIn } from "./graded.js";
 // Holocron core logic: a faithful port of the Android app's Logic.kt / Data.kt.
 // Pure functions only (no DOM), so they run in tests under Node too.
 
@@ -607,7 +608,7 @@ const twin = (d) => (swuFormat(d) === "twinsuns" ? { format: "twinsuns", leader2
 export function encodeUser(u) {
   return JSON.stringify({
     version: 2,
-    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map((s) => ({ id: s.id, qty: s.qty, pos: s.pos })) }, b)),
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: u.decks.map((d) => ({ id: d.id, name: d.name, ...twin(d), leader: d.leader || "", base: d.base || "", cards: countsJson(d.cards), side: countsJson(d.side), check: [...d.check], starter: d.starter })),
   });
 }
@@ -617,7 +618,7 @@ export function decodeUser(text) {
   if (!Array.isArray(o.binders) || !Array.isArray(o.decks)) throw new Error("Not data from The Collector");
   const binders = o.binders.map((b) => withCover({
     id: Number(b.id), name: clip(b.name, 60), trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "SET",
-    slots: (b.slots || []).filter((s) => typeof s.id === "string").map((s, j) => ({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j })),
+    slots: (b.slots || []).filter((s) => typeof s.id === "string").map((s, j) => slotIn({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j }, s)),
   }, b));
   let decks = o.decks.map((d) => ({
     id: Number(d.id), name: clip(d.name, 60), ...twin(d), leader: d.leader || null, base: d.base || null,

@@ -1,5 +1,6 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
+import { searchInMenu, searchHint } from "./search.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
@@ -144,7 +145,7 @@ export function install(x) {
     const shown = list.slice(0, f.limit);
     if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files
     return `<div class="filters">
-        <input type="search" placeholder="Search name, type, rules text or set 123" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">
+        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or set 123"))}" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">${searchInMenu(f.in, "mIn")}</div>
         ${colourFilter([...f.colors], "mColor", "mt6")}
         <div class="row mt6">
           <select data-change="mType" aria-label="Type"><option value="">All types</option>${TYPES.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
@@ -948,6 +949,7 @@ export function install(x) {
       readImport(await f.text());
     },
     mType: (v) => { M.cards.type = v; M.cards.limit = 60; render(); },
+    mIn: (v) => { M.cards.in = v; M.cards.limit = 60; render(); },
     mFormat: (v) => { M.cards.format = v; M.cards.limit = 60; render(); },
     mDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.mtarget = Number(v); renderModal(); },
     mBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),

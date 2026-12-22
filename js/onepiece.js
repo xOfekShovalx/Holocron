@@ -1,5 +1,6 @@
 // The Collector: the One Piece Card Game side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything One Piece-specific lives here and in onepiece-logic.js.
+import { searchInMenu, searchHint } from "./search.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
@@ -128,7 +129,7 @@ export function install(x) {
     }
     const shown = list.slice(0, f.limit);
     return `<div class="filters">
-        <input type="search" placeholder="Search name, number, type or text" value="${esc(f.q)}" data-input="opCardsQ" autocomplete="off">
+        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="opCardsQ" autocomplete="off">${searchInMenu(f.in, "opIn")}</div>
         ${colourFilter(f.cols, "opCol", "mt6")}
         ${attrFilter(f.attrs, "opAttr", "mt6")}
         <div class="row mt6">
@@ -752,6 +753,7 @@ export function install(x) {
       S.modal.paste = null; readImport(await f.text());
     },
     opType: (v) => { O.cards.type = v; O.cards.limit = 60; render(); },
+    opIn: (v) => { O.cards.in = v; O.cards.limit = 60; render(); },
     opRarity: (v) => { O.cards.rarity = v; O.cards.limit = 60; render(); },
     opSet: (v) => { O.cards.set = v; O.cards.limit = 60; render(); },
     opDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.otarget = Number(v); renderModal(); },
