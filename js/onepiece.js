@@ -16,7 +16,9 @@ const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="n
 
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
-  const O = (S.o = { db: null, user: null, err: null, loading: false, cards: { q: "", cols: [], attrs: [], type: "", rarity: "", set: "", owned: false, limit: 60 } });
+  // a fresh Cards-tab search and filters; switching games starts the next game from these
+  const newCards = () => ({ q: "", cols: [], attrs: [], type: "", rarity: "", set: "", owned: false, limit: 60 });
+  const O = (S.o = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of colour circles; several can be picked, and a card has to have exactly those colours. */
   /** Bandai's attribute icons (fetched into opattr/ when the site deploys); the name shows if a picture is missing. */
@@ -781,5 +783,7 @@ export function install(x) {
     sets: O.db.sets, setOf: (id) => O.db.printing(id)?.set || "", name: (id) => O.db.cardOf(id)?.name || id, price: (id) => O.db.price(id),
     prints: () => (printsMemo?.db === O.db ? printsMemo.list : (printsMemo = { db: O.db, list: O.db.cards.flatMap((c) => c.prints.map((p) => ({ id: p.key, set: p.set, card: c.i, main: p.key === c.def }))) }).list),
   };
-  return { collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  const resetFilters = () => { O.cards = newCards(); O.dq = null; };
+  return { resetFilters, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

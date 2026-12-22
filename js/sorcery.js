@@ -19,7 +19,9 @@ const elemImg = (k, alt = "") => (ELEM_FILE[k] ? `<img src="symbols/elements/${E
 
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
-  const R = (S.r = { db: null, user: null, err: null, loading: false, cards: { q: "", els: [], type: "", rarity: "", owned: false, limit: 60 } });
+  // a fresh Cards-tab search and filters; switching games starts the next game from these
+  const newCards = () => ({ q: "", els: [], type: "", rarity: "", owned: false, limit: 60 });
+  const R = (S.r = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of element circles (air, earth, fire, water, none); several can be picked, and a card has to have exactly those. */
   const elementFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Elements">${ELEM_ORDER.map((k) => `<button class="mcol e${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${ELEMENTS[k]}" aria-label="${ELEMENTS[k]}" aria-pressed="${on.includes(k)}">${ELEM_FILE[k] ? `${elemImg(k)}<span class="mk">${ELEM_MARK[k]}</span>` : ""}</button>`).join("")}</div>`;
@@ -785,5 +787,7 @@ export function install(x) {
     sets: R.db.sets, setOf: (id) => R.db.printing(id)?.set || "", name: (id) => R.db.cardOf(id)?.name || id, price: (id) => R.db.price(id),
     prints: () => (printsMemo?.db === R.db ? printsMemo.list : (printsMemo = { db: R.db, list: R.db.cards.flatMap((c) => c.prints.map((p) => ({ id: p.key, set: p.set, card: c.i, main: p.key === c.def }))) }).list),
   };
-  return { collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  const resetFilters = () => { R.cards = newCards(); R.dq = null; };
+  return { resetFilters, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

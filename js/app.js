@@ -65,15 +65,23 @@ const money = (v, cur) => (v == null ? "–" : (cur === "EUR" ? "€" : "$") + v
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
+// a fresh Star Wars Cards-tab search and filters and deck list search (switching games starts from these)
+function newSwuCards() { return { q: "", set: "", cols: [], type: "", owned: false, limit: 60 }; }
+function newSwuDecks() { return { q: "", aspects: new Set(), status: null, filters: false }; }
 const S = {
   db: null, user: { binders: [], decks: [] }, needsSetup: false,
   tab: "cards", view: null, modal: null, menu: null,
-  cards: { q: "", set: "", cols: [], type: "", owned: false, limit: 60 },
-  decks: { q: "", aspects: new Set(), status: null, filters: false },
+  cards: newSwuCards(),
+  decks: newSwuDecks(),
   shop: null, prefs: { deckVisual: false, prices: true, priceSrc: "cm", tipHidden: false, target: null, mtarget: null, mset: "" },
   game: "swu",
 };
 const isMtg = () => S.game === "mtg";
+/** Picking another game clears every game's search and filters, so nothing from before carries over. */
+function resetFilters() {
+  S.cards = newSwuCards(); S.decks = newSwuDecks();
+  for (const g of [M, FB, SO, OP]) g?.resetFilters?.();
+}
 /** The other games' modules (Star Wars is built into this file). */
 const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : null);
 const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece" };
@@ -220,7 +228,7 @@ function render() {
     return;
   }
   const scroll = main.scrollTop;
-  if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); return renderModal(); }
+  if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); renderMenu(); return renderModal(); }
   if (S.view?.type === "collection") {
     const k = g + ":collection";
     main.innerHTML = viewCollection();
@@ -800,7 +808,7 @@ const A = {
     if (!GAME_NAMES[g]) return;
     S.home = false;
     if (g !== S.game) {
-      S.game = g; S.view = null;
+      S.game = g; S.view = null; resetFilters();
       if (!Object.keys(TABS).includes(S.tab) || (side()?.tabs && !side().tabs.includes(S.tab))) S.tab = "cards";
       store.setPref("game", g);
     }
@@ -811,7 +819,7 @@ const A = {
     const g = el.dataset.g;
     closeMenu();
     if (g === S.game || !GAME_NAMES[g]) return;
-    S.game = g; S.view = null; S.modal = null;
+    S.game = g; S.view = null; resetFilters(); S.modal = null;
     if (!Object.keys(TABS).includes(S.tab) || (side()?.tabs && !side().tabs.includes(S.tab))) S.tab = "cards";
     store.setPref("game", g);
     render();
@@ -1152,7 +1160,8 @@ let hold = null, suppressClick = false, dragging = false;
 document.addEventListener("touchmove", (e) => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
 document.addEventListener("click", (e) => {
   if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
-  if (S.menu && !e.target.closest(".menu")) { closeMenu(); if (!e.target.closest("[data-act]")) return; }
+  // a tap outside an open menu closes it; a second tap on the button that opened it (the gear, the game button) only closes it
+  if (S.menu && !e.target.closest(".menu")) { const opener = S.menu.anchor; closeMenu(); if (!e.target.closest("[data-act]") || opener?.contains?.(e.target)) return; }
   const el = e.target.closest("[data-act]");
   if (!el || el.disabled) return;
   // taps inside a dialog reach the backdrop's handler too; only a tap on the backdrop itself closes it,

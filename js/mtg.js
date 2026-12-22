@@ -19,7 +19,9 @@ export function install(x) {
   const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   /** One row of W U B R G C circles; pick several to find multicolour cards (the card's colours must be exactly the ones picked). */
   const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}"><img src="mana/${k}.svg" alt=""><span class="mk">${k}</span></button>`).join("")}</div>`;
-  const M = (S.m = { db: null, user: null, err: null, loading: false, cards: { q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 } });
+  // a fresh Cards-tab search and filters; switching games starts the next game from these
+  const newCards = () => ({ q: "", colors: new Set(), type: "", format: "", owned: false, limit: 60 });
+  const M = (S.m = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   // ---------------------------------------------------------- data
 
@@ -978,5 +980,7 @@ export function install(x) {
     sets: M.db.sets, setOf: (id) => parseSlot(id).set, name: (id) => M.db.cardOf(id)?.name || id, price: (id) => M.db.price(id),
     prints: () => (printsMemo?.db === M.db ? printsMemo.list : (printsMemo = { db: M.db, list: M.db.cards.flatMap((c) => c.keys.map((k) => ({ id: k, set: parseSlot(k).set, card: c.i }))) }).list),
   };
-  return { collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  const resetFilters = () => { M.cards = newCards(); M.dq = null; };
+  return { resetFilters, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
