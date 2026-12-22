@@ -547,3 +547,7 @@ body.opc #toast{background:#eef2fa;color:#0e1420}
 .startp{margin:8px 0 12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .tree .tbar{margin:6px 0 2px;gap:8px}
 .tree .seg{display:flex;gap:6px}
+
+/* the empty All my binders popup: one button per game, stacked */
+.gpick{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.gpick .btn{width:100%;justify-content:center}

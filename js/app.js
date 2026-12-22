@@ -361,6 +361,10 @@ async function loadTreeSaved() {
   }
   S.treeSaved = out;
   if (S.home === "tree") render();
+  // a new person: nothing in any game yet, so ask which game to start with (Ofek's idea), once per visit
+  if (S.home === "tree" && !S.treeAsked && !S.modal && HOME_GAMES.every((h) => !(out[h.g] || []).some((b) => b.n))) {
+    S.treeAsked = true; S.modal = { kind: "treePick" }; renderModal();
+  }
 }
 /** Value of some binder slots in the chosen currency, or "" with prices off or while they load. */
 function treeValue(a, slots) {
@@ -421,7 +425,22 @@ function treeSet(g, a, id) {
   const code = a.setOf(id) || "";
   return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code.toUpperCase(); // Sorcery numbers its sets, so its set names read better
 }
+/** Each game's ready-made decks dialog (the same one its start panel opens). */
+const STARTER_KIND = { swu: "swu", mtg: "mWelcome", fab: "fWelcome", sorcery: "soWelcome", onepiece: "opWelcome" };
 const TREE_ACTIONS = {
+  /** The empty All my binders popup: open the chosen game with its starter decks, once its data has loaded. */
+  treePickGo: async (el) => {
+    const g = el.dataset.g;
+    if (!STARTER_KIND[g]) return;
+    closeModal();
+    S.backToTree = null; S.tab = "cards";
+    A.pickGame(el);
+    const ready = () => (g === "swu" ? !!S.db : !!MODS()[g]?.collection?.());
+    for (let i = 0; i < 120 && !ready(); i++) await new Promise((r) => setTimeout(r, 250));
+    if (!ready() || S.game !== g || S.home) return;
+    if (S.modal) return; // the game's own first-visit welcome already offers the decks
+    START_ACTIONS.startersOpen({ dataset: { kind: STARTER_KIND[g] } });
+  },
   openTree: () => { closeMenu(); S.home = "tree"; S.tree = { g: null }; S.treeSaved = null; render(); loadTreeSaved(); },
   treeBack: () => { S.home = true; render(); loadHomeCounts(); },
   treeGame: (el) => { S.tree = { g: el.dataset.g }; render(); },
@@ -1285,6 +1304,10 @@ const PROMPT = {
   renameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
+MODALS.treePick = () => `<h2>Which game do you play?</h2>
+  <p>Pick one to start with a ready-made deck. You can add the other games any time.</p>
+  <div class="gpick">${HOME_GAMES.map((h) => `<button class="btn sec" data-act="treePickGo" data-g="${h.g}">${esc(GAME_FULL[h.g])}</button>`).join("")}</div>
+  <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button></div>`;
 MODALS.liteAsk = () => `<h2>Your connection looks slow</h2>
   <p>Card pictures are taking a while to load. Show lighter pictures first? They're about a tenth of the size, and each one is swapped for the full picture as soon as it arrives.</p>
   <div class="actions"><button class="btn sec" data-act="liteNo">Keep full pictures</button><button class="btn" data-act="liteYes">Use lighter pictures</button></div>
