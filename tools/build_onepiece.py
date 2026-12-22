@@ -36,6 +36,10 @@ ALLOWED = {"tcgcsv.com", "downloads.s3.cardmarket.com"}
 UA = {"User-Agent": "TheCollector/1.0 (github.com/xOfekShovalx/Holocron)", "Accept": "application/json"}
 COLOURS = {"Red": "R", "Green": "G", "Blue": "B", "Purple": "P", "Black": "K", "Yellow": "Y"}
 NUMBER = re.compile(r"\b((?:OP|ST|EB|PRB|P)\d{0,2}-\d{3})\b")
+# words that mark a printing (a version), not part of a card's name
+VERSIONISH = re.compile(r"art\b|foil|reprint|parallel|\bsp\b|manga|deck|pack|regional|promo|release|topper|collection|judge|celebration|"
+                        r"anniversary|winner|finalist|film|gold|silver|textured|full|edition|treasure|event|tournament|championship|"
+                        r"set\b|vol\.|stamp|signature|serial|demo|wanted|box|alt\b", re.I)
 # not playing cards: oversized cards and their certificates (they share a card's number)
 NOT_A_CARD = re.compile(r"oversi[sz]e|jumbo|certificate", re.I)
 # Cardmarket's game number for One Piece is found by matching card numbers and names (the big Magic, Yu-Gi-Oh!,
@@ -79,6 +83,9 @@ def split_name(raw, number):
     name = re.sub(r"\s*\([^()]*\)", "", raw).strip()
     tail = number.split("-")[-1] if number else ""
     keep = [p.strip() for p in parts if p.strip() and p.strip() != number and not (tail and p.strip() == tail) and not NUMBER.fullmatch(p.strip())]
+    # a bracket that names no printing belongs to the name: "Mr.1 (Daz.Bonez)", "Mr.3 (Galdino)"
+    if keep and not VERSIONISH.search(keep[0]) and "DON" not in name.upper():
+        name = f"{name} ({keep.pop(0)})"
     return name, " · ".join(keep)
 
 
