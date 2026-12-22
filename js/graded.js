@@ -49,3 +49,8 @@ export function gradeBadge(s) {
   const best = g.reduce((a, b) => (rank(b) > rank(a) ? b : a));
   return gradeLabel(best) + (g.length > 1 ? ` +${g.length - 1}` : "");
 }
+/** The small "PSA 10" tag on a binder pocket (nothing when no copy in the slot is graded). */
+export function gradeTag(s) {
+  const t = gradeBadge(s);
+  return t ? `<span class="gtag" title="Graded">${t.replace(/[&<>"']/g, "")}</span>` : "";
+}

@@ -1,6 +1,7 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
+import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
@@ -190,6 +191,7 @@ export function install(x) {
           ${isHero ? "" : `<button class="btn sec" data-act="fDeckRemove">Remove from deck</button>`}</div>
           <p class="small m4">Tap another printing above to pick it, then "Use the printing shown".</p></div>`;
       })() : ""}
+      ${x.gradedPanel()}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="fDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/FleshAndBlood/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
@@ -235,7 +237,7 @@ export function install(x) {
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = F.db.cardOf(s.id);
-        return `<div class="tile" data-act="fOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dot(c)} · page ${pageOf(s)}</div></div>`;
+        return `<div class="tile" data-act="fOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dot(c)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
     if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
@@ -246,7 +248,7 @@ export function install(x) {
       html += `<div class="page">${b.sort === "CLASS" && first ? `<div class="group-label">${esc(classGroup(F.db.cardOf(first.id)))}</div>` : ""}<div class="pocket-grid">`;
       for (let i = 0; i < 9; i++) {
         const s = pc[i];
-        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="fOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${badge(s.id)}</div>` : ""}</div>`;
+        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="fOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div>` : ""}</div>`;
       }
       html += `</div></div>`;
     }
@@ -825,6 +827,13 @@ export function install(x) {
     prints: () => (printsMemo?.db === F.db ? printsMemo.list : (printsMemo = { db: F.db, list: F.db.cards.flatMap((c) => c.prints.map((p) => ({ id: p.key, set: p.set, card: c.i, main: p.key === c.def }))) }).list),
   };
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  /** The card page's graded panel: the binder chosen there and which of its slots are this card (see gradedPanel in app.js). */
+  function grading() {
+    const m = S.modal; if (m?.kind !== "fDetail" || !F.db) return null;
+    const c = F.db.cards[m.c]; if (!c) return null;
+    const b = F.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
+    return { binder: b, belongs: (id) => F.db.cardOf(id) === c, label: (id) => { const p = F.db.printing(id); if (!p) return id; const v = versionLabel(id); return `${F.db.set.get(p.set)?.name || p.set} ${p.id}${v ? " · " + v : ""}`; }, edit: editBinder };
+  }
   const resetFilters = () => { F.cards = newCards(); F.dq = null; };
-  return { resetFilters, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

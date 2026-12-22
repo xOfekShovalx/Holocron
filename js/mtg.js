@@ -1,6 +1,7 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
+import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
@@ -222,6 +223,7 @@ export function install(x) {
           <button class="btn sec" data-act="mDeckRemove">${isCmd ? "Remove as commander" : "Remove from deck"}</button></div>
           <p class="small m4">Tap another printing above to pick it, then "Use …".</p></div>`;
       })() : ""}
+      ${x.gradedPanel()}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="mDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://scryfall.com/search?q=${encodeURIComponent(`!"${c.name}"`)}&unique=prints" target="_blank" rel="noopener noreferrer">Scryfall</a>
@@ -272,7 +274,7 @@ export function install(x) {
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = M.db.cardOf(s.id);
-        return `<div class="tile" data-act="mOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${slotBadge(s.id)}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
+        return `<div class="tile" data-act="mOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${slotBadge(s.id)}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
     if (!b.slots.length) return html + `<p class="muted">This binder is empty. Use + Add at the top (set and collector number), or open a card in Cards and tap +.</p>`;
@@ -283,7 +285,7 @@ export function install(x) {
       html += `<div class="page">${b.sort === "COLOR" && first ? `<div class="group-label">${esc(groupLabel(colorGroup(M.db.cardOf(first.id))))}</div>` : ""}<div class="pocket-grid">`;
       for (let i = 0; i < 9; i++) {
         const s = pc[i];
-        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="mOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${slotBadge(s.id)}</div>` : ""}</div>`;
+        html += `<div class="pocket" data-cell="${p * 9 + i}">${s ? `<div data-act="mOpenSlot" data-id="${esc(s.id)}">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${slotBadge(s.id)}</div>` : ""}</div>`;
       }
       html += `</div></div>`;
     }
@@ -983,6 +985,13 @@ export function install(x) {
     prints: () => (printsMemo?.db === M.db ? printsMemo.list : (printsMemo = { db: M.db, list: M.db.cards.flatMap((c) => c.keys.map((k) => ({ id: k, set: parseSlot(k).set, card: c.i }))) }).list),
   };
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  /** The card page's graded panel: the binder chosen there and which of its slots are this card (see gradedPanel in app.js). */
+  function grading() {
+    const m = S.modal; if (m?.kind !== "mDetail" || !M.db) return null;
+    const c = M.db.cards[m.c]; if (!c) return null;
+    const b = M.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
+    return { binder: b, belongs: (id) => M.db.cardOf(id) === c, label: (id) => { const p = M.db.printing(id), f = parseSlot(id).finish; return p ? `${p.setName} ${p.num} · ${FINISH_NAMES[f]}` : id; }, edit: editBinder };
+  }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
-  return { resetFilters, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
