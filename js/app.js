@@ -197,7 +197,37 @@ const swuPrice = (c) => { const e = S.db.eur(c); return priceTag(e, swuUsd(c), e
 const priceBadge = (text) => (S.prefs.prices ? `<span class="pbadge">${text}</span>` : "");
 
 // images fade in when loaded; foil sweeps start only then
-document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("ready"); }, true);
+document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") { e.target.parentElement?.classList.add("ready"); swapFull(e.target); } }, true);
+
+// ------------------------------------------------------------ lighter pictures on a slow connection (Magic)
+
+/** A light picture has loaded: fetch the full one in the background and swap it in once it's here. */
+function swapFull(im) {
+  const full = im.dataset.full; if (!full) return;
+  delete im.dataset.full;
+  const big = new Image(); big.decoding = "async"; big.src = full;
+  big.decode().then(() => { if (im.isConnected) im.src = full; }).catch(() => { /* keep the light one */ });
+}
+let liteTimer = null;
+/** Magic only: if pictures on screen are still loading after a few seconds (or the browser says the link is slow), offer lighter
+ * pictures once per visit (Ofek's choice: a popup, not a hidden setting). */
+function watchSlowPictures() {
+  if (S.game !== "mtg" || S.home || S.lite != null || S.liteAsked) return;
+  clearTimeout(liteTimer);
+  const c = navigator.connection;
+  const slowLink = !!c && (c.saveData || ["slow-2g", "2g", "3g"].includes(c.effectiveType));
+  liteTimer = setTimeout(() => {
+    if (S.game !== "mtg" || S.home || S.lite != null || S.liteAsked || S.modal) return;
+    const vh = innerHeight;
+    const waiting = [...document.querySelectorAll("#main .mimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh && !im.complete; }).length;
+    if (slowLink || waiting >= 4) { S.liteAsked = true; S.modal = { kind: "liteAsk" }; renderModal(); }
+  }, slowLink ? 800 : 5000);
+}
+const LITE_ACTIONS = {
+  liteYes: () => { S.lite = true; S.liteAsked = true; closeModal(); render(); },
+  liteNo: () => { S.lite = false; S.liteAsked = true; closeModal(); },
+  liteToggle: () => { closeMenu(); S.lite = !S.lite; store.setPref("litePics", S.lite); render(); toast(S.lite ? "Lighter pictures first: on. Full pictures replace them as they arrive." : "Lighter pictures first: off"); },
+};
 document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("noimg"); }, true);
 
 // ------------------------------------------------------------ render
@@ -247,6 +277,7 @@ function render() {
   applySizes(main);
   renderModal();
   renderMenu();
+  watchSlowPictures();
 }
 /** The header's game button shows the game's own logo; if the logo file can't load, its name shows instead. */
 function setGameButton(gb, g) {
@@ -1237,6 +1268,10 @@ const PROMPT = {
   renameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
+MODALS.liteAsk = () => `<h2>Your connection looks slow</h2>
+  <p>Magic card pictures are taking a while to load. Show lighter pictures first? They're about a tenth of the size, and each one is swapped for the full picture as soon as it arrives.</p>
+  <div class="actions"><button class="btn sec" data-act="liteNo">Keep full pictures</button><button class="btn" data-act="liteYes">Use lighter pictures</button></div>
+  <p class="small muted center mt8">You can turn this on or off any time in the gear menu, under Lighter pictures first.</p>`;
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
   <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
@@ -1735,7 +1770,7 @@ const SY = installSync({
 // ------------------------------------------------------------ Magic side
 
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
-Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS);
+Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
@@ -1800,6 +1835,7 @@ async function start() {
     S.prefs.rVisual = !!(await store.getPref("rVisual"));
     S.prefs.oVisual = !!(await store.getPref("oVisual"));
     S.prefs.treeView = (await store.getPref("treeView")) || "binders";
+    if (await store.getPref("litePics")) S.lite = true; // "Lighter pictures first" turned on in the gear menu stays on
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {

@@ -100,7 +100,11 @@ export function install(x) {
   /** A card picture. Foil and etched copies get a frame around the image and a label; the image itself is never changed. */
   function img(imageId, name, { finish = "n", back = false, cls = "", play = false } = {}) {
     const f = finish !== "n" ? `mfx ${finish === "e" ? "metch" : ""} ${play ? "play" : ""}` : "";
-    return `<div class="mimg ${f} ${cls}">${imageId ? `<img loading="lazy" decoding="async" src="${esc(IMG(imageId, back))}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${finish !== "n" ? `<span class="ftag">${FINISH_NAMES[finish]}</span>` : ""}</div>`;
+    // lighter pictures (a slow connection): the small picture first, swapped for the full one when it arrives (app.js);
+    // a card's own page always loads the full picture
+    const lite = S.lite && !play && imageId;
+    const src = lite ? `src="${esc(IMG(imageId, back, "small"))}" data-full="${esc(IMG(imageId, back))}"` : `src="${esc(IMG(imageId, back))}"`;
+    return `<div class="mimg ${f} ${cls}">${imageId ? `<img loading="lazy" decoding="async" ${src} alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${finish !== "n" ? `<span class="ftag">${FINISH_NAMES[finish]}</span>` : ""}</div>`;
   }
   /** Price badge for a slot (printing and finish); its set file may still be loading. */
   const slotBadge = (id) => { if (!S.prefs.prices) return ""; const [e, u] = M.db.price(id); return priceBadge(priceTag(e, u)); };
@@ -887,7 +891,7 @@ export function install(x) {
       m.num = ""; renderModal(); $("#mqNum")?.focus();
     },
 
-    mMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "mOpenBackup"], ["About and data", "mAbout"]]),
+    mMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "mOpenBackup"], [S.lite ? "Lighter pictures first: on" : "Lighter pictures first: off", "liteToggle"], ["About and data", "mAbout"]]),
     mOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     mAbout: () => {
       closeMenu();
