@@ -213,8 +213,8 @@ function picSrc(u, play = false) {
 const liteItem = () => [S.lite ? "Lighter pictures: on" : "Lighter pictures: off", "liteToggle"];
 
 let liteTimer = null;
-/** If pictures on screen are still loading after a few seconds (or the browser says the link is slow), offer lighter pictures once
- * per visit, in any game (Ofek's choice: a popup, not a hidden setting). */
+/** If pictures on screen are still loading after a few seconds (or the browser says the link is slow), switch to lighter pictures
+ * once per visit, in any game. */
 function watchSlowPictures() {
   if (S.home || S.lite != null || S.liteAsked) return;
   clearTimeout(liteTimer);
@@ -226,12 +226,14 @@ function watchSlowPictures() {
     const seen = [...document.querySelectorAll("#main .mimg img, #main .cimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; });
     const waiting = seen.filter((im) => !im.complete).length;
     // half or more of the pictures on screen still loading after 2 seconds (Ofek's pick: 5 seconds was too long)
-    if (slowLink || (waiting >= 2 && waiting * 2 >= seen.length)) { S.liteAsked = true; S.modal = { kind: "liteAsk" }; renderModal(); }
+    if (slowLink || (waiting >= 2 && waiting * 2 >= seen.length)) {
+      // Ofek's pick: switch by itself with a short notice, for this visit only (pictures already loaded in full are reused)
+      S.liteAsked = true; S.lite = true; rerenderKeepFocus();
+      toast("Slow connection: showing lighter pictures. Open a card for its full picture, or switch back in the gear menu.");
+    }
   }, slowLink ? 800 : 2000);
 }
 const LITE_ACTIONS = {
-  liteYes: () => { S.lite = true; S.liteAsked = true; closeModal(); render(); },
-  liteNo: () => { S.lite = false; S.liteAsked = true; closeModal(); },
   // for this visit only (Ofek: a good connection shouldn't keep getting lighter pictures); the next start is full again
   liteToggle: () => { closeMenu(); S.lite = !S.lite; S.liteAsked = true; render(); toast(S.lite ? "Lighter pictures for this visit. Open a card to see its full picture." : "Full pictures"); },
 };
@@ -1318,10 +1320,6 @@ MODALS.treePick = () => `<h2>Which game do you play?</h2>
   <p>Pick one to start with a ready-made deck. You can add the other games any time.</p>
   <div class="gpick">${HOME_GAMES.map((h) => `<button class="btn sec" data-act="treePickGo" data-g="${h.g}">${esc(GAME_FULL[h.g])}</button>`).join("")}</div>
   <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button></div>`;
-MODALS.liteAsk = () => `<h2>Your connection looks slow</h2>
-  <p>Card pictures are taking a while to load. Show lighter pictures for this visit? They're a fraction of the size; open a card to see its full picture.</p>
-  <div class="actions"><button class="btn sec" data-act="liteNo">Keep full pictures</button><button class="btn" data-act="liteYes">Use lighter pictures</button></div>
-  <p class="small muted center mt8">You can switch any time in the gear menu, under Lighter pictures.</p>`;
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
   <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
