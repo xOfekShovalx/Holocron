@@ -118,3 +118,9 @@ test("deck lists: 4xOP01-016 text round trip", () => {
   const named = importOnePieceDeck("1 Trafalgar Law (002)\n4 Nami", db, parseCsv);
   assert.equal(named.leader, law.def);
 });
+
+test("foil printings: TCGplayer sells them only as Foil; a product with a Normal price is not one", () => {
+  assert.equal(db.printing("453506").foil, true); // Luffy (Parallel): Foil only
+  assert.equal(db.printing("453600").foil, false); // priced as both Normal and Foil
+  assert.equal(db.printing("453505").foil, false); // Normal only
+});

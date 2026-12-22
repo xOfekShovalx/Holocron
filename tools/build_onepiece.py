@@ -2,7 +2,7 @@
 """Builds The Collector's One Piece Card Game data from TCGplayer's daily data, as tcgcsv.com mirrors it.
 
 Run during each site deploy (the output is not committed). Writes into onepiece/:
-  cards.json   {"sets": [[code, name, date]] newest first, "img": picture base address,
+  cards.json   {"sets": [[code, name, date]] newest first, "img": picture base address, "foil": [keys of foil printings],
                 "cards": [[number, name, type, colours, cost, power, counter, life, attribute, subtypes, text, rarity,
                            [[key, set code, version, rarity, picture, TCGplayer name?], ...]]]}
                number: the card number, e.g. "OP01-003" (deck rules count copies by it). colours: letters R G B P K Y
@@ -173,6 +173,15 @@ def tcg_prices(groups_prices):
     return out
 
 
+def tcg_foils(groups_prices):
+    """Product keys TCGplayer prices only as "Foil" (no "Normal" version): the app gives these the foil shine."""
+    subs = {}
+    for recs in groups_prices:
+        for q in recs:
+            subs.setdefault(str(q.get("productId")), set()).add((q.get("subTypeName") or "").lower())
+    return {k for k, v in subs.items() if "foil" in v and "normal" not in v}
+
+
 def cm_prices(cards, products, guide):
     """{key: euro} for each card's regular printing. Cardmarket's product names carry the card number in most games
     like this one ("Name (OP01-003)", "(V.2)" for later versions); the version with no number or the lowest is the
@@ -283,6 +292,8 @@ def main(src=None):
         raise IOError(f"One Piece data looks incomplete ({len(cards)} cards, {nprint} printings)")
     keys = {r[0] for c in cards for r in c[12]}
     usd = {k: v for k, v in tcg_prices(price_lists).items() if k in keys}  # sealed products left out
+    foil = sorted(k for k in tcg_foils(price_lists) if k in keys)
+    print(f"  {len(foil)} foil printings (TCGplayer sells them only as Foil)")
     prices = {"createdAt": "", "game": None, "matched": 0, "p": {}, "u": usd}
     if not src:
         try:
@@ -295,7 +306,7 @@ def main(src=None):
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     dump = lambda name, obj: json.dump(obj, open(os.path.join(tmp, name), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    dump("cards.json", {"sets": sets, "img": IMG, "cards": cards})
+    dump("cards.json", {"sets": sets, "img": IMG, "cards": cards, "foil": foil})
     dump("prices.json", prices)
     shutil.rmtree(OUT, ignore_errors=True)
     os.replace(tmp, OUT)

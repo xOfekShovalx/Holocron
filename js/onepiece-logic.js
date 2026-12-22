@@ -21,10 +21,11 @@ export class OnePieceDb {
     this.usd = prices?.u || {}; // TCGplayer market price per printing (dollars)
     this.priceDate = prices?.createdAt || "";
     this.keyCard = new Map();
+    const foils = new Set((json.foil || []).map(String)); // printings TCGplayer sells only as foil
     const types = new Set(), rarities = new Set();
     this.cards = json.cards.map((a, i) => {
       const [number, name, type, colours, cost, power, counter, life, attribute, subtypes, text, rarity, rows] = a;
-      const prints = rows.map(([key, set, version, prarity, pic, tname]) => ({ key: String(key), set, version: version || "", rarity: prarity || "", pic: !!pic, tname: tname || "" }));
+      const prints = rows.map(([key, set, version, prarity, pic, tname]) => ({ key: String(key), set, version: version || "", rarity: prarity || "", pic: !!pic, tname: tname || "", foil: foils.has(String(key)) }));
       const c = {
         i, number: number || "", name, type: type || "", colours: colours || "", cost, power, counter, life, attribute: attribute || "",
         subtypes: subtypes ? subtypes.split("/") : [], text: text || "", rarity: rarity || "", prints,

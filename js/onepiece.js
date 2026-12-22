@@ -77,10 +77,13 @@ export function install(x) {
 
   // ---------------------------------------------------------- pieces
 
-  /** A card picture from TCGplayer's picture server; the card page asks for the large one. */
+  /** A card picture from TCGplayer's picture server; the card page asks for the large one and plays the foil shine
+   * once. Foil printings get the same rainbow finish as the other games' foils; the picture itself is never changed. */
   function img(p, name, { cls = "", big = false } = {}) {
     const src = O.db.img(p, big);
-    return `<div class="mimg ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${p?.version ? `<span class="ftag">${esc(shortVer(p.version))}</span>` : ""}</div>`;
+    const f = p?.foil ? `mfx ${big ? "play" : ""}` : "";
+    const tag = p?.version ? shortVer(p.version) : p?.foil ? "Foil" : "";
+    return `<div class="mimg ${f} ${cls}">${src ? `<img loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(name)}">` : ""}<span class="alt">${esc(name)}</span>${tag ? `<span class="ftag">${esc(tag)}</span>` : ""}</div>`;
   }
   const shortVer = (v) => (v.length > 14 ? v.slice(0, 13) + "…" : v);
   const slotImg = (id) => { const p = O.db.printing(id); return img(p, p?.card.name || id); };
@@ -97,7 +100,7 @@ export function install(x) {
   /** Small coloured dots for the card's colours. */
   const dots = (c) => (c?.colours ? " " + [...c.colours].map((k) => `<span class="edot o${k}" title="${COLOURS[k]}"></span>`).join("") : "");
   const setName = (p) => O.db.set.get(p.set)?.name || p.set;
-  const label = (p) => [setName(p), p.version || "Regular", p.rarity].filter(Boolean).join(" · ");
+  const label = (p) => [setName(p), p.version || "Regular", p.foil ? "Foil" : "", p.rarity].filter(Boolean).join(" · ");
   const stats = (c) => [c.leader && c.life != null ? `life ${c.life}` : "", c.cost != null && !c.leader ? `cost ${c.cost}` : "", c.power != null ? `power ${c.power}` : "", c.counter ? `counter +${c.counter}` : "", c.attribute].filter(Boolean).join(" · ");
   /** What "Save for offline" keeps for these cards: the card data and their pictures. */
   function opSpec(key, name, ids) {
@@ -257,7 +260,7 @@ export function install(x) {
   const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
   /** A deck's leader in the deck list: always the card's regular printing. */
   const plainOf = (id) => { const q = O.db.printing(id); return (q && O.db.printing(q.card.def)) || q; };
-  const plainImg = (id) => { const p = plainOf(id); return img(p ? { ...p, version: "" } : p, p?.card.name || id); };
+  const plainImg = (id) => { const p = plainOf(id); return img(p ? { ...p, version: "", foil: false } : p, p?.card.name || id); };
   const plainBg = (id) => { const src = O.db.img(plainOf(id)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
   const TYPE_GROUPS = [["Character", "Characters"], ["Event", "Events"], ["Stage", "Stages"]];
 
