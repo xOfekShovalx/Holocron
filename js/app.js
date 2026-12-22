@@ -1547,6 +1547,7 @@ async function fetchJson(path) {
 }
 
 async function start() {
+  window.__collectorStarted = true; // js/boot.js shows start-up errors only until here
   // the site opens on the welcome screen: one tile per game, the last one used marked
   // (for now only with ?home in the address, as a preview, until Ofek has seen it)
   S.home = HOME_ON;

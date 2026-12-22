@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   OnePieceDb, group, coloursExactly, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodeOnePiece, decodeOnePiece,
-  importOnePieceCollection, findCard,
+  importOnePieceCollection, findCard, deckIssues, deckCounts, deckNeeds, deckText, importOnePieceDeck, blockOf, rotatedBlocks, standardProblem,
+  fitsLeader, uncheckedBlocks,
 } from "../js/onepiece-logic.js";
 import { parseCsv } from "../js/logic.js";
 import { install } from "../js/onepiece.js";
@@ -79,4 +80,41 @@ test("collection import: numbers, names, versions, CSV, JSON", () => {
 
 test("the One Piece screen module loads (catches syntax errors)", () => {
   assert.equal(typeof install, "function");
+});
+
+test("deck rules: leader, colours, copies, size, bans, Standard blocks", () => {
+  const law = card("OP01-002"), nami = card("OP01-016"), zoro = card("OP01-025");
+  assert.ok(fitsLeader(nami, law) && !fitsLeader(law, nami));
+  const d = { leader: law.def, format: "standard", cards: { [nami.def]: 4, [zoro.def]: 3, 470000: 2 } };
+  assert.deepEqual(deckCounts(d, db), { total: 9, Character: 9, Event: 0, Stage: 0, Other: 0 });
+  const issues = deckIssues(d, db, "2026-12-22");
+  assert.ok(issues.includes("Roronoa Zoro (OP01-025): 5 copies, at most 4")); // the promo printing counts too
+  assert.ok(issues.includes("The deck has 9 cards; it needs exactly 50"));
+  assert.ok(issues.some((i) => i.startsWith("Roronoa Zoro (OP01-025) is Block 1")));
+  assert.ok(issues.some((i) => i.startsWith("Trafalgar Law (OP01-002) is Block 1")));
+  assert.ok(!issues.some((i) => i.startsWith("Nami")) || !issues.some((i) => i.includes("OP01-016) is Block"))); // OP01-016 stays legal
+  assert.ok(issues.includes("EB05-001 and OP01-002 can't be in the same deck") === false);
+  assert.ok(!deckIssues({ ...d, format: "extra" }, db, "2026-12-22").some((i) => i.includes("Block")));
+  assert.ok(deckIssues({ leader: nami.def, cards: {} }, db).includes("Nami isn't a leader card"));
+  assert.ok(deckIssues({ leader: law.def, cards: { [card("OP01-003").def]: 1 } }, db).some((i) => i.includes("is a leader")));
+  assert.equal(blockOf("OP05-119"), 2);
+  assert.equal(blockOf("ST30-003"), null);
+  assert.deepEqual(rotatedBlocks("2027-04-01"), [1, 2]);
+  assert.equal(standardProblem(nami, "2026-12-22"), "");
+  assert.equal(uncheckedBlocks({ leader: law.def, cards: {} }, db), 0);
+  const need = deckNeeds(d, db, new Map([[zoro.i, 2]])).find((y) => y.c === zoro);
+  assert.equal(need.missing, 3);
+});
+
+test("deck lists: 4xOP01-016 text round trip", () => {
+  const law = card("OP01-002"), nami = card("OP01-016");
+  const d = { leader: law.def, cards: { [nami.def]: 4, 453600: 2, 470000: 1 } };
+  const text = deckText(d, db);
+  assert.equal(text, "1xOP01-002\n4xOP01-016\n3xOP01-025");
+  const back = importOnePieceDeck("Name: Law test\n" + text, db, parseCsv);
+  assert.equal(back.leader, law.def);
+  assert.equal(back.name, "Law test");
+  assert.deepEqual(back.cards, { [nami.def]: 4, 453600: 3 });
+  const named = importOnePieceDeck("1 Trafalgar Law (002)\n4 Nami", db, parseCsv);
+  assert.equal(named.leader, law.def);
 });

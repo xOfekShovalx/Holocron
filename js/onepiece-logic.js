@@ -246,3 +246,128 @@ export function importOnePieceCollection(text, db, parseCsv) {
   return out;
 }
 
+
+// ---------------------------------------------------------------- decks
+// Comprehensive Rules v1.2.1 (August 28, 2026), 5-1-2: exactly 1 Leader, a 50-card deck of Characters, Events and
+// Stages, and a 10-card DON!! deck; at most 4 cards with the same card number (5-1-2-3); only cards of the Leader's
+// colours (5-1-2-2). Leader effects that change these rules (5-1-2-4) aren't checked.
+export const DECK_SIZE = 50, COPIES = 4, DON_DECK = 10;
+// Banned and banned pairs, effective November 27, 2026 (en.onepiece-cardgame.com/rules/restriction, read December 2026).
+export const BANNED = ["OP06-047", "OP03-040", "OP06-086", "ST10-001", "OP06-116", "OP14-020"];
+export const BANNED_PAIRS = [["OP07-115", "EB04-058"], ["OP11-040", "OP11-067"], ["OP11-040", "OP08-069"], ["EB05-001", "OP13-001"], ["EB05-001", "OP01-002"]];
+// Standard: the block number printed on each card. Block 1 (booster sets 1 to 4) left on April 1, 2026; Block 2 (sets 5
+// to 8) leaves on April 1, 2027 (en.onepiece-cardgame.com/topics/013.php and /rules/blockicon-card/, read December 2026).
+export const ROTATION = [["2026-04-01", 1], ["2027-04-01", 2]];
+// Cards Bandai keeps legal in Standard whatever their block (updated November 20, 2026), and cards treated as Block 4
+// (July 23, 2025) or given a newer block when reprinted (August 21, 2026): all legal in Standard until 2029.
+export const ALWAYS_STANDARD = new Set(("EB01-006 EB02-061 EB03-061 EB04-044 EB05-014 OP01-016 OP01-120 OP02-013 OP03-122 OP04-083 OP05-069 OP05-074 OP05-119 OP06-118 OP06-119 OP07-051 OP08-118 OP09-004 OP09-051 OP09-093 OP09-118 OP09-119 OP10-119 OP11-118 OP12-118 OP13-118 OP13-119 OP13-120 OP14-119 OP15-118 OP16-063 OP16-065 OP16-073 OP17-005 OP17-022 OP17-062 OP17-112 OP17-118 OP18-031 OP18-065 "
+  + "OP01-039 OP01-055 OP02-005 OP02-068 OP03-008 OP03-044 OP03-048 OP03-072 OP03-097 OP04-016 OP04-077 OP04-096 ST01-011 ST02-007 ST06-008 EB04-061").split(" "));
+export const FORMATS = {
+  standard: { name: "Standard", rotation: true },
+  extra: { name: "Extra Regulation (all blocks)", short: "Extra Regulation", rotation: false },
+};
+export const formatOf = (d) => (FORMATS[d?.format] ? d.format : "standard");
+/** A booster card's block from its number (OP01 to OP04 = 1, OP05 to OP08 = 2 ...); null for starter deck, extra
+ * booster, premium booster and promo numbers, whose block can't be told from the number. */
+export function blockOf(number) {
+  const m = /^OP(\d{2})-/.exec(number || "");
+  return m ? Math.ceil(Number(m[1]) / 4) : null;
+}
+/** The blocks that have left Standard on a day ("YYYY-MM-DD"). */
+export const rotatedBlocks = (day) => ROTATION.filter(([from]) => day >= from).map(([, b]) => b);
+/** Why a card can't be played in Standard on that day, or "". */
+export function standardProblem(c, day) {
+  if (!c?.number || ALWAYS_STANDARD.has(c.number)) return "";
+  const b = blockOf(c.number);
+  if (b == null || !rotatedBlocks(day).includes(b)) return "";
+  const when = ROTATION.find(([, x]) => x === b)?.[0];
+  return `${c.name} (${c.number}) is Block ${b}, out of Standard since ${when}`;
+}
+/** Can this card go in a deck with this leader (colours only; type is checked separately)? */
+export const fitsLeader = (c, leader) => !!leader && !!c.colours && [...c.colours].every((k) => leader.colours.includes(k));
+export function deckCounts(d, db) {
+  const by = { Character: 0, Event: 0, Stage: 0, Other: 0 };
+  let total = 0;
+  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (!c || c.leader || c.don) continue; total += n; by[by[c.type] != null ? c.type : "Other"] += n; }
+  return { total, ...by };
+}
+/** Copies of each card number in the deck (any printing counts). */
+function perNumber(d, db) {
+  const per = new Map();
+  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
+  return per;
+}
+export function deckIssues(d, db, day = new Date().toISOString().slice(0, 10)) {
+  const out = [], fmt = formatOf(d), leader = d.leader && db.cardOf(d.leader);
+  if (!leader) out.push("No leader chosen yet");
+  else if (!leader.leader) out.push(`${leader.name} isn't a leader card`);
+  const per = perNumber(d, db), numbers = new Set([...per.keys()].map((c) => c.number));
+  if (leader?.number) numbers.add(leader.number);
+  for (const [c, n] of per) {
+    if (c.leader) out.push(`${c.name} is a leader; a deck has one, chosen at the top`);
+    else if (c.don) out.push(`${c.name} is a DON!! card; it goes in the DON!! deck, not the 50 cards`);
+    else {
+      if (n > COPIES) out.push(`${c.name} (${c.number}): ${n} copies, at most ${COPIES}`);
+      if (leader?.leader && !fitsLeader(c, leader)) out.push(`${c.name} (${c.number}) isn't in the leader's colours`);
+    }
+  }
+  const { total } = deckCounts(d, db);
+  if (total !== DECK_SIZE) out.push(`The deck has ${total} card${total === 1 ? "" : "s"}; it needs exactly ${DECK_SIZE}`);
+  for (const num of BANNED) if (numbers.has(num)) out.push(`${num} is banned`);
+  for (const [a, b] of BANNED_PAIRS) if (numbers.has(a) && numbers.has(b)) out.push(`${a} and ${b} can't be in the same deck`);
+  if (FORMATS[fmt].rotation) {
+    if (leader) { const p = standardProblem(leader, day); if (p) out.push(p); }
+    for (const c of per.keys()) { const p = standardProblem(c, day); if (p) out.push(p); }
+  }
+  return out;
+}
+/** Cards whose Standard block the app can't tell (starter decks, extra and premium boosters, promos). */
+export function uncheckedBlocks(d, db) {
+  const cs = [d.leader, ...Object.keys(d.cards)].map((k) => k && db.cardOf(k)).filter(Boolean);
+  return new Set(cs.filter((c) => c.number && !ALWAYS_STANDARD.has(c.number) && blockOf(c.number) == null).map((c) => c.number)).size;
+}
+export function deckNeeds(d, db, own) {
+  const by = new Map();
+  for (const [k, n] of [...(d.leader ? [[d.leader, 1]] : []), ...Object.entries(d.cards)]) {
+    const c = db.cardOf(k); if (!c) continue;
+    const y = by.get(c.i) || { c, key: k, n: 0 }; y.n += n; by.set(c.i, y);
+  }
+  return [...by.values()].map((y) => { const o = own.get(y.c.i) || 0; return { ...y, owned: o, missing: Math.max(0, y.n - o) }; });
+}
+/** Deck list in the "4xOP01-016" lines most One Piece deck builders and simulators copy and paste, leader first. */
+export function deckText(d, db) {
+  const lines = [];
+  const lead = d.leader && db.cardOf(d.leader);
+  if (lead) lines.push(`1x${lead.number}`);
+  const per = [...perNumber(d, db)].filter(([c]) => !c.leader).sort((a, b) => numKey(a[0]).localeCompare(numKey(b[0])));
+  for (const [c, n] of per) lines.push(`${n}x${c.number || c.name}`);
+  return lines.join("\n");
+}
+/** Reads "4xOP01-016", "4 OP01-016 Nami", "4 Nami" and The Collector's own downloads; the leader is found by its card type. */
+export function importOnePieceDeck(text, db, parseCsv = null) {
+  const out = { leader: null, name: null, format: null, cards: {}, unmatched: [] };
+  const t = String(text || "").trim();
+  if (!t) throw new Error("The list is empty");
+  const take = (add) => {
+    for (const [k, n] of Object.entries(add)) {
+      const c = db.cardOf(k);
+      if (c?.leader && !out.leader) { out.leader = k; continue; }
+      out.cards[k] = Math.min(99, (out.cards[k] || 0) + n);
+    }
+  };
+  if (t[0] === "{") {
+    try {
+      const o = JSON.parse(t);
+      if (o?.app === "The Collector") {
+        out.name = typeof o.name === "string" ? o.name.slice(0, 60) : null;
+        out.format = Object.entries(FORMATS).find(([, f]) => f.name.toLowerCase() === String(o.format || "").toLowerCase())?.[0] || null;
+      }
+    } catch { /* read below */ }
+  }
+  const lines = t.split(/\r?\n/), named = lines.find((l) => /^name\s*:/i.test(l.trim()));
+  if (named) out.name = named.split(":").slice(1).join(":").trim().slice(0, 60);
+  const r = importOnePieceCollection(named ? lines.filter((l) => l !== named).join("\n") : t, db, parseCsv || (() => { throw new Error("No CSV reader"); }));
+  out.unmatched = r.unmatched;
+  take(r.add);
+  return out;
+}
