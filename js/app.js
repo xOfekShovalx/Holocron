@@ -182,25 +182,43 @@ function picSrc(u, play = false) {
 const liteItem = () => [S.lite ? "Lighter pictures: on" : "Lighter pictures: off", "liteToggle"];
 
 let liteTimer = null;
-/** If pictures on screen are still loading after a few seconds (or the browser says the link is slow), switch to lighter pictures
- * once per visit, in any game. */
+/** Switch to lighter pictures for this visit, with a short notice (Ofek's pick; pictures already loaded in full are reused). */
+function liteSwitch() {
+  if (S.lite != null || S.liteAsked) return;
+  S.liteAsked = true; S.lite = true; rerenderKeepFocus();
+  toast("Slow connection: showing lighter pictures. Open a card for its full picture, or switch back in the gear menu.");
+}
+// "Keep watching" (Ofek's pick, Dec 22): the browser's guess at the connection type is ignored (Chrome on Android calls mobile data
+// "3G" even when it is fine). Instead the time each card picture actually takes is measured, on the first screen and while
+// scrolling: when the middle one of the last 8 took more than 3 seconds, pictures really are slow. Data Saver still switches at once.
+const LITE_SAMPLES = 8, LITE_SLOW_MS = 3000;
+const picTimes = [];
+const isCardPicture = (u) => !/\/(logos|icons|aspects|media)\//.test(u) && !/\.(svg|mp4)(\?|$)/.test(u);
+function notePictureTime(ms) {
+  if (S.home || S.lite != null || S.liteAsked) return;
+  picTimes.push(ms);
+  if (picTimes.length > LITE_SAMPLES) picTimes.shift();
+  if (picTimes.length === LITE_SAMPLES && [...picTimes].sort((a, b) => a - b)[LITE_SAMPLES / 2] > LITE_SLOW_MS) liteSwitch();
+}
+try {
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) if (e.initiatorType === "img" && isCardPicture(e.name)) notePictureTime(e.duration);
+  }).observe({ type: "resource" });
+  performance.addEventListener?.("resourcetimingbufferfull", () => performance.clearResourceTimings());
+} catch { /* an old browser: only the stall check below */ }
+/** Data Saver switches at once; otherwise pictures that never arrive (a stalled connection gives no timings) are caught here:
+ * half or more of the pictures on screen, at least 4, still missing 10 seconds after the screen was drawn. */
 function watchSlowPictures() {
   if (S.home || S.lite != null || S.liteAsked) return;
+  if (navigator.connection?.saveData) { liteSwitch(); return; }
   clearTimeout(liteTimer);
-  const c = navigator.connection;
-  const slowLink = !!c && (c.saveData || ["slow-2g", "2g", "3g"].includes(c.effectiveType));
   liteTimer = setTimeout(() => {
     if (S.home || S.lite != null || S.liteAsked || S.modal) return;
     const vh = innerHeight;
     const seen = [...document.querySelectorAll("#main .mimg img, #main .cimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; });
     const waiting = seen.filter((im) => !im.complete).length;
-    // half or more of the pictures on screen still loading after 5 seconds (Ofek's pick, Dec 22: 2 seconds tripped on hotel Wi-Fi)
-    if (slowLink || (waiting >= 2 && waiting * 2 >= seen.length)) {
-      // Ofek's pick: switch by itself with a short notice, for this visit only (pictures already loaded in full are reused)
-      S.liteAsked = true; S.lite = true; rerenderKeepFocus();
-      toast("Slow connection: showing lighter pictures. Open a card for its full picture, or switch back in the gear menu.");
-    }
-  }, slowLink ? 800 : 5000);
+    if (waiting >= 4 && waiting * 2 >= seen.length) liteSwitch();
+  }, 10000);
 }
 const LITE_ACTIONS = {
   // for this visit only (Ofek: a good connection shouldn't keep getting lighter pictures); the next start is full again
