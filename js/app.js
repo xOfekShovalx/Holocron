@@ -313,50 +313,52 @@ async function loadTreeSaved() {
   S.treeSaved = out;
   if (S.home === "tree") render();
 }
+/** Value of some binder slots in the chosen currency, or "" with prices off or while they load. */
+function treeValue(a, slots) {
+  if (S.prefs.priceSrc === "off" || !a) return "";
+  const ready = a.need(slots.map((x) => x.id));
+  let eur = 0, usd = 0;
+  for (const x of slots) { const [e, u] = a.price(x.id); eur += (e || 0) * x.qty; usd += (u || 0) * x.qty; }
+  return ready ? totalText(eur, usd) : "";
+}
+/** All my binders: one main binder per game (its cover is the game's picture and logo); inside, that game's whole collection,
+ * binder by binder, as list rows (Ofek's choice). */
 function viewTree() {
-  const t = S.tree ||= { open: new Set() }, saved = S.treeSaved;
-  const head = `<div class="row mt6"><button class="icon" data-act="treeBack" aria-label="Back to games">${ICON_BACK.match(/<svg[\s\S]*<\/svg>/)[0]}</button><h2 class="m0 grow">All my binders</h2>${priceSwitch()}</div>`;
-  if (!saved) return `<div class="home-wrap tree">${head}<p class="muted">Loading…</p></div>`;
-  const total = HOME_GAMES.reduce((a, h) => a + saved[h.g].reduce((x, b) => x + b.n, 0), 0);
-  let html = `<div class="home-wrap tree">${head}<p class="muted">${plural(total, "card")} in ${plural(HOME_GAMES.reduce((a, h) => a + saved[h.g].length, 0), "binder")} across every game.</p>`;
-  for (const h of HOME_GAMES) {
-    const bs = saved[h.g], n = bs.reduce((x, b) => x + b.n, 0), on = t.open.has(h.g);
-    const a = on && n ? treeGame(h.g) : null;
-    let gv = "";
-    if (a && S.prefs.priceSrc !== "off") {
-      let eur = 0, usd = 0; const slots = allSlots(a.user.binders);
-      const ready = a.need(slots.map(([id]) => id));
-      for (const [id, q] of slots) { const [e, u] = a.price(id); eur += (e || 0) * q; usd += (u || 0) * q; }
-      gv = ready ? ` · <span class="ok">${totalText(eur, usd)}</span>` : "";
-    }
-    html += `<div class="tnode tgame"><button class="trow" data-act="treeToggle" data-k="${h.g}" aria-expanded="${on}"><span class="tarrow ${on ? "on" : ""}">${ICON.down}</span>
-      <span class="tlogo"><img src="${logoSrc(h.g)}" alt="" decoding="async"></span><span class="grow"><b>${esc(GAME_FULL[h.g])}</b><span class="small muted tline">${n ? plural(n, "card") : "No cards yet"} · ${plural(bs.length, "binder")}${gv}</span></span></button>`;
-    if (on) {
-      html += `<div class="tkids">`;
-      if (!n) html += `<p class="small muted tpad">Nothing in this game's binders yet.</p>`;
-      else if (!a) html += `<p class="small muted tpad">Loading ${esc(GAME_NAMES[h.g])} cards…</p>`;
-      else for (const b of a.user.binders) {
-        const k = `${h.g}:${b.id}`, bo = t.open.has(k), copies = b.slots.reduce((x, y) => x + y.qty, 0);
-        let bv = "";
-        if (S.prefs.priceSrc !== "off") { let eur = 0, usd = 0; for (const sl of b.slots) { const [e, u] = a.price(sl.id); eur += (e || 0) * sl.qty; usd += (u || 0) * sl.qty; } bv = ` · <span class="ok">${totalText(eur, usd)}</span>`; }
-        html += `<div class="tnode tbinder"><div class="row"><button class="trow grow" data-act="treeToggle" data-k="${esc(k)}" aria-expanded="${bo}"><span class="tarrow ${bo ? "on" : ""}">${ICON.down}</span>
-          <span class="grow"><b>${esc(b.name)}</b>${b.trade ? ` <span class="chip">Trade</span>` : ""}<span class="small muted tline">${plural(copies, "card")}${bv}</span></span></button>
-          <button class="txt" data-act="treeOpenBinder" data-g="${h.g}" data-id="${b.id}">Open</button></div>`;
-        if (bo) {
-          const rows = [...b.slots].sort((x, y) => x.pos - y.pos);
-          a.need(rows.map((r) => r.id));
-          html += `<div class="tcards">${rows.map((r) => {
-            const [e, u] = a.price(r.id), price = S.prefs.priceSrc === "off" ? "" : S.prefs.priceSrc === "tcg" ? money(u, "USD") : money(e, "EUR");
-            return `<button class="tcard" data-act="treeOpenCard" data-g="${h.g}" data-b="${b.id}" data-id="${esc(r.id)}"><span class="grow tname">${esc(a.name(r.id))}<span class="small muted"> ${esc(treeSet(h.g, a, r.id))}</span></span>${gradeBadge(r) ? `<span class="gbadge">${esc(gradeBadge(r))}</span>` : ""}<span class="tq">×${r.qty}</span><span class="tp small">${price}</span></button>`;
-          }).join("") || `<p class="small muted tpad">This binder is empty.</p>`}</div>`;
-        }
-        html += `</div>`;
-      }
-      html += `</div>`;
-    }
-    html += `</div>`;
+  const t = S.tree ||= { g: null }, saved = S.treeSaved;
+  const back = (act, label) => `<button class="icon" data-act="${act}" aria-label="${label}">${ICON_BACK.match(/<svg[\s\S]*<\/svg>/)[0]}</button>`;
+  if (!saved) return `<div class="home-wrap tree"><div class="row mt6">${back("treeBack", "Back to games")}<h2 class="m0 grow">All my binders</h2></div><p class="muted">Loading…</p></div>`;
+  if (!t.g) {
+    const total = HOME_GAMES.reduce((x, h) => x + saved[h.g].reduce((y, b) => y + b.n, 0), 0);
+    return `<div class="home-wrap tree"><div class="row mt6">${back("treeBack", "Back to games")}<h2 class="m0 grow">All my binders</h2></div>
+      <p class="muted">${plural(total, "card")} across every game. Each game's binder holds its whole collection.</p>
+      <div class="gb-grid">${HOME_GAMES.map((h) => {
+        const n = saved[h.g].reduce((y, b) => y + b.n, 0);
+        return `<button class="gbinder ht-${h.g}" data-act="treeGame" data-g="${h.g}" aria-label="${esc(GAME_FULL[h.g])}, ${n ? plural(n, "card") : "no cards yet"}">
+          <span class="gb-spine" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="gb-cover"><span class="home-pic"><img src="${esc(h.pic)}" alt="" decoding="async"></span>
+          <span class="home-cap"><span class="home-logo"><img src="${logoSrc(h.g)}" alt="${esc(h.name)}" decoding="async"></span><b>${esc(h.name)}</b>
+            <span class="home-n">${n ? plural(n, "card") : "No cards yet"} · ${plural(saved[h.g].length, "binder")}</span></span></span></button>`;
+      }).join("")}</div></div>`;
   }
-  return html + `<p class="small muted home-note">Tap a game to see its binders, and a binder to see its cards. Tap a card to open it in its binder.</p></div>`;
+  const g = t.g, h = HOME_GAMES.find((x) => x.g === g), n = saved[g].reduce((y, b) => y + b.n, 0);
+  const a = n ? treeGame(g) : null;
+  let html = `<div class="home-wrap tree"><div class="row mt6">${back("treeAll", "Back to all binders")}<span class="tlogo"><img src="${logoSrc(g)}" alt="" decoding="async"></span><h2 class="m0 grow">${esc(GAME_FULL[g])}</h2>${priceSwitch()}</div>`;
+  if (!n) return html + `<p class="muted">No cards in ${esc(GAME_NAMES[g])} binders yet.</p><button class="btn sec" data-act="pickGame" data-g="${g}">Open ${esc(GAME_NAMES[g])}</button></div>`;
+  if (!a) return html + `<p class="muted">Loading ${esc(GAME_NAMES[g])} cards…</p></div>`;
+  const all = a.user.binders.flatMap((b) => b.slots);
+  const tv = treeValue(a, all);
+  html += `<p class="muted">${plural(all.reduce((x, y) => x + y.qty, 0), "card")} in ${plural(a.user.binders.length, "binder")}${tv ? ` · <span class="ok">${tv}</span>` : ""}</p>`;
+  for (const b of a.user.binders) {
+    const rows = [...b.slots].sort((x, y) => x.pos - y.pos), bv = treeValue(a, rows), lim = t.lim?.[b.id] || 200;
+    html += `<section class="tbinder"><div class="row tbhead"><div class="grow"><b>${esc(b.name)}</b>${b.trade ? ` <span class="chip">Trade</span>` : ""}<div class="small muted">${plural(rows.reduce((x, y) => x + y.qty, 0), "card")}${bv ? ` · <span class="ok">${bv}</span>` : ""}</div></div>
+      <button class="btn sec" data-act="treeOpenBinder" data-g="${g}" data-id="${b.id}">Open binder</button></div>
+      <div class="tcards">${rows.slice(0, lim).map((r) => {
+        const [e, u] = a.price(r.id), price = S.prefs.priceSrc === "off" ? "" : S.prefs.priceSrc === "tcg" ? money(u, "USD") : money(e, "EUR"), gb = gradeBadge(r);
+        return `<button class="tcard" data-act="treeOpenCard" data-g="${g}" data-b="${b.id}" data-id="${esc(r.id)}"><span class="grow tname">${esc(a.name(r.id))}<span class="small muted"> ${esc(treeSet(g, a, r.id))}</span></span>${gb ? `<span class="gbadge">${esc(gb)}</span>` : ""}<span class="tq">×${r.qty}</span><span class="tp small">${price}</span></button>`;
+      }).join("") || `<p class="small muted tpad">This binder is empty.</p>`}</div>
+      ${rows.length > lim ? `<button class="btn sec mt8" data-act="treeMore" data-id="${b.id}">Show more (${rows.length - lim} left)</button>` : ""}</section>`;
+  }
+  return html + `<p class="small muted home-note">Tap a card to open it in its binder.</p></div>`;
 }
 /** The short set and number shown after a card's name in the tree. */
 function treeSet(g, a, id) {
@@ -365,9 +367,11 @@ function treeSet(g, a, id) {
   return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code; // Sorcery numbers its sets, so its set names read better
 }
 const TREE_ACTIONS = {
-  openTree: () => { closeMenu(); S.home = "tree"; S.treeSaved = null; render(); loadTreeSaved(); },
+  openTree: () => { closeMenu(); S.home = "tree"; S.tree = { g: null }; S.treeSaved = null; render(); loadTreeSaved(); },
   treeBack: () => { S.home = true; render(); loadHomeCounts(); },
-  treeToggle: (el) => { const o = (S.tree ||= { open: new Set() }).open, k = el.dataset.k; o.has(k) ? o.delete(k) : o.add(k); render(); },
+  treeGame: (el) => { S.tree = { g: el.dataset.g }; render(); },
+  treeAll: () => { S.tree = { g: null }; render(); },
+  treeMore: (el) => { const t = S.tree; t.lim = { ...(t.lim || {}), [el.dataset.id]: (t.lim?.[el.dataset.id] || 200) + 400 }; render(); },
   treeOpenBinder: (el) => { A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
   treeOpenCard: (el) => {
     const g = el.dataset.g, id = el.dataset.id;
@@ -1770,7 +1774,7 @@ history.pushState({ app: 1 }, "");
 window.addEventListener("popstate", () => {
   if (S.menu) closeMenu();
   else if (S.modal) closeModal();
-  else if (S.home === "tree") A.treeBack();
+  else if (S.home === "tree") (S.tree?.g ? A.treeAll : A.treeBack)();
   else if (S.view) A.back();
   else if (S.tab !== "cards") { S.tab = "cards"; render(); }
   else if (HOME_ON && !S.home) { S.home = true; render(); loadHomeCounts(); }
