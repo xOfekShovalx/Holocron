@@ -969,7 +969,11 @@ const curDeck = () => S.user.decks.find((d) => d.id === S.view?.id);
 const A = {
   tab: (el) => { S.backToTree = null; S.tab = el.dataset.tab; S.view = null; render(); },
   // a binder opened from All my binders goes back there
-  back: () => { const g = S.view?.type === "binder" ? S.backToTree : null; S.backToTree = null; S.view = null; if (g) { S.home = "tree"; S.tree = { g }; } render(); },
+  back: () => {
+    const from = S.view?.type === "sync" ? S.syncFrom : null; S.syncFrom = null;
+    if (from) { S.view = null; S.home = from.home; if (from.home === "tree") S.tree = { g: from.g }; render(); if (from.home === "tree") loadTreeSaved(); else loadHomeCounts(); return; }
+    const g = S.view?.type === "binder" ? S.backToTree : null; S.backToTree = null; S.view = null; if (g) { S.home = "tree"; S.tree = { g }; } render();
+  },
   openCollection: () => { S.view = { type: "collection", open: null, lim: 60, anim: true }; render(); },
   collSet: (el) => { const v = S.view; v.open = v.open === el.dataset.s ? null : el.dataset.s; v.lim = 60; render(); },
   collMore: () => { S.view.lim += 120; render(); },
@@ -977,10 +981,11 @@ const A = {
   closeModal,
   menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
-  syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
+  // the sign-in page is a game page, so it has to leave the home page (and All my binders) first; Back returns there
+  syncAskGo: () => { closeModal(); A.openSync(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
   syncAskNever: () => { closeModal(); store.setPref("noAccount", true); toast("You can sign in any time from the gear → Account & sync"); },
-  openSync: () => { closeMenu(); S.view = { type: "sync" }; render(); },
+  openSync: () => { closeMenu(); S.syncFrom = S.home ? { home: S.home, g: S.tree?.g ?? null } : null; S.home = false; S.view = { type: "sync" }; render(); },
   syncIn: async (el) => {
     const email = $("#syEmail").value.trim(), pw = $("#syPw").value;
     if (!email || pw.length < 8) { S.syncMsg = "Enter your email and a password of at least 8 characters."; render(); return; }
