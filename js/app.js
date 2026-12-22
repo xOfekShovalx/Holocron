@@ -197,28 +197,21 @@ const swuPrice = (c) => { const e = S.db.eur(c); return priceTag(e, swuUsd(c), e
 const priceBadge = (text) => (S.prefs.prices ? `<span class="pbadge">${text}</span>` : "");
 
 // images fade in when loaded; foil sweeps start only then
-document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") { e.target.parentElement?.classList.add("ready"); swapFull(e.target); } }, true);
+document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.add("ready"); }, true);
 
 // ------------------------------------------------------------ lighter pictures on a slow connection (every game)
 
 /** The light version of a card picture: Scryfall's own small picture for Magic, otherwise a ~300 px WebP made by wsrv.nl
  * (the image service offline saving already uses). */
 const liteUrl = (u) => (u.includes("cards.scryfall.io/normal/") ? u.replace("/normal/", "/small/") : `https://wsrv.nl/?url=${encodeURIComponent(u)}&w=300&h=300&fit=inside&output=webp&q=70`);
-/** The src attribute(s) for a tile picture: with Lighter pictures first on, the light picture now and the full one in data-full,
- * swapped in as it arrives. Big card-page pictures (play) and One Piece's 200 px tiles stay as they are. */
+/** The src attribute(s) for a tile picture: with Lighter pictures on, only the light picture (Ofek's pick: downloading both was
+ * slower on a hotspot); data-full is the fallback if the light one fails. Card pages (play) and One Piece's 200 px tiles stay full. */
 function picSrc(u, play = false) {
   return S.lite && !play && u && !u.includes("_200w") ? `src="${esc(liteUrl(u))}" data-full="${esc(u)}"` : `src="${esc(u)}"`;
 }
 /** The gear menu item that turns Lighter pictures first on or off (same in every game). */
-const liteItem = () => [S.lite ? "Lighter pictures first: on" : "Lighter pictures first: off", "liteToggle"];
+const liteItem = () => [S.lite ? "Lighter pictures: on" : "Lighter pictures: off", "liteToggle"];
 
-/** A light picture has loaded: fetch the full one in the background and swap it in once it's here. */
-function swapFull(im) {
-  const full = im.dataset.full; if (!full) return;
-  delete im.dataset.full;
-  const big = new Image(); big.decoding = "async"; big.src = full;
-  big.decode().then(() => { if (im.isConnected) im.src = full; }).catch(() => { /* keep the light one */ });
-}
 let liteTimer = null;
 /** If pictures on screen are still loading after a few seconds (or the browser says the link is slow), offer lighter pictures once
  * per visit, in any game (Ofek's choice: a popup, not a hidden setting). */
@@ -239,7 +232,8 @@ function watchSlowPictures() {
 const LITE_ACTIONS = {
   liteYes: () => { S.lite = true; S.liteAsked = true; closeModal(); render(); },
   liteNo: () => { S.lite = false; S.liteAsked = true; closeModal(); },
-  liteToggle: () => { closeMenu(); S.lite = !S.lite; store.setPref("litePics", S.lite); render(); toast(S.lite ? "Lighter pictures first: on. Full pictures replace them as they arrive." : "Lighter pictures first: off"); },
+  // for this visit only (Ofek: a good connection shouldn't keep getting lighter pictures); the next start is full again
+  liteToggle: () => { closeMenu(); S.lite = !S.lite; S.liteAsked = true; render(); toast(S.lite ? "Lighter pictures for this visit. Open a card to see its full picture." : "Full pictures"); },
 };
 document.addEventListener("error", (e) => {
   const im = e.target; if (im.tagName !== "IMG") return;
@@ -1325,9 +1319,9 @@ MODALS.treePick = () => `<h2>Which game do you play?</h2>
   <div class="gpick">${HOME_GAMES.map((h) => `<button class="btn sec" data-act="treePickGo" data-g="${h.g}">${esc(GAME_FULL[h.g])}</button>`).join("")}</div>
   <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button></div>`;
 MODALS.liteAsk = () => `<h2>Your connection looks slow</h2>
-  <p>Card pictures are taking a while to load. Show lighter pictures first? They're about a tenth of the size, and each one is swapped for the full picture as soon as it arrives.</p>
+  <p>Card pictures are taking a while to load. Show lighter pictures for this visit? They're a fraction of the size; open a card to see its full picture.</p>
   <div class="actions"><button class="btn sec" data-act="liteNo">Keep full pictures</button><button class="btn" data-act="liteYes">Use lighter pictures</button></div>
-  <p class="small muted center mt8">You can turn this on or off any time in the gear menu, under Lighter pictures first.</p>`;
+  <p class="small muted center mt8">You can switch any time in the gear menu, under Lighter pictures.</p>`;
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
   <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
@@ -1901,7 +1895,7 @@ async function start() {
     S.prefs.rVisual = !!(await store.getPref("rVisual"));
     S.prefs.oVisual = !!(await store.getPref("oVisual"));
     S.prefs.treeView = (await store.getPref("treeView")) || "binders";
-    if (await store.getPref("litePics")) S.lite = true; // "Lighter pictures first" turned on in the gear menu stays on
+    store.setPref("litePics", null).catch(() => {}); // lighter pictures no longer carry over to the next visit
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {

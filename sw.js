@@ -12,7 +12,14 @@ const SAVED = "collector-saved-v1"; // "Save for offline" copies: never trimmed,
 const MAX_IMAGES = 3000;
 const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmodee.net", "legendstory-production-s3-public.s3.amazonaws.com", "tcgplayer-cdn.tcgplayer.com"]);
 // Sorcery pictures: the separate picture site, on this site's own host
-const isPicture = (url) => IMG_HOSTS.has(url.hostname) || (url.origin === self.location.origin && url.pathname.startsWith("/collector-sorcery-images/img/"));
+const isPicture = (url) => IMG_HOSTS.has(url.hostname) || url.hostname === "wsrv.nl" || (url.origin === self.location.origin && url.pathname.startsWith("/collector-sorcery-images/img/"));
+// A light picture (Lighter pictures: Scryfall's small one, or a wsrv.nl copy) whose full picture is already saved shows the full one,
+// so nothing already downloaded is fetched again.
+function fullOf(url) {
+  if (url.hostname === "cards.scryfall.io" && url.pathname.startsWith("/small/")) return url.origin + url.pathname.replace("/small/", "/normal/");
+  if (url.hostname === "wsrv.nl") return url.searchParams.get("url");
+  return null;
+}
 const SHELL = ["./", "index.html", "css/app.css", "js/boot.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "js/search.js", "js/graded.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png", "icons/stars.svg"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
@@ -82,6 +89,11 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(caches.open(IMG_CACHE).then(async (c) => {
       const hit = (await caches.open(SAVED).then((s) => s.match(e.request, { ignoreVary: true }))) || (await c.match(e.request, { ignoreVary: true }));
       if (hit) return hit;
+      const full = fullOf(url);
+      if (full) {
+        const big = (await caches.open(SAVED).then((s) => s.match(full, { ignoreVary: true, ignoreSearch: true }))) || (await c.match(full, { ignoreVary: true, ignoreSearch: true }));
+        if (big) return big;
+      }
       const r = await fetch(e.request);
       if (r.ok || r.type === "opaque") {
         c.put(e.request, r.clone()).then(() => { if (Math.random() < 0.05) trimImages(); }).catch(() => trimImages());
