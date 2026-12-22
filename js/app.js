@@ -364,7 +364,7 @@ function viewTree() {
 function treeSet(g, a, id) {
   if (g === "swu") { const c = S.db.byId.get(id); return c ? `${c.set} ${c.number}${c.variant && c.variant !== "Normal" ? " · " + c.variant : ""}` : ""; }
   const code = a.setOf(id) || "";
-  return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code; // Sorcery numbers its sets, so its set names read better
+  return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code.toUpperCase(); // Sorcery numbers its sets, so its set names read better
 }
 const TREE_ACTIONS = {
   openTree: () => { closeMenu(); S.home = "tree"; S.tree = { g: null }; S.treeSaved = null; render(); loadTreeSaved(); },
