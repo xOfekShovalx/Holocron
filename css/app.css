@@ -306,10 +306,10 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 .home-wrap{padding:6px 12px 24px;max-width:900px;width:100%;margin:0 auto}
 .home-q{color:var(--dim);margin:4px 2px 12px;font-size:15px}
 .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (min-width:700px) and (orientation:landscape){.home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:700px) and (orientation:landscape){.home-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .home-tile{position:relative;display:block;aspect-ratio:.72;border-radius:16px;overflow:hidden;border:1px solid #ffffff1f;padding:0;text-align:left;color:#fff;cursor:pointer}
 .home-tile.last{border:3px solid var(--pri)}
-.ht-swu{background:#0b1220}.ht-mtg{background:#1a120c}.ht-fab{background:#160d0e}.ht-sor{background:#14110b}.ht-sorcery{background:#14110b}
+.ht-swu{background:#0b1220}.ht-mtg{background:#1a120c}.ht-fab{background:#160d0e}.ht-sor{background:#14110b}.ht-sorcery{background:#14110b}.ht-onepiece{background:#0e1420}
 .home-pic{position:absolute;inset:0}
 .home-pic img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block;opacity:0;transition:opacity .25s;transform:scale(1.07)}
 .home-pic.ready img{opacity:1}
@@ -332,7 +332,9 @@ body.home .gname,body.home .top-actions{visibility:hidden}
 body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var(--safe-b))}
 @media (max-width:699px),(orientation:portrait){
   .home-wrap{flex:1;display:flex;flex-direction:column;width:100%;padding:4px 0 8px}
-  .home-grid{flex:1;grid-template-rows:repeat(2,minmax(230px,1fr))}
+  .home-grid{flex:1;grid-template-rows:repeat(3,minmax(190px,1fr))}
+  /* five games: two rows of two, then the fifth tile centred on its own row */
+  .home-tile:last-child:nth-child(odd){grid-column:1/-1;justify-self:center;width:calc(50% - 6px)}
   .home-tile{aspect-ratio:auto}
   /* the tiles are taller than a card here, so filling them cut off the card's sides: the picture keeps the tile's full width
      from the top instead, zoomed only past the rim, and the caption covers what is left below */
@@ -341,7 +343,7 @@ body.home #main{display:flex;flex-direction:column;padding-bottom:calc(8px + var
 }
 /* computers (mouse, wide landscape screen): the four game tiles grow to fill the screen height; phones and iPads keep the layout above */
 @media (min-width:700px) and (orientation:landscape) and (hover:hover) and (pointer:fine){
-  .home-wrap{max-width:min(100%,calc((100dvh - 330px) * .72 * 4 + 60px));margin:auto}
+  .home-wrap{max-width:min(100%,calc((100dvh - 330px) * .72 * 5 + 80px));margin:auto}
   /* game picker on a computer: The Collector title centred and bigger at the top */
   body.home #top h1{display:flex;justify-content:center}
   body.home #top{padding-top:calc(18px + var(--safe-t))}
@@ -382,6 +384,7 @@ html.framed body>:not(.framed-msg){display:none!important}
 body.mtg{--glow:#9a5a1e55;--glow2:#5a2a1244;--lth1:#86532a;--lth2:#2c180b;--stitch:#e6b77e8c;--navglow:#e3b86a59}
 body.fnb{--glow:#8a1e2a55;--glow2:#4a1a3a44;--lth1:#742a30;--lth2:#2a0d10;--stitch:#eba7a08c;--navglow:#e8a85c59}
 body.sor{--glow:#1f5f6a55;--glow2:#5a4a1e44;--lth1:#6f5d34;--lth2:#2a2112;--stitch:#e2cc8e8c;--navglow:#d9a44159}
+body.opc{--glow:#b8282855;--glow2:#1e4a8a44;--lth1:#7a2a24;--lth2:#2a0f0d;--stitch:#f0c27a8c;--navglow:#e0463a59}
 body{background:radial-gradient(130% 55% at 50% -8%,var(--glow),transparent 72%),radial-gradient(90% 45% at 100% 105%,var(--glow2),transparent 70%),var(--bg)}
 body.home{background:url(../icons/stars.svg) 0 0/640px 640px,radial-gradient(130% 60% at 50% -10%,#2c4a9a73,transparent 72%),radial-gradient(90% 50% at 100% 105%,#3a238066,transparent 70%),var(--bg)}
 .filters{background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -395,7 +398,7 @@ body.home{background:url(../icons/stars.svg) 0 0/640px 640px,radial-gradient(130
 /* header: the game's logo (its name shows if the logo can't load) */
 .gname{display:flex;align-items:center;gap:6px}
 .gname .glogo{display:block;height:24px;width:auto;max-width:110px;object-fit:contain}
-body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:32px;margin:-4px 0}body:not(.mtg):not(.fnb):not(.sor) .gname .glogo{height:34px;margin:-5px 0}
+body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:32px;margin:-4px 0}body:not(.mtg):not(.fnb):not(.sor):not(.opc) .gname .glogo{height:34px;margin:-5px 0}body.opc .gname .glogo{height:30px;margin:-3px 0}
 .gname .gtext{color:var(--pri);font-size:13px}
 .gname .glogo+.gtext{display:none}
 .gname.nologo .glogo{display:none}.gname.nologo .glogo+.gtext{display:inline}
@@ -490,3 +493,12 @@ body.sor .gname .glogo{height:28px;margin:-2px 0}body.fnb .gname .glogo{height:3
 /* Android paints a blue square over anything tapped; the card animations and buttons give their own feedback instead */
 html{-webkit-tap-highlight-color:transparent}
 .btn:active,.icon:active,.txt:active,.chip:active{opacity:.7}
+/* One Piece Card Game: navy and red theme, and its six card colours */
+body.opc{--bg:#0e1420;--s1:#161f30;--s2:#1e2a40;--s3:#2a3854;--line:#33415e;--ink:#eef2fa;--dim:#9fb0cc;--pri:#e0463a;--pri-ink:#fff}
+body.opc .pocket-grid{background:#141c2c}
+body.opc .pocket{border-color:#3a4a6a}
+body.opc .fab{background:#b8322a;color:#fff}
+body.opc .ftag,body.opc .mqty,body.opc .pbadge{background:#0e1420e0}
+body.opc #toast{background:#eef2fa;color:#0e1420}
+.oR{background:#d6332b;color:#fff}.oG{background:#1f9a5a;color:#fff}.oB{background:#2a6fd6;color:#fff}.oP{background:#7d3fb3;color:#fff}.oK{background:#1b1b1f;color:#fff;border-color:#9aa3b5}.oY{background:#e8c22e;color:#2a2205}
+.edot.oK{border-color:#9aa3b5}

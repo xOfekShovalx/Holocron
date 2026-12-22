@@ -66,6 +66,8 @@ jobs:
         run: python3 -I tools/build_fab.py || { echo "::warning::Flesh and Blood data build failed"; mkdir -p fab; }
       - name: Build the Sorcery card data (Sorcery's public API, Cardmarket prices)
         run: python3 -I tools/build_sorcery.py || { echo "::warning::Sorcery data build failed"; mkdir -p sorcery; }
+      - name: Build the One Piece card data (TCGplayer via tcgcsv.com, Cardmarket prices)
+        run: python3 -I tools/build_onepiece.py || { echo "::warning::One Piece data build failed"; mkdir -p onepiece; }
       - name: Fetch the Magic and Sorcery logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile
         # shows the game's written name
@@ -113,7 +115,7 @@ jobs:
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery icons logos media mana aspects symbols _site/
+          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece icons logos media mana aspects symbols _site/
           # a new cache name per deploy, so phones and iPads switch to the new version right away
           sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

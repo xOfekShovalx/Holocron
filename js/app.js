@@ -10,6 +10,7 @@ import { completion, mostValuable, allSlots, byProgress } from "./collection.js"
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
 import { install as installSorcery } from "./sorcery.js";
+import { install as installOnePiece } from "./onepiece.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 
@@ -74,8 +75,9 @@ const S = {
 };
 const isMtg = () => S.game === "mtg";
 /** The other games' modules (Star Wars is built into this file). */
-const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : null);
-const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery" };
+const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : null);
+const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece" };
+const GAME_FULL = { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm", onepiece: "One Piece Card Game" };
 /** The welcome screen: one tile per game, with a well-known card picture and the game's official logo (logos/, Ofek's
  * choice; the written name shows until a logo has loaded, and if it can't). */
 const HOME_GAMES = [
@@ -83,9 +85,10 @@ const HOME_GAMES = [
   { g: "mtg", name: "Magic", sub: "The Gathering", key: "mtg-user", pic: "https://cards.scryfall.io/normal/front/c/4/c4300d24-1cae-4dd5-be7e-38cc677cf5bd.jpg?1783948661", alt: "Sol Ring" },
   { g: "fab", name: "Flesh and Blood", sub: "", key: "fab-user", pic: "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP138.webp", alt: "Dorinthea Ironsong" },
   { g: "sorcery", name: "Sorcery", sub: "Contested Realm", key: "sorcery-user", pic: "https://xofekshovalx.github.io/collector-sorcery-images/img/005-adtonitum-b-s.webp", alt: "Adtonitum" },
+  { g: "onepiece", name: "One Piece", sub: "Card Game", key: "onepiece-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/453505_in_1000x1000.jpg", alt: "Trafalgar Law" },
 ];
 const HOME_ON = true;
-const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b" };
+const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
 
@@ -156,7 +159,7 @@ const priceTag = (eur, usd, approx = false) => {
   return (S.prefs.priceSrc === "tcg" ? u ?? e : e ?? u) ?? "–";
 };
 // ------------------------------------------------------------ binder value history (kept on this device, one entry a day)
-S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {} };
+S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {}, onepiece: {} };
 const today = () => new Date().toLocaleDateString("en-CA");
 function recordValue(game, id, eur, usd) {
   const h = (S.hist[game] ||= {}), list = (h[id] ||= []), d = today(), e = Math.round(eur * 100) / 100, u = Math.round(usd * 100) / 100;
@@ -202,9 +205,10 @@ function render() {
   document.body.classList.toggle("mtg", g === "mtg");
   document.body.classList.toggle("fnb", g === "fab");
   document.body.classList.toggle("sor", g === "sorcery");
+  document.body.classList.toggle("opc", g === "onepiece");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS[g]);
   const gb = $("#gname"); if (gb && gb.dataset.g !== g) { gb.dataset.g = g; setGameButton(gb, g); }
-  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : S.needsSetup || !S.db;
+  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : g === "onepiece" ? !S.o.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
     b.hidden = !!other?.tabs && !other.tabs.includes(b.dataset.tab);
@@ -762,7 +766,7 @@ const A = {
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); },
+  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], ["About and data", "about"]])); },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   syncAskGo: () => { closeModal(); S.view = { type: "sync" }; render(); setTimeout(() => $("#syEmail")?.focus(), 50); },
   syncAskLater: () => closeModal(),
@@ -800,7 +804,7 @@ const A = {
     }
     render();
   },
-  gameMenu: (el) => openMenu(el, Object.entries(GAME_NAMES).map(([k]) => [(k === S.game ? "✓ " : "") + { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm" }[k], "game", `data-g="${k}"`])),
+  gameMenu: (el) => openMenu(el, Object.entries(GAME_NAMES).map(([k]) => [(k === S.game ? "✓ " : "") + GAME_FULL[k], "game", `data-g="${k}"`])),
   game: (el) => {
     const g = el.dataset.g;
     closeMenu();
@@ -1020,7 +1024,7 @@ const PROMPT = {
   renameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
 };
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
-  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood and Sorcery collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
+  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
@@ -1477,7 +1481,7 @@ function viewSync() {
   const st = SY.st, s = st.session;
   const head = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Account &amp; sync</h2></div>`;
   const msg = S.syncMsg ? `<p class="warn">${esc(S.syncMsg)}</p>` : "";
-  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood and Sorcery collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
+  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
       <input type="email" id="syEmail" placeholder="Email" autocomplete="username">
       <input type="password" id="syPw" placeholder="Password (at least 8 characters)" autocomplete="current-password" class="mt6">
       ${msg}<div class="row mt8"><button class="btn" data-act="syncIn" data-mode="in">Sign in</button><button class="btn sec" data-act="syncIn" data-mode="up">Create account</button></div></div>
@@ -1492,7 +1496,7 @@ function viewSync() {
   }
   return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>. Sync is on.</p>
       <p class="muted">${st.busy ? "Syncing…" : st.error ? `<span class="bad">Last sync failed: ${esc(st.error)}</span>` : st.last ? `Last synced ${esc(store.fmtTime(st.last))}` : "Not synced yet"}</p>
-      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"}</p>
+      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"} · One Piece: ${st.state.onepiece?.dirty ? "changes waiting" : "up to date"}</p>
       ${msg}<div class="row mt8"><button class="btn" data-act="syncNow">Sync now</button><button class="txt" data-act="syncOut">Sign out</button></div></div>
     <p class="small">Changes sync a few seconds after you make them, and when you open the app. If two devices change the same binder or deck while apart, the one syncing last keeps its version, and the other is kept under Backup &amp; restore → Earlier versions.</p>`;
 }
@@ -1503,6 +1507,7 @@ const SY = installSync({
     if (game === "swu") { if (S.db) { S.user = resortAll(decodeUser(text)); S.needsSetup = false; render(); } }
     else if (game === "fab") FB.reload(text);
     else if (game === "sorcery") SO.reload(text);
+    else if (game === "onepiece") OP.reload(text);
     else M.reload(text);
   },
 });
@@ -1528,6 +1533,11 @@ const SO = installSorcery({ S, signedIn: () => { try { return !!SY.st.session; }
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
+// ------------------------------------------------------------ One Piece side
+
+const OP = installOnePiece({ S, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
+Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ start
 
 async function fetchJson(path) {
@@ -1540,7 +1550,7 @@ async function start() {
   // the site opens on the welcome screen: one tile per game, the last one used marked
   // (for now only with ?home in the address, as a preview, until Ofek has seen it)
   S.home = HOME_ON;
-  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery") S.game = g; } catch { /* optional */ }
+  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g; } catch { /* optional */ }
   render();
   loadHomeCounts();
   try {
@@ -1560,14 +1570,14 @@ async function start() {
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";
     if (S.db) S.db.priceSrc = S.prefs.priceSrc;
-    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {} };
+    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
     S.prefs.mVisual = !!(await store.getPref("mVisual"));
     S.prefs.fVisual = !!(await store.getPref("fVisual"));
     S.prefs.rVisual = !!(await store.getPref("rVisual"));
-    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery") S.game = g;
+    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {
     // re-apply each binder's sort, so a changed sort rule takes effect on saved binders

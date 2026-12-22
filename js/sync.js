@@ -7,8 +7,8 @@
 
 export const SUPABASE_URL = "https://qvxkdcnnrhdkjqzrlobg.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_9Y6pjOHEkOp8cKzwHHFRgQ_294xQRDv"; // publishable: meant to be in the app
-const GAMES = ["swu", "mtg", "fab", "sorcery"];
-const KEYS = { swu: "user", mtg: "mtg-user", fab: "fab-user", sorcery: "sorcery-user" }; // where each game's data is stored locally
+const GAMES = ["swu", "mtg", "fab", "sorcery", "onepiece"];
+const KEYS = { swu: "user", mtg: "mtg-user", fab: "fab-user", sorcery: "sorcery-user", onepiece: "onepiece-user" }; // where each game's data is stored locally
 const ROUNDS = 600000, OLD_ROUNDS = 310000; // envelope v2 and v1
 
 const te = new TextEncoder(), td = new TextDecoder();
@@ -29,7 +29,7 @@ export function mergeTexts(localText, remoteText, prefer = "local") {
 }
 
 export function install({ store, toast, onRemote, render }) {
-  const st = { session: null, key: null, state: { swu: { version: 0, dirty: false }, mtg: { version: 0, dirty: false }, fab: { version: 0, dirty: false }, sorcery: { version: 0, dirty: false } }, busy: false, last: null, error: null, hasRemote: null };
+  const st = { session: null, key: null, state: { swu: { version: 0, dirty: false }, mtg: { version: 0, dirty: false }, fab: { version: 0, dirty: false }, sorcery: { version: 0, dirty: false }, onepiece: { version: 0, dirty: false } }, busy: false, last: null, error: null, hasRemote: null };
 
   // ---------------------------------------------------------- HTTP
   async function api(path, { method = "GET", body, auth = true, headers = {} } = {}) {
@@ -139,7 +139,7 @@ export function install({ store, toast, onRemote, render }) {
   async function signIn(email, password) {
     const s = await api("/auth/v1/token?grant_type=password", { method: "POST", auth: false, body: { email, password } });
     await keepSession(s);
-    st.state = { swu: { version: 0, dirty: true }, mtg: { version: 0, dirty: true }, fab: { version: 0, dirty: true }, sorcery: { version: 0, dirty: true } }; // first sync on this device merges
+    st.state = { swu: { version: 0, dirty: true }, mtg: { version: 0, dirty: true }, fab: { version: 0, dirty: true }, sorcery: { version: 0, dirty: true }, onepiece: { version: 0, dirty: true } }; // first sync on this device merges
     await saveState();
     const rows = await api(`/rest/v1/sync_blobs?user_id=eq.${st.session.user.id}&select=game`);
     st.hasRemote = rows.length > 0;

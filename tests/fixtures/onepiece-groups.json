@@ -1,0 +1,25 @@
+[
+ {"group": {"groupId": 3188, "name": "OP01: Romance Dawn", "abbreviation": "OP01", "publishedOn": "2022-12-02T00:00:00"},
+  "products": [
+   {"productId": 453505, "name": "Trafalgar Law (002)", "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/453505_200w.jpg", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"L"},{"name":"Number","value":"OP01-002"},{"name":"Description","value":"[Activate: Main] [Once Per Turn] <br>You may return 1 of your Characters to the owner&#39;s hand."},{"name":"Color","value":"Green;Red"},{"name":"CardType","value":"Leader"},{"name":"Life","value":"4"},{"name":"Power","value":"5000"},{"name":"Subtypes","value":"Heart Pirates;Supernovas"},{"name":"Attribute","value":"Slash"}]},
+   {"productId": 453506, "name": "Monkey.D.Luffy (003) (Parallel)", "imageUrl": "x", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"L"},{"name":"Number","value":"OP01-003"},{"name":"Description","value":"Text"},{"name":"Color","value":"Green;Red"},{"name":"CardType","value":"Leader"},{"name":"Life","value":"4"},{"name":"Power","value":"5000"},{"name":"Subtypes","value":"Straw Hat Crew;Supernovas"},{"name":"Attribute","value":"Strike"}]},
+   {"productId": 453507, "name": "Monkey.D.Luffy (003)", "imageUrl": "x", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"L"},{"name":"Number","value":"OP01-003"},{"name":"Description","value":"Text"},{"name":"Color","value":"Green;Red"},{"name":"CardType","value":"Leader"},{"name":"Life","value":"4"},{"name":"Power","value":"5000"},{"name":"Subtypes","value":"Straw Hat Crew;Supernovas"},{"name":"Attribute","value":"Strike"}]},
+   {"productId": 453600, "name": "Roronoa Zoro", "imageUrl": "x", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"SR"},{"name":"Number","value":"OP01-025"},{"name":"Description","value":"[Rush]"},{"name":"Color","value":"Red"},{"name":"CardType","value":"Character"},{"name":"Cost","value":"3"},{"name":"Power","value":"5000"},{"name":"Subtypes","value":"Supernovas;Straw Hat Crew"},{"name":"Attribute","value":"Slash"}]},
+   {"productId": 453601, "name": "Nami", "imageUrl": "x", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"R"},{"name":"Number","value":"OP01-016"},{"name":"Description","value":"[On Play] Look at 5 cards."},{"name":"Color","value":"Red"},{"name":"CardType","value":"Character"},{"name":"Cost","value":"1"},{"name":"Power","value":"2000"},{"name":"Counterplus","value":"1000"},{"name":"Subtypes","value":"Straw Hat Crew"},{"name":"Attribute","value":"Special"}]},
+   {"productId": 450085, "name": "Romance Dawn - Booster Pack", "imageUrl": "x", "imageCount": 1, "extendedData": []}
+  ],
+  "prices": [{"productId": 453505, "marketPrice": 1.5, "subTypeName": "Normal"}, {"productId": 453506, "marketPrice": 30.25, "subTypeName": "Foil"}, {"productId": 453600, "marketPrice": 4.1, "subTypeName": "Foil"}, {"productId": 453600, "marketPrice": 0.9, "subTypeName": "Normal"}]},
+ {"group": {"groupId": 17675, "name": "One Piece Promotion Cards", "abbreviation": "OP-PR", "publishedOn": "2023-01-01T00:00:00"},
+  "products": [
+   {"productId": 470000, "name": "Roronoa Zoro (OP01-025) (Pre-Release)", "imageUrl": "x", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"P"},{"name":"Number","value":"OP01-025"},{"name":"Description","value":"[Rush]"},{"name":"Color","value":"Red"},{"name":"CardType","value":"Character"},{"name":"Cost","value":"3"},{"name":"Power","value":"5000"}]},
+   {"productId": 470001, "name": "DON!! Card (Gold)", "imageUrl": "x", "imageCount": 1,
+    "extendedData": [{"name":"Rarity","value":"DON!!"},{"name":"CardType","value":"DON!!"}]}
+  ],
+  "prices": []}
+]

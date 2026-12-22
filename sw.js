@@ -1,6 +1,6 @@
 // Offline support.
 // - The app itself (shell) is cached per version and replaced when a new version is published.
-// - Card data (data/, mtg/, fab/ and sorcery/) is network-first, so the daily update arrives, with the saved copy used
+// - Card data (data/, mtg/, fab/, sorcery/ and onepiece/) is network-first, so the daily update arrives, with the saved copy used
 //   offline. It lives in its own cache that survives app updates.
 // - Card pictures (SWU-DB, Scryfall, Flesh and Blood's picture server, official site) are kept once seen and shown from the saved copy, so
 //   binders and decks still have their pictures without a connection. Up to MAX_IMAGES, oldest dropped first.
@@ -9,10 +9,10 @@ const DATA_CACHE = "collector-data-v1";
 const IMG_CACHE = "collector-img-v1";
 const SAVED = "collector-saved-v1"; // "Save for offline" copies: never trimmed, written by the page (offline.js)
 const MAX_IMAGES = 3000;
-const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmodee.net", "legendstory-production-s3-public.s3.amazonaws.com"]);
+const IMG_HOSTS = new Set(["cdn.swu-db.com", "cards.scryfall.io", "cdn.svc.asmodee.net", "legendstory-production-s3-public.s3.amazonaws.com", "tcgplayer-cdn.tcgplayer.com"]);
 // Sorcery pictures: the separate picture site, on this site's own host
 const isPicture = (url) => IMG_HOSTS.has(url.hostname) || (url.origin === self.location.origin && url.pathname.startsWith("/collector-sorcery-images/img/"));
-const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png", "icons/stars.svg"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);
@@ -72,7 +72,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return; // other sites (sync) go straight to the network
   // the opening video goes straight to the network: browsers ask for videos in parts, which a saved copy can't answer
   if (e.request.headers.has("range") || url.pathname.endsWith(".mp4")) return;
-  const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/");
+  const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/") || url.pathname.includes("/onepiece/");
   if (isData) {
     e.respondWith(fetch(e.request).then((r) => {
       if (r.ok && e.request.cache !== "no-store") { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(e.request, packed(copy))).catch(() => {}); }
