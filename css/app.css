@@ -502,3 +502,16 @@ body.opc .ftag,body.opc .mqty,body.opc .pbadge{background:#0e1420e0}
 body.opc #toast{background:#eef2fa;color:#0e1420}
 .oR{background:#d6332b;color:#fff}.oG{background:#1f9a5a;color:#fff}.oB{background:#2a6fd6;color:#fff}.oP{background:#7d3fb3;color:#fff}.oK{background:#1b1b1f;color:#fff;border-color:#9aa3b5}.oY{background:#e8c22e;color:#2a2205}
 .edot.oK{border-color:#9aa3b5}
+/* One Piece colour hexagons: the mark from a card's lower-left corner, a slice per colour */
+.ohex{display:inline-block;width:11px;height:11px;vertical-align:-1px}
+.ohw{display:inline-flex;margin-left:1px;vertical-align:-1px}
+.ohex .hR{fill:#d6332b}.ohex .hG{fill:#1f9a5a}.ohex .hB{fill:#2a6fd6}.ohex .hP{fill:#7d3fb3}.ohex .hK{fill:#1b1b1f}.ohex .hY{fill:#e8c22e}.ohex .hN{fill:#6b7385}
+.ohex .hedge{fill:none;stroke:#e9edf5;stroke-width:1.4;stroke-linejoin:round}
+.chip .ohex{width:13px;height:13px;vertical-align:-2px}
+.mcol:has(>.ohex){background:none;border:0;border-radius:0;padding:0;line-height:0;filter:drop-shadow(0 1px 1px #0009)}
+.mcol>.ohex{width:100%;height:100%}
+.mcol.on:has(>.ohex){box-shadow:none;filter:drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 1.5px var(--ink))}
+/* One Piece attribute filter: Bandai's round icons, the name if a picture is missing */
+.oattrs .mcol.oat{background:#151826;border:2px solid #3a4256}
+.oattrs .mcol.oat:not(.noimg):has(>img){background:none;border:0;padding:0}
+.oattrs .mcol.oat.noimg{width:auto;border-radius:17px;padding:0 10px;font-size:12px}

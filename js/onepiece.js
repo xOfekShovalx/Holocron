@@ -3,7 +3,7 @@
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
-  OnePieceDb, COLOURS, COLOUR_ORDER, RARITY_NAMES, SORT_MODES, group, coloursExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
+  OnePieceDb, COLOURS, COLOUR_ORDER, ATTRIBUTES, hex, RARITY_NAMES, SORT_MODES, group, coloursExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeOnePiece, decodeOnePiece, checkOnePiece, importOnePieceCollection,
   DECK_SIZE, COPIES, DON_DECK, FORMATS, formatOf, fitsLeader, deckCounts, deckIssues, uncheckedBlocks, deckNeeds, deckText, importOnePieceDeck,
 } from "./onepiece-logic.js";
@@ -16,10 +16,12 @@ const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="n
 
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
-  const O = (S.o = { db: null, user: null, err: null, loading: false, cards: { q: "", cols: [], type: "", rarity: "", set: "", owned: false, limit: 60 } });
+  const O = (S.o = { db: null, user: null, err: null, loading: false, cards: { q: "", cols: [], attrs: [], type: "", rarity: "", set: "", owned: false, limit: 60 } });
 
   /** One row of colour circles; several can be picked, and a card has to have exactly those colours. */
-  const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${COLOUR_ORDER.map((k) => `<button class="mcol o${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${COLOURS[k]}" aria-label="${COLOURS[k]}" aria-pressed="${on.includes(k)}"></button>`).join("")}</div>`;
+  /** Bandai's attribute icons (fetched into opattr/ when the site deploys); the name shows if a picture is missing. */
+  const attrFilter = (on, act, cls = "my6") => `<div class="manas oattrs ${cls}" role="group" aria-label="Attributes">${ATTRIBUTES.map((a) => `<button class="mcol oat ${on.includes(a) ? "on" : ""}" data-act="${act}" data-k="${a}" title="${a}" aria-label="${a}" aria-pressed="${on.includes(a)}"><img src="opattr/${a.toLowerCase()}.png" alt=""><span class="mk">${a}</span></button>`).join("")}</div>`;
+  const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${COLOUR_ORDER.map((k) => `<button class="mcol o${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${COLOURS[k]}" aria-label="${COLOURS[k]}" aria-pressed="${on.includes(k)}">${hex(k)}</button>`).join("")}</div>`;
   const toggle = (a, k) => { const i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); };
 
   // ---------------------------------------------------------- data
@@ -97,8 +99,8 @@ export function install(x) {
   /** Value in one currency (0 euros, 1 dollars), for the value history, which keeps both. */
   const valueIn = (slots, i) => slots.reduce((a, s) => a + (O.db.price(s.id)[i] || 0) * s.qty, 0);
   const value = (slots) => slots.reduce((a, s) => a + (pv(s.id) || 0) * s.qty, 0);
-  /** Small coloured dots for the card's colours. */
-  const dots = (c) => (c?.colours ? " " + [...c.colours].map((k) => `<span class="edot o${k}" title="${COLOURS[k]}"></span>`).join("") : "");
+  /** The card's colours as one hexagon, like the mark in a card's lower-left corner: split into a slice per colour. */
+  const dots = (c) => (c?.colours ? ` <span class="ohw" title="${[...c.colours].map((k) => COLOURS[k]).join(" / ")}">${hex(c.colours)}</span>` : "");
   const setName = (p) => O.db.set.get(p.set)?.name || p.set;
   const label = (p) => [setName(p), p.version || "Regular", p.foil ? "Foil" : "", p.rarity].filter(Boolean).join(" · ");
   const stats = (c) => [c.leader && c.life != null ? `life ${c.life}` : "", c.cost != null && !c.leader ? `cost ${c.cost}` : "", c.power != null ? `power ${c.power}` : "", c.counter ? `counter +${c.counter}` : "", c.attribute].filter(Boolean).join(" · ");
@@ -116,7 +118,7 @@ export function install(x) {
     const f = O.cards, own = ownedByCard(O.user, O.db);
     let list = O.db.cards.filter((c) => cardMatches(c, f, own, O.db));
     // while filtering: leaders first (like Star Wars leaders and bases), then cheapest first; a search keeps its name ranking first
-    const byCost = !!(f.cols.length || f.type || f.rarity || f.set || f.owned), costKey = (c) => [c.leader ? 0 : c.don ? 2 : 1, c.leader ? 0 : c.cost ?? 99];
+    const byCost = !!(f.cols.length || f.attrs.length || f.type || f.rarity || f.set || f.owned), costKey = (c) => [c.leader ? 0 : c.don ? 2 : 1, c.leader ? 0 : c.cost ?? 99];
     const q = f.q.trim().toLowerCase();
     if (q || byCost) {
       const rank = (c) => !q ? 0 : (c.lname === q || c.lnum === q ? 0 : c.lname.startsWith(q) || c.lnum.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
@@ -126,6 +128,7 @@ export function install(x) {
     return `<div class="filters">
         <input type="search" placeholder="Search name, number, type or text" value="${esc(f.q)}" data-input="opCardsQ" autocomplete="off">
         ${colourFilter(f.cols, "opCol", "mt6")}
+        ${attrFilter(f.attrs, "opAttr", "mt6")}
         <div class="row mt6">
           <select data-change="opType" aria-label="Type"><option value="">All types</option>${O.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
           <select data-change="opRarity" aria-label="Rarity"><option value="">All rarities</option>${O.db.rarities.map((k) => `<option value="${esc(k)}" ${f.rarity === k ? "selected" : ""}>${esc(RARITY_NAMES[k] ? `${RARITY_NAMES[k]} (${k})` : k)}</option>`).join("")}</select>
@@ -277,7 +280,7 @@ export function install(x) {
       return true;
     });
     const search = O.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and leaders" value="${esc(f.q)}" data-input="opDecksQ" autocomplete="off"><button class="txt" data-act="opDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="opDeckStatus" data-k="${k}">${v}</button>`).join("")}${COLOUR_ORDER.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="opDeckTag" data-k="${k}"><span class="edot o${k}"></span> ${COLOURS[k]}</button>`).join("")}</div>` : ""}
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="opDeckStatus" data-k="${k}">${v}</button>`).join("")}${COLOUR_ORDER.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="opDeckTag" data-k="${k}">${hex(k)} ${COLOURS[k]}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${O.user.decks.length} ${O.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const ld = leaderOf(d), issues = deckIssues(d, O.db).length, miss = missOf(d), { total } = deckCounts(d, O.db);
@@ -490,6 +493,7 @@ export function install(x) {
 
   const actions = {
     opCol: (el) => { toggle(O.cards.cols, el.dataset.k); O.cards.limit = 60; render(); },
+    opAttr: (el) => { toggle(O.cards.attrs, el.dataset.k); O.cards.limit = 60; render(); },
     opBinderCol: (el) => { toggle(S.view.cols || (S.view.cols = []), el.dataset.k); render(); },
     opOwned: () => { O.cards.owned = !O.cards.owned; O.cards.limit = 60; render(); },
     opMore: () => { O.cards.limit += 120; render(); },

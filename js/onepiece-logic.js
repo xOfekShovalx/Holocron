@@ -71,6 +71,7 @@ export function coloursExactly(c, picked) {
 }
 export function cardMatches(c, f, owned, db) {
   if (f.cols?.length && !coloursExactly(c, f.cols)) return false;
+  if (f.attrs?.length && !c.attribute.split("/").some((a) => f.attrs.includes(a.trim()))) return false;
   if (f.type && c.type !== f.type) return false;
   if (f.rarity && !c.prints.some((p) => p.rarity === f.rarity)) return false;
   if (f.set && !c.prints.some((p) => p.set === f.set)) return false;
@@ -373,4 +374,39 @@ export function importOnePieceDeck(text, db, parseCsv = null) {
   out.unmatched = r.unmatched;
   take(r.add);
   return out;
+}
+
+/** The five attributes, in Bandai's own order (its icon files ico_type01 to 05). A card can have two ("Slash/Strike"). */
+export const ATTRIBUTES = ["Strike", "Slash", "Special", "Ranged", "Wisdom"];
+
+// ------------------------------------------------------------ colour hexagons
+
+/** A One Piece card shows its colours as a hexagon in its lower-left corner, split into a slice per colour. This draws
+ * that mark as a small SVG (no official icon files exist): one slice per colour, the first colour on the left. */
+const HEX_CACHE = new Map();
+export function hex(colours) {
+  const ks = [...(colours || "")].filter((k) => "RGBPKY".includes(k));
+  const id = ks.join("");
+  if (HEX_CACHE.has(id)) return HEX_CACHE.get(id);
+  const cx = 10, cy = 11, R = 10, ap = R * Math.cos(Math.PI / 6);
+  // a point on the hexagon's edge in a direction (degrees, 0 = right, clockwise on screen); flat sides face left and right
+  const at = (deg) => {
+    const phi = (((((deg + 30) % 60) + 60) % 60) - 30) * Math.PI / 180, t = deg * Math.PI / 180, r = ap / Math.cos(phi);
+    return [cx + r * Math.cos(t), cy + r * Math.sin(t)];
+  };
+  const pts = (list) => list.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const corners = [-90, -30, 30, 90, 150, 210].map(at);
+  let body;
+  if (ks.length <= 1) body = `<polygon class="h${ks[0] || "N"}" points="${pts(corners)}"/>`;
+  else {
+    const step = 360 / ks.length, start = 90; // two colours: left half, then right half
+    body = ks.map((k, i) => {
+      const a0 = start + i * step, a1 = a0 + step, mid = [];
+      for (let v = -90; v < 720; v += 60) if (v > a0 && v < a1) mid.push(at(v));
+      return `<polygon class="h${k}" points="${pts([[cx, cy], at(a0), ...mid, at(a1)])}"/>`;
+    }).join("");
+  }
+  const svg = `<svg class="ohex" viewBox="-1 0 22 22" aria-hidden="true" focusable="false">${body}<polygon class="hedge" points="${pts(corners)}"/></svg>`;
+  HEX_CACHE.set(id, svg);
+  return svg;
 }

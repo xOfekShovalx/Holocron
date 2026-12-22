@@ -114,10 +114,21 @@ jobs:
           fi
           rm -f symbology.json
           ls mana | wc -l
+      - name: Fetch the One Piece attribute icons from the official card list
+        # Bandai's icons (Strike, Slash, Special, Ranged, Wisdom) for the Cards filter; a failure here only means the
+        # filter shows the attribute names
+        run: |
+          mkdir -p opattr
+          i=1
+          for a in strike slash special ranged wisdom; do
+            curl -sfL --max-time 30 -o "opattr/$a.png" "https://en.onepiece-cardgame.com/images/cardlist/attribute/ico_type0$i.png" || echo "::warning::One Piece $a icon not fetched"
+            i=$((i+1))
+          done
+          ls -la opattr || true
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece icons logos media mana aspects symbols _site/
+          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece icons logos media mana aspects symbols opattr _site/
           # a new cache name per deploy, so phones and iPads switch to the new version right away
           sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

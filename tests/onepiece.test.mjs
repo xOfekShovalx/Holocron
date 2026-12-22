@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   OnePieceDb, group, coloursExactly, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodeOnePiece, decodeOnePiece,
   importOnePieceCollection, findCard, deckIssues, deckCounts, deckNeeds, deckText, importOnePieceDeck, blockOf, rotatedBlocks, standardProblem,
-  fitsLeader, uncheckedBlocks,
+  fitsLeader, uncheckedBlocks, hex, ATTRIBUTES,
 } from "../js/onepiece-logic.js";
 import { parseCsv } from "../js/logic.js";
 import { install } from "../js/onepiece.js";
@@ -123,4 +123,21 @@ test("foil printings: TCGplayer sells them only as Foil; a product with a Normal
   assert.equal(db.printing("453506").foil, true); // Luffy (Parallel): Foil only
   assert.equal(db.printing("453600").foil, false); // priced as both Normal and Foil
   assert.equal(db.printing("453505").foil, false); // Normal only
+});
+
+test("colour hexagons: one slice per colour, first colour on the left", () => {
+  const one = hex("R"), two = hex("RG");
+  assert.equal((one.match(/class="hR"/g) || []).length, 1);
+  assert.match(two, /class="hR" points="10\.00,11\.00 10\.00,21\.00 1\.34,16\.00 1\.34,6\.00 10\.00,1\.00"/); // left half
+  assert.match(two, /class="hG"/);
+  assert.equal((hex("RGB").match(/<polygon class="h[RGB]"/g) || []).length, 3);
+  assert.doesNotMatch(two, /style=/); // the site's strict CSP allows no inline styles
+});
+
+test("attribute filter: a card with two attributes matches either", () => {
+  assert.deepEqual(ATTRIBUTES, ["Strike", "Slash", "Special", "Ranged", "Wisdom"]);
+  const c = { ...db.cards[0], attribute: "Slash/Strike" };
+  assert.equal(cardMatches(c, { attrs: ["Strike"] }, new Map(), db), true);
+  assert.equal(cardMatches(c, { attrs: ["Wisdom"] }, new Map(), db), false);
+  assert.equal(cardMatches(c, { attrs: [] }, new Map(), db), true);
 });
