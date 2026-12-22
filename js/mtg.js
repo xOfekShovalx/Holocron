@@ -233,21 +233,26 @@ export function install(x) {
 
   // ---------------------------------------------------------- binders
 
-  function tabBinders() {
+  /** The binder covers of the Binders tab; All my binders shows the same ones (act and attrs say what a tap does there). */
+  function binderList(act = "mOpenBinder", attrs = "") {
     const all = M.user.binders.flatMap((b) => b.slots.map((s) => s.id));
     const ready = need(all); // value history only once every price has loaded
-    return `${x.startPanel(M.user, "mWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${M.user.binders.map((b) => {
+    return M.user.binders.map((b) => {
       const [eur, usd] = value(b.slots);
       if (ready) recordValue("mtg", b.id, eur, usd);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, M.db).length / 9));
       const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3);
-      return `<div class="list-item binder-item${coverClass(b)}" data-act="mOpenBinder" data-id="${b.id}">
+      return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
-    }).join("") || `<p class="muted">No binders yet.</p>`}
+    }).join("") || `<p class="muted">No binders yet.</p>`;
+  }
+  function tabBinders() {
+    return `${x.startPanel(M.user, "mWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
     <button class="fab" data-act="mNewBinderMenu">+ New binder</button>`;
   }
+
 
   function viewBinder() {
     const b = M.user.binders.find((x) => x.id === S.view.id);
@@ -993,5 +998,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => M.db.cardOf(id) === c, label: (id) => { const p = M.db.printing(id), f = parseSlot(id).finish; return p ? `${p.setName} ${p.num} · ${FINISH_NAMES[f]}` : id; }, edit: editBinder };
   }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
-  return { resetFilters, grading, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

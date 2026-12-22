@@ -206,7 +206,8 @@ function render() {
   const main = $("#main");
   document.body.classList.toggle("home", !!S.home);
   if (S.home) {
-    for (const c of ["mtg", "fnb", "sor"]) document.body.classList.remove(c);
+    const tg = S.home === "tree" ? S.tree?.g : null; // inside a game's main binder: that game's colours, as on its Binders tab
+    for (const [c, gg] of [["mtg", "mtg"], ["fnb", "fab"], ["sor", "sorcery"], ["opc", "onepiece"]]) document.body.classList.toggle(c, tg === gg);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
     $("#nav").hidden = true;
     const k = S.home === "tree" ? "tree" : "home", keep = main.dataset.key === k ? main.scrollTop : 0;
@@ -346,8 +347,14 @@ function viewTree() {
   if (!n) return html + `<p class="muted">No cards in ${esc(GAME_NAMES[g])} binders yet.</p><button class="btn sec" data-act="pickGame" data-g="${g}">Open ${esc(GAME_NAMES[g])}</button></div>`;
   if (!a) return html + `<p class="muted">Loading ${esc(GAME_NAMES[g])} cards…</p></div>`;
   const all = a.user.binders.flatMap((b) => b.slots);
-  const tv = treeValue(a, all);
-  html += `<p class="muted">${plural(all.reduce((x, y) => x + y.qty, 0), "card")} in ${plural(a.user.binders.length, "binder")}${tv ? ` · <span class="ok">${tv}</span>` : ""}</p>`;
+  const tv = treeValue(a, all), list = S.prefs.treeView === "list";
+  html += `<div class="row wrap tbar"><p class="muted grow m0">${plural(all.reduce((x, y) => x + y.qty, 0), "card")} in ${plural(a.user.binders.length, "binder")}${tv ? ` · <span class="ok">${tv}</span>` : ""}</p>
+    <div class="seg" role="group" aria-label="Show as"><button class="chip ${list ? "" : "on"}" data-act="treeView" data-v="binders" aria-pressed="${!list}">Binders</button><button class="chip ${list ? "on" : ""}" data-act="treeView" data-v="list" aria-pressed="${list}">Card list</button></div></div>`;
+  if (!list) {
+    // the same binder covers as the game's own Binders tab (Ofek's ask); a tap opens that binder in its game
+    const attrs = ` data-g="${g}"`;
+    return html + (g === "swu" ? swuBinderList("treeOpenBinder", attrs) : MODS()[g].binderList("treeOpenBinder", attrs)) + `</div>`;
+  }
   for (const b of a.user.binders) {
     const rows = [...b.slots].sort((x, y) => x.pos - y.pos), bv = treeValue(a, rows), lim = t.lim?.[b.id] || 200;
     html += `<section class="tbinder"><div class="row tbhead"><div class="grow"><b>${esc(b.name)}</b>${b.trade ? ` <span class="chip">Trade</span>` : ""}<div class="small muted">${plural(rows.reduce((x, y) => x + y.qty, 0), "card")}${bv ? ` · <span class="ok">${bv}</span>` : ""}</div></div>
@@ -371,6 +378,7 @@ const TREE_ACTIONS = {
   treeBack: () => { S.home = true; render(); loadHomeCounts(); },
   treeGame: (el) => { S.tree = { g: el.dataset.g }; render(); },
   treeAll: () => { S.tree = { g: null }; render(); },
+  treeView: (el) => { S.prefs.treeView = el.dataset.v === "list" ? "list" : "binders"; store.setPref("treeView", S.prefs.treeView); render(); },
   treeMore: (el) => { const t = S.tree; t.lim = { ...(t.lim || {}), [el.dataset.id]: (t.lim?.[el.dataset.id] || 200) + 400 }; render(); },
   treeOpenBinder: (el) => { A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
   treeOpenCard: (el) => {
@@ -601,17 +609,21 @@ function binderValue(b) {
   return [eur, usd];
 }
 
-function tabBinders() {
-  return `${startPanel(S.user, "swu")}${bindersHead()}${S.user.binders.map((b) => {
+/** The Binders tab's binder covers; All my binders shows the same ones (act and attrs say what a tap does there). */
+function swuBinderList(act = "openBinder", attrs = "") {
+  return S.user.binders.map((b) => {
     const [eur, usd] = binderValue(b);
     recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
     const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
-    return `<div class="list-item binder-item${coverClass(b)}" data-act="openBinder" data-id="${b.id}">
+    return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
       <div class="row w120 bfan">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
       <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
-  }).join("") || `<p class="muted">No binders yet.</p>`}
+  }).join("") || `<p class="muted">No binders yet.</p>`;
+}
+function tabBinders() {
+  return `${startPanel(S.user, "swu")}${bindersHead()}${swuBinderList()}
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
 
@@ -1781,6 +1793,7 @@ async function start() {
     S.prefs.fVisual = !!(await store.getPref("fVisual"));
     S.prefs.rVisual = !!(await store.getPref("rVisual"));
     S.prefs.oVisual = !!(await store.getPref("oVisual"));
+    S.prefs.treeView = (await store.getPref("treeView")) || "binders";
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {

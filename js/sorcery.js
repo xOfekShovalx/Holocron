@@ -207,19 +207,24 @@ export function install(x) {
 
   // ---------------------------------------------------------- binders
 
-  function tabBinders() {
-    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${R.user.binders.map((b) => {
+  /** The binder covers of the Binders tab; All my binders shows the same ones (act and attrs say what a tap does there). */
+  function binderList(act = "soOpenBinder", attrs = "") {
+    return R.user.binders.map((b) => {
       const v = value(b.slots);
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item binder-item${coverClass(b)}" data-act="soOpenBinder" data-id="${b.id}">
+      return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
         <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
-    }).join("") || `<p class="muted">No binders yet.</p>`}
+    }).join("") || `<p class="muted">No binders yet.</p>`;
+  }
+  function tabBinders() {
+    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
     <button class="fab" data-act="soNewBinderMenu">+ New binder</button>`;
   }
+
 
   function viewBinder() {
     const b = R.user.binders.find((y) => y.id === S.view.id);
@@ -796,5 +801,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => R.db.cardOf(id) === c, label: (id) => { const p = R.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
-  return { resetFilters, grading, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

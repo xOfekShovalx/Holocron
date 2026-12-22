@@ -545,3 +545,5 @@ body.opc #toast{background:#eef2fa;color:#0e1420}
 .tree .tp{flex:none;min-width:52px;text-align:right}
 .tree .tpad{padding:6px 2px}
 .startp{margin:8px 0 12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.tree .tbar{margin:6px 0 2px;gap:8px}
+.tree .seg{display:flex;gap:6px}
