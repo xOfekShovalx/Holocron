@@ -70,6 +70,13 @@ export function install(x) {
     try { await store.saveText(KEY, encodeFab(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Data that arrived from another device (sync). */
+  /** Newer card data arrived in the background (the saved copy opened first): swap it in. */
+  async function refreshDb() {
+    if (!F.db) return !F.loading;
+    const [cards, prices] = await Promise.all([fetchJson("fab/cards.json"), fetchJson("fab/prices.json").catch(() => null)]);
+    F.db = new FabDb(cards, prices);
+    return true;
+  }
   function reload(text) { if (F.db) { F.user = resortAll(decodeFab(text)); render(); } else F.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, F.db) })) });
   const target = () => F.user.binders.find((b) => b.id === S.prefs.ftarget) || F.user.binders.find((b) => !b.trade) || F.user.binders[0] || null;
@@ -840,5 +847,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => F.db.cardOf(id) === c, label: (id) => { const p = F.db.printing(id); if (!p) return id; const v = versionLabel(id); return `${F.db.set.get(p.set)?.name || p.set} ${p.id}${v ? " · " + v : ""}`; }, edit: editBinder };
   }
   const resetFilters = () => { F.cards = newCards(); F.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

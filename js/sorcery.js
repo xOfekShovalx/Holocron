@@ -74,6 +74,13 @@ export function install(x) {
     try { await store.saveText(KEY, encodeSorcery(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Data that arrived from another device (sync). */
+  /** Newer card data arrived in the background (the saved copy opened first): swap it in. */
+  async function refreshDb() {
+    if (!R.db) return !R.loading;
+    const [cards, prices] = await Promise.all([fetchJson("sorcery/cards.json"), fetchJson("sorcery/prices.json").catch(() => null)]);
+    R.db = new SorceryDb(cards, prices);
+    return true;
+  }
   function reload(text) { if (R.db) { R.user = resortAll(decodeSorcery(text)); render(); } else R.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, R.db) })) });
   const target = () => R.user.binders.find((b) => b.id === S.prefs.rtarget) || R.user.binders.find((b) => !b.trade) || R.user.binders[0] || null;
@@ -801,5 +808,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => R.db.cardOf(id) === c, label: (id) => { const p = R.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

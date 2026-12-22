@@ -69,6 +69,23 @@ export function install(x) {
     try { await store.saveText(KEY, encodeMtg(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Data that arrived from another device (sync). */
+  /** Newer card data arrived in the background (the saved copy opened first): swap it in. path is the file that changed. */
+  async function refreshDb(path) {
+    if (!M.db) return !M.loading;
+    const set = /mtg\/sets\/([^/]+)\.json$/.exec(path);
+    if (set) {
+      if (!M.db.rows.has(set[1])) return true;
+      const rows = await fetchJson(`mtg/sets/${set[1]}.json`);
+      M.db.rows.set(set[1], new Map(rows.map((r) => [r[0], r])));
+      return true;
+    }
+    const [cards, sets] = await Promise.all([fetchJson("mtg/cards.json"), fetchJson("mtg/sets.json")]);
+    const rows = M.db.rows, db = new MtgDb(cards, sets);
+    db.priceSrc = M.db.priceSrc;
+    for (const [k, v] of rows) if (db.set.has(k)) db.rows.set(k, v); // set printings already loaded stay
+    M.db = db;
+    return true;
+  }
   function reload(text) { if (M.db) { M.user = resortAll(decodeMtg(text)); render(); } else M.user = null; }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, M.db) })) });
 
@@ -1002,5 +1019,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => M.db.cardOf(id) === c, label: (id) => { const p = M.db.printing(id), f = parseSlot(id).finish; return p ? `${p.setName} ${p.num} · ${FINISH_NAMES[f]}` : id; }, edit: editBinder };
   }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
-  return { resetFilters, grading, binderList, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, resortAll, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

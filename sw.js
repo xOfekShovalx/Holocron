@@ -1,7 +1,8 @@
 // Offline support.
 // - The app itself (shell) is cached per version and replaced when a new version is published.
-// - Card data (data/, mtg/, fab/, sorcery/ and onepiece/) is network-first, so the daily update arrives, with the saved copy used
-//   offline. It lives in its own cache that survives app updates.
+// - Card data (data/, mtg/, fab/, sorcery/ and onepiece/) opens from the saved copy at once and is refreshed in the background
+//   (Ofek's choice, for slow train hotspots); when a newer copy arrives the open pages are told, and they swap it in. The first
+//   visit, with nothing saved, waits for the network. It lives in its own cache that survives app updates.
 // - Card pictures (SWU-DB, Scryfall, Flesh and Blood's picture server, official site) are kept once seen and shown from the saved copy, so
 //   binders and decks still have their pictures without a connection. Up to MAX_IMAGES, oldest dropped first.
 const VERSION = "holocron-v1";
@@ -30,10 +31,28 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Card data is kept gzip-compressed (about a third of the size) and unpacked when it's used offline.
+// Card data is kept gzip-compressed (about a third of the size) and unpacked when it's used. x-tag keeps the server's ETag (or
+// Last-Modified), so the background check can ask "changed since?" and usually get a tiny 304 answer.
+const tagOf = (r) => r.headers.get("etag") || r.headers.get("last-modified") || "";
 function packed(r) {
-  if (typeof CompressionStream === "undefined") return r;
-  return new Response(r.body.pipeThrough(new CompressionStream("gzip")), { headers: { "content-type": "application/json", "x-gz": "1" } });
+  const tag = tagOf(r);
+  if (typeof CompressionStream === "undefined") return new Response(r.body, { headers: { "content-type": "application/json", "x-tag": tag } });
+  return new Response(r.body.pipeThrough(new CompressionStream("gzip")), { headers: { "content-type": "application/json", "x-gz": "1", "x-tag": tag } });
+}
+const refreshing = new Map();
+/** Fetches a newer copy of one card data file in the background; if it changed, saves it and tells the open pages. */
+function refreshData(url, tag) {
+  if (refreshing.has(url)) return refreshing.get(url);
+  const p = (async () => {
+    const ask = !tag ? {} : /^(W\/)?"/.test(tag) ? { "if-none-match": tag } : { "if-modified-since": tag };
+    const r = await fetch(url, { cache: "no-store", headers: ask });
+    if (r.status === 304 || !r.ok) return;
+    if (tag && tagOf(r) === tag) return;
+    await (await caches.open(DATA_CACHE)).put(url, packed(r));
+    for (const w of await self.clients.matchAll({ type: "window" })) w.postMessage({ type: "data-updated", path: new URL(url).pathname });
+  })().catch(() => { /* offline or slow: keep the saved copy */ }).finally(() => refreshing.delete(url));
+  refreshing.set(url, p);
+  return p;
 }
 function unpacked(hit) {
   if (!hit || !hit.headers.get("x-gz")) return hit;
@@ -50,6 +69,8 @@ async function trimImages() {
   } catch { /* trimming is best effort */ }
   trimming = false;
 }
+
+const url0 = (u) => u.origin + u.pathname; // a data file's address without ?query
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
@@ -73,7 +94,17 @@ self.addEventListener("fetch", (e) => {
   // the opening video goes straight to the network: browsers ask for videos in parts, which a saved copy can't answer
   if (e.request.headers.has("range") || url.pathname.endsWith(".mp4")) return;
   const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/") || url.pathname.includes("/onepiece/");
-  if (isData) {
+  if (isData && e.request.cache !== "no-store") {
+    // saved copy first (this game's data from the last visit), checked for a newer one in the background
+    const key = url0(url);
+    e.respondWith((async () => {
+      const hit = (await (await caches.open(DATA_CACHE)).match(key)) || (await caches.match(e.request, { ignoreSearch: true }));
+      if (hit) { e.waitUntil(refreshData(key, hit.headers.get("x-tag") || "")); return unpacked(hit); }
+      const r = await fetch(e.request);
+      if (r.ok) { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(key, packed(copy))).catch(() => {}); }
+      return r;
+    })());
+  } else if (isData) {
     e.respondWith(fetch(e.request).then((r) => {
       if (r.ok && e.request.cache !== "no-store") { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(e.request, packed(copy))).catch(() => {}); }
       return r;

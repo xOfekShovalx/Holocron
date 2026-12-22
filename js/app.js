@@ -230,9 +230,11 @@ function watchSlowPictures() {
   liteTimer = setTimeout(() => {
     if (S.home || S.lite != null || S.liteAsked || S.modal) return;
     const vh = innerHeight;
-    const waiting = [...document.querySelectorAll("#main .mimg img, #main .cimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh && !im.complete; }).length;
-    if (slowLink || waiting >= 4) { S.liteAsked = true; S.modal = { kind: "liteAsk" }; renderModal(); }
-  }, slowLink ? 800 : 5000);
+    const seen = [...document.querySelectorAll("#main .mimg img, #main .cimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; });
+    const waiting = seen.filter((im) => !im.complete).length;
+    // half or more of the pictures on screen still loading after 2 seconds (Ofek's pick: 5 seconds was too long)
+    if (slowLink || (waiting >= 2 && waiting * 2 >= seen.length)) { S.liteAsked = true; S.modal = { kind: "liteAsk" }; renderModal(); }
+  }, slowLink ? 800 : 2000);
 }
 const LITE_ACTIONS = {
   liteYes: () => { S.lite = true; S.liteAsked = true; closeModal(); render(); },
@@ -1888,7 +1890,52 @@ window.addEventListener("popstate", () => {
   history.pushState({ app: 1 }, "");
 });
 
+// The site opens from the saved card data; when the service worker has fetched a newer copy it says which file changed, and the
+// game it belongs to swaps the new data in (the collection itself is untouched). Several files usually change together, so wait
+// a moment and do them in one go; a game still loading is tried again a little later.
+const dataPending = new Set();
+let dataTimer = null;
+function dataUpdated(path) {
+  dataPending.add(path);
+  clearTimeout(dataTimer);
+  dataTimer = setTimeout(applyDataUpdates, 1500);
+}
+async function applyDataUpdates(tries = 0) {
+  const paths = [...dataPending]; dataPending.clear();
+  const again = [];
+  let changed = false;
+  const games = new Set(); // one swap per game, except Magic's per-set files
+  for (const p of paths) {
+    const g = /\/mtg\/sets\//.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece)\//) || [])[1];
+    if (!g || games.has(g)) continue;
+    games.add(g);
+    try {
+      let done;
+      if (p.includes("/data/")) done = await refreshSwuDb(p);
+      else if (p.includes("/mtg/")) done = await M.refreshDb(p);
+      else if (p.includes("/fab/")) done = await FB.refreshDb(p);
+      else if (p.includes("/sorcery/")) done = await SO.refreshDb(p);
+      else if (p.includes("/onepiece/")) done = await OP.refreshDb(p);
+      else continue;
+      if (done) changed = true; else again.push(p);
+    } catch { /* keep what's showing */ }
+  }
+  if (again.length && tries < 5) { again.forEach((p) => dataPending.add(p)); dataTimer = setTimeout(() => applyDataUpdates(tries + 1), 2000); }
+  if (changed) { loadHomeCounts(); rerenderKeepFocus(); }
+}
+/** Star Wars: newer card data or prices arrived; starter decks (decks.json) need no swap. */
+async function refreshSwuDb(path) {
+  if (path.endsWith("/decks.json")) return true;
+  if (!S.db) return false;
+  const [cards, products, prices] = await Promise.all(["data/cards.json", "data/cm_products.json", "data/cm_prices.json"].map(fetchJson));
+  const db = new CardDb(cards, products, prices);
+  db.priceSrc = S.db.priceSrc;
+  S.db = db; setCardsCache.clear();
+  return true;
+}
+
 if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "data-updated" && typeof e.data.path === "string") dataUpdated(e.data.path); });
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
   // a new site version installs in the background; switch to it right away (only if no dialog is open)
