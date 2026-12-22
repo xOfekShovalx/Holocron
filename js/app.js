@@ -1578,6 +1578,7 @@ async function start() {
     S.prefs.mVisual = !!(await store.getPref("mVisual"));
     S.prefs.fVisual = !!(await store.getPref("fVisual"));
     S.prefs.rVisual = !!(await store.getPref("rVisual"));
+    S.prefs.oVisual = !!(await store.getPref("oVisual"));
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {

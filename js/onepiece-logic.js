@@ -281,7 +281,9 @@ export function standardProblem(c, day) {
   const b = blockOf(c.number);
   if (b == null || !rotatedBlocks(day).includes(b)) return "";
   const when = ROTATION.find(([, x]) => x === b)?.[0];
-  return `${c.name} (${c.number}) is Block ${b}, out of Standard since ${when}`;
+  const [y, mo, dd] = when.split("-").map(Number);
+  const nice = `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][mo - 1]} ${dd}, ${y}`;
+  return `${c.name} (${c.number}) is Block ${b}, out of Standard since ${nice}`;
 }
 /** Can this card go in a deck with this leader (colours only; type is checked separately)? */
 export const fitsLeader = (c, leader) => !!leader && !!c.colours && [...c.colours].every((k) => leader.colours.includes(k));

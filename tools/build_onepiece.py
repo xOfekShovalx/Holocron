@@ -36,6 +36,8 @@ ALLOWED = {"tcgcsv.com", "downloads.s3.cardmarket.com"}
 UA = {"User-Agent": "TheCollector/1.0 (github.com/xOfekShovalx/Holocron)", "Accept": "application/json"}
 COLOURS = {"Red": "R", "Green": "G", "Blue": "B", "Purple": "P", "Black": "K", "Yellow": "Y"}
 NUMBER = re.compile(r"\b((?:OP|ST|EB|PRB|P)\d{0,2}-\d{3})\b")
+# not playing cards: oversized cards and their certificates (they share a card's number)
+NOT_A_CARD = re.compile(r"oversi[sz]e|jumbo|certificate", re.I)
 # Cardmarket's game number for One Piece is found by matching card numbers and names (the big Magic, Yu-Gi-Oh!,
 # Pokémon, Flesh and Blood, Star Wars and Sorcery catalogues are skipped)
 CM_GAMES = [18] + [g for g in range(2, 31) if g not in (3, 6, 16, 18, 21, 25)]
@@ -72,8 +74,9 @@ def clean_text(s):
 def split_name(raw, number):
     """"Monkey.D.Luffy (003) (Parallel)" -> ("Monkey.D.Luffy", "Parallel"). A bracket holding only the card's own
     number (or its last digits) only tells TCGplayer's same-named cards apart, so it is dropped."""
-    parts = re.findall(r"\(([^()]*)\)", raw or "")
-    name = re.sub(r"\s*\([^()]*\)", "", raw or "").strip()
+    raw = re.sub(r"\s+-\s+(?:OP|ST|EB|PRB|P)\d{0,2}-\d{3}\b", "", raw or "")  # "Kid & Killer - EB01-003"
+    parts = re.findall(r"\(([^()]*)\)", raw)
+    name = re.sub(r"\s*\([^()]*\)", "", raw).strip()
     tail = number.split("-")[-1] if number else ""
     keep = [p.strip() for p in parts if p.strip() and p.strip() != number and not (tail and p.strip() == tail) and not NUMBER.fullmatch(p.strip())]
     return name, " · ".join(keep)
@@ -90,6 +93,7 @@ def set_code(group, used):
 def build(groups):
     """groups: [(group, products)] as tcgcsv.com gives them. -> (sets, cards)."""
     sets, used, by = [], set(), {}
+    skipped, versions, nonum = {}, {}, []
     for g, prods in groups:
         code = set_code(g, used)
         sets.append([code, g.get("name") or code, (g.get("publishedOn") or "")[:10]])
@@ -99,9 +103,15 @@ def build(groups):
             ctype = (ext.get("CardType") or "").strip()
             if not (number or ext.get("Rarity") or ctype):
                 continue  # sealed products (boxes, packs, decks) carry no card details
+            if NOT_A_CARD.search(p.get("name") or ""):
+                skipped["oversized"] = skipped.get("oversized", 0) + 1
+                continue
             name, version = split_name(p.get("name") or "", number)
             if not name:
                 continue
+            versions[version] = versions.get(version, 0) + 1
+            if not number:
+                nonum.append(p.get("name"))
             # DON!! cards share no card number; each art is its own card
             ident = f"DON:{name}:{version}" if ctype.upper().startswith("DON") or not number else number
             c = by.get(ident)
@@ -136,6 +146,9 @@ def build(groups):
         cards.append([c["number"], c["name"], c["type"], c["colours"], c["cost"], c["power"], c["counter"], c["life"],
                       c["attribute"], c["subtypes"], c["text"], c["rarity"], c["rows"]])
     cards.sort(key=lambda c: (c[0] == "", c[0], c[1].lower()))
+    # a short report in the build log, to see what TCGplayer's names hold
+    print(f"  left out: {skipped}; versions: {sorted(versions.items(), key=lambda v: -v[1])[:40]}")
+    print(f"  {len(nonum)} printings without a card number, e.g. {nonum[:15]}")
     return sorted(sets, key=lambda s: s[2], reverse=True), cards
 
 
@@ -261,7 +274,8 @@ def main(src=None):
     nprint = sum(len(c[12]) for c in cards)
     if not src and (len(cards) < 1000 or nprint < 2000):
         raise IOError(f"One Piece data looks incomplete ({len(cards)} cards, {nprint} printings)")
-    usd = tcg_prices(price_lists)
+    keys = {r[0] for c in cards for r in c[12]}
+    usd = {k: v for k, v in tcg_prices(price_lists).items() if k in keys}  # sealed products left out
     prices = {"createdAt": "", "game": None, "matched": 0, "p": {}, "u": usd}
     if not src:
         try:

@@ -1,12 +1,14 @@
-// The Collector: the One Piece Card Game side (cards, binders, backups; decks come in a later round).
+// The Collector: the One Piece Card Game side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything One Piece-specific lives here and in onepiece-logic.js.
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   OnePieceDb, COLOURS, COLOUR_ORDER, RARITY_NAMES, SORT_MODES, group, coloursExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeOnePiece, decodeOnePiece, checkOnePiece, importOnePieceCollection,
+  DECK_SIZE, COPIES, DON_DECK, FORMATS, formatOf, fitsLeader, deckCounts, deckIssues, uncheckedBlocks, deckNeeds, deckText, importOnePieceDeck,
 } from "./onepiece-logic.js";
-import { moveSlot, parseCsv, toCsv, fileName, binderRows, listFile, downloadItems } from "./logic.js";
+import { ONEPIECE_STARTERS } from "./onepiece-starters.js";
+import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "onepiece-user", GAME = "onepiece", BACKUP = "collector-onepiece-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Bandai. ONE PIECE and the ONE PIECE Card Game, their card names and images are property of Eiichiro Oda/Shueisha, Toei Animation and Bandai. Card data and pictures: TCGplayer (via tcgcsv.com). Prices: Cardmarket and TCGplayer.";
@@ -33,6 +35,11 @@ export function install(x) {
     O.user = resortAll(O.user);
     O.loading = false;
     if (O.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(O.notice)}</p>` };
+    // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
+    else if (!O.user.decks.length && !O.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
+      await store.setPref(GAME + "-starters-offered", true);
+      S.modal = { kind: "opWelcome", chosen: new Set(), owned: false };
+    }
     if (S.game === GAME) render();
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOUR", slots: [] }], decks: [] });
@@ -168,6 +175,13 @@ export function install(x) {
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="opAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
+      ${m.deckKey && deck() ? (() => {
+        const cur = O.db.printing(m.deckKey), isLeader = deck().leader === m.deckKey;
+        return `<div class="panel"><b>In this deck${isLeader ? " (leader)" : ""}:</b> ${esc(label(cur))}
+          <div class="row wrap mt6">${sel !== m.deckKey ? `<button class="btn sec" data-act="opDeckUsePrint" data-k="${esc(sel)}">Use the printing shown</button>` : ""}
+          ${isLeader ? "" : `<button class="btn sec" data-act="opDeckRemove">Remove from deck</button>`}</div>
+          <p class="small m4">Tap another printing above to pick it, then "Use the printing shown".</p></div>`;
+      })() : ""}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="opDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/OnePiece/Products/Search?searchString=${encodeURIComponent(c.number || c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
@@ -234,19 +248,182 @@ export function install(x) {
     return html;
   }
 
+
+  // ---------------------------------------------------------- decks (a leader, 50 cards in its colours)
+
+  const deck = () => O.user.decks.find((d) => d.id === S.view?.id);
+  const editDeck = (id, fn) => commit({ ...O.user, decks: O.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
+  const leaderOf = (d) => (d?.leader && O.db.cardOf(d.leader)) || null;
+  const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
+  /** A deck's leader in the deck list: always the card's regular printing. */
+  const plainOf = (id) => { const q = O.db.printing(id); return (q && O.db.printing(q.card.def)) || q; };
+  const plainImg = (id) => { const p = plainOf(id); return img(p ? { ...p, version: "" } : p, p?.card.name || id); };
+  const plainBg = (id) => { const src = O.db.img(plainOf(id)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
+  const TYPE_GROUPS = [["Character", "Characters"], ["Event", "Events"], ["Stage", "Stages"]];
+
+  function tabDecks() {
+    const tip = S.prefs.tipHidden || !O.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
+    const own = ownedByCard(O.user, O.db);
+    const f = O.dq ||= { q: "", tags: new Set(), status: null, filters: false };
+    const tagsOf = (d) => new Set([...(leaderOf(d)?.colours || "")]), missOf = (d) => deckNeeds(d, O.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
+    const filtering = !!(q || f.tags.size || f.status);
+    const shown = O.user.decks.filter((d) => {
+      if (q && ![d.name, leaderOf(d)?.name].some((n) => n && n.toLowerCase().includes(q))) return false;
+      if (f.tags.size) { const t = tagsOf(d); if ([...f.tags].some((k) => !t.has(k))) return false; }
+      if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
+      return true;
+    });
+    const search = O.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and leaders" value="${esc(f.q)}" data-input="opDecksQ" autocomplete="off"><button class="txt" data-act="opDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="opDeckStatus" data-k="${k}">${v}</button>`).join("")}${COLOUR_ORDER.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="opDeckTag" data-k="${k}"><span class="edot o${k}"></span> ${COLOURS[k]}</button>`).join("")}</div>` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${O.user.decks.length} ${O.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
+    return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
+      const ld = leaderOf(d), issues = deckIssues(d, O.db).length, miss = missOf(d), { total } = deckCounts(d, O.db);
+      return `<div class="list-item deck-item" data-act="opOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="opDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+        ${ld ? plainBg(d.leader) : ""}<div class="lead">${ld ? plainImg(d.leader) : `<div class="mimg"><span class="alt">No leader</span></div>`}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].short || FORMATS[formatOf(d)].name)} · ${esc(ld?.name || "No leader yet")}${dots(ld)}</div>
+        <div class="stat">${total}/${DECK_SIZE}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one by choosing a leader, or import a deck list ("4xOP01-016" lines, as most One Piece deck builders copy them).</p>`)}</div>
+    <button class="fab" data-act="opNewDeckMenu">+ New deck</button>`;
+  }
+
+  function viewDeck() {
+    const d = deck();
+    if (!d) { S.view = null; return tabDecks(); }
+    const ld = leaderOf(d), own = ownedByCard(O.user, O.db);
+    const needs = deckNeeds(d, O.db, own), missOf = new Map(needs.map((y) => [y.c.i, y.missing]));
+    const miss = needs.reduce((a, y) => a + y.missing, 0), issues = deckIssues(d, O.db), unchecked = formatOf(d) === "standard" ? uncheckedBlocks(d, O.db) : 0;
+    const rows = Object.entries(d.cards).map(([k, n]) => ({ k, n, c: O.db.cardOf(k) })).filter((y) => y.c).sort((a, b) => (a.c.cost ?? 99) - (b.c.cost ?? 99) || a.c.name.localeCompare(b.c.name) || a.c.number.localeCompare(b.c.number));
+    const groups = [...TYPE_GROUPS.map(([t, g]) => [g, rows.filter((y) => y.c.type === t)]), ["Other", rows.filter((y) => !TYPE_GROUPS.some(([t]) => t === y.c.type))]].filter(([, r]) => r.length);
+    const val = value([...(d.leader ? [{ id: d.leader, qty: 1 }] : []), ...rows.map((y) => ({ id: y.k, qty: y.n }))]);
+    const vis = S.prefs.oVisual, F = FORMATS[formatOf(d)], cnt = deckCounts(d, O.db);
+    const kindLine = TYPE_GROUPS.map(([t, g]) => [g, cnt[t]]).filter(([, n]) => n).map(([g, n]) => `${g} ${n}`).join(" · ");
+    // cost curve (0 to 10+) and the counter values in the deck
+    const curve = Array(11).fill(0), counters = { 1000: 0, 2000: 0 };
+    for (const { c, n } of rows) {
+      if (c.cost != null && Number.isFinite(Number(c.cost))) curve[Math.min(10, Math.max(0, Math.floor(Number(c.cost))))] += n;
+      if (counters[c.counter] != null) counters[c.counter] += n;
+    }
+    const cmax = Math.max(1, ...curve);
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="opDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      <div class="row mt8"><div class="w120" ${ld ? `data-act="opOpenDeckCard" data-k="${esc(d.leader)}"` : ""}>${ld ? slotImg(d.leader) : `<div class="mimg"><span class="alt">No leader</span></div>`}</div>
+        <div class="grow"><div class="muted">${esc(F.name)}${ld ? ` · ${esc(ld.name)}${dots(ld)}` : ""}</div>
+          ${ld ? `<div class="small">${esc(stats(ld))}</div>` : ""}
+          <button class="txt" data-act="opPickLeader">${ld ? "Change leader" : "Choose a leader"}</button>
+          <button class="txt" data-act="opDeckFormat">Change format</button></div></div>
+      <div class="row wrap mt8"><b class="${cnt.total === DECK_SIZE ? "ok" : "warn"}">Deck ${cnt.total}/${DECK_SIZE}</b><span class="muted">plus ${DON_DECK} DON!! cards</span></div>
+      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="opShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="opAddDeckToBinder">+ Add to collection</button></div>
+      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.short || F.name)} rules.</p>`}
+      ${unchecked ? `<p class="small">${plural(unchecked, "card")} from starter decks, extra boosters or promos: check the block number printed in their corner (Standard plays Block 2 and newer until March 31, 2027).</p>` : ""}
+      ${ld ? `<p class="small m4">Leader effects that change deck building aren't checked.</p>` : ""}
+      ${rows.length ? `<p class="stat">${esc(kindLine)}${counters[1000] || counters[2000] ? ` · Counter +1000: ${counters[1000]} · +2000: ${counters[2000]}` : ""}</p>
+      <div class="muted">Cost curve</div>
+      <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / cmax) * 80)}"></div>${i === 10 ? "10+" : i}</div>`).join("")}</div>` : ""}
+      <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="opDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="opDeckVisual" data-v="1">Visual</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="opDeckAdd">+ Add cards</button></div>
+      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
+        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="opOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+        : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="opOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)} <span class="set">${esc(c.number)}${c.cost != null ? ` · ${c.cost}` : ""}</span>${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${S.prefs.prices ? `<span class="rprice">${one(k)}</span>` : ""}
+          <button class="icon" data-act="opDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="opDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a deck list from the Decks tab.</p>`}`;
+  }
+
+  /** Search for a deck: leaders, or cards in the leader's colours. */
+  function modalPick(m) {
+    const q = (m.q || "").trim().toLowerCase();
+    const d = O.user.decks.find((y) => y.id === m.deckId), ld = leaderOf(d);
+    const cols = m.cols || [];
+    const ok = m.mode === "leader" ? (c) => c.leader : (c) => !c.leader && !c.don && (!ld || fitsLeader(c, ld)) && (!m.type || c.type === m.type);
+    const rank = (c) => (c.lname === q || c.lnum === q ? 0 : c.lname.startsWith(q) || c.lnum.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+    const list = O.db.cards.filter((c) => ok(c) && coloursExactly(c, cols) && (!q || c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q) || (m.mode !== "leader" && c.ltext.includes(q))))
+      .map((c) => [rank(c), c.cost ?? 99, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, m.mode === "leader" ? 200 : 80).map((y) => y[2]);
+    const inDeck = (c) => (d ? Object.entries(d.cards).filter(([k]) => O.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0) : 0);
+    const title = m.mode === "leader" ? "Choose a leader" : "Add cards";
+    const hint = m.mode === "leader" ? "Every deck has one leader; its colours decide which cards can go in." : `Tap a card to add one. Up to ${COPIES} of each card number${ld ? `, in the leader's colours (${[...ld.colours].map((k) => COLOURS[k]).join(", ")})` : ""}.`;
+    return `<h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p>
+      <input type="search" id="opPickQ" placeholder="Search name, number, type${m.mode !== "leader" ? " or text" : ""}" value="${esc(m.q || "")}" data-input="opPickQ" autocomplete="off">
+      ${colourFilter(cols, "opPickCol", "mt6")}
+      ${m.mode !== "leader" ? `<div class="chips mt6">${[["", "All"], ["Character", "Characters"], ["Event", "Events"], ["Stage", "Stages"]].map(([t, n]) => `<button class="chip ${(m.type || "") === t ? "on" : ""}" data-act="opPickType" data-t="${t}">${n}</button>`).join("")}</div>` : ""}
+      <div class="${m.mode === "leader" ? "grid mt8" : "mt8"}">${list.map((c) => m.mode === "leader"
+        ? `<div class="tile" data-act="opPickGo" data-c="${c.i}"><div class="rel">${cardImg(c)}</div><div class="nm">${esc(c.name)}${dots(c)}</div></div>`
+        : `<div class="drow" data-act="opPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)} <span class="set">${esc([c.number, c.type, c.cost != null ? "cost " + c.cost : "", c.counter ? "+" + c.counter : ""].filter(Boolean).join(" · "))}</span></span>${inDeck(c) ? `<b>${inDeck(c)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
+  }
+
+  function modalDeckImport(m) {
+    const r = m.result, ld = r?.leader && O.db.cardOf(r.leader);
+    const count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
+    return `<h2>Import a deck</h2>
+      <p class="muted">Paste a deck list or choose a file: lines like "4xOP01-016" or "4 Nami", as most One Piece deck builders and simulators copy them, or The Collector's own .txt, .csv and .json downloads. The leader is found by its card.</p>
+      <textarea id="importText" placeholder="1xOP01-001&#10;4xOP01-016&#10;4xOP01-025">${esc(m.paste || "")}</textarea>
+      <div class="row mt6"><button class="btn sec" data-act="opDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="opDeckFile"></label></div>
+      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+      ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · leader: ${ld ? esc(ld.name) : `<span class="warn">none found (choose it after importing)</span>`}
+          ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
+        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || r.name || ld?.name || "Imported deck")}" class="mt8">
+        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="opDeckImportGo">Create deck</button></div>`
+      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+  }
+
+  function modalMissing(m) {
+    const d = O.user.decks.find((y) => y.id === m.deckId);
+    const list = deckNeeds(d, O.db, ownedByCard(O.user, O.db)).filter((y) => y.missing).sort((a, b) => a.c.number.localeCompare(b.c.number));
+    return `<h2>Missing cards (${list.reduce((a, y) => a + y.missing, 0)})</h2><p class="muted">Any printing you own of the same card number counts.</p>
+      ${list.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="opOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(y.c.number)}</span></span></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="opCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
+  /** First visit: pick starting decks, and whether you own their cards. */
+  function modalWelcome(m) {
+    const rows = ONEPIECE_STARTERS.map((st) => { const r = importOnePieceDeck(st.list, O.db, parseCsv); return { st, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
+    return `<h2>Starting decks</h2>
+      <p class="muted">Want to begin with a ready-made One Piece deck? You can also add it later from Decks, + New deck, Starting decks.</p>
+      ${rows.map(({ st, r, n }) => `<label class="pick"><input type="checkbox" data-act="opWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
+        <div class="lead">${r.leader ? slotImg(r.leader) : ""}</div>
+        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+      <label class="switch"><input type="checkbox" data-act="opWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+        <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="opWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
+  }
+
+  // ---------------------------------------------------------- shop
+
+  /** Cards missing to build all the chosen decks at the same time (any printing you own counts). */
+  function shopNeeds(decks) {
+    const own = ownedByCard(O.user, O.db), by = new Map();
+    for (const d of decks) for (const y of deckNeeds(d, O.db, new Map())) { const e = by.get(y.c.i) || { c: y.c, key: y.key, n: 0 }; e.n += y.n; by.set(y.c.i, e); }
+    return [...by.values()].map((e) => { const o = Math.min(e.n, own.get(e.c.i) || 0); return { ...e, owned: o, missing: e.n - o }; })
+      .filter((e) => e.missing).sort((a, b) => a.c.number.localeCompare(b.c.number));
+  }
+
+  function tabShop() {
+    if (!O.shop) O.shop = new Set(O.user.decks.map((d) => d.id));
+    const decks = O.user.decks.filter((d) => O.shop.has(d.id)), needs = shopNeeds(decks);
+    const tot = (i) => needs.reduce((a, y) => a + (O.db.price(y.key)[i] || 0) * y.missing, 0);
+    return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing you own counts.</p>
+      ${O.user.decks.length ? `<div class="chips">${O.user.decks.map((d) => `<button class="chip ${O.shop.has(d.id) ? "on" : ""}" data-act="opShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
+      <div class="panel"><b>${plural(needs.reduce((a, y) => a + y.missing, 0), "card")} · ~${fmt(tot(usd() ? 1 : 0))}</b>
+        <div class="small">${usd() ? "TCGplayer" : "Cardmarket"} prices of the printing each deck uses. Shipping not included.</div>
+        <div class="row mt10"><button class="btn grow" data-act="opCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/OnePiece/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
+      ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="opOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(y.c.number)}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span><span class="p"><b>${one(y.key)}</b></span></div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+  }
+
   // ---------------------------------------------------------- backup page
 
   function viewBackup() {
     const v = S.view;
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button><h2 class="m0">One Piece backup &amp; restore</h2></div>
       <div class="panel"><h3 class="mt0">Export backup</h3>
-        <p class="muted">Saves your One Piece binders to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
+        <p class="muted">Saves your One Piece binders and decks to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
         <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
         <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
         <p class="muted" id="pwmsg"></p>
         <button class="btn" data-act="opExport" id="expbtn">Export backup</button></div>
       <div class="panel"><h3 class="mt0">Import backup</h3>
-        <p class="muted">Replaces your One Piece binders with the backup. Your current data is kept as an earlier version first.</p>
+        <p class="muted">Replaces your One Piece binders and decks with the backup. Your current data is kept as an earlier version first.</p>
         <label class="btn sec u-if">Choose backup file<input type="file" accept=".json,application/json,text/plain" hidden data-change="opBackupFile"></label>
         ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
           <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
@@ -272,16 +449,20 @@ export function install(x) {
   function main() {
     if (O.err) return `<p class="loading">${esc(O.err)}</p>`;
     if (!O.db || !O.user) { load(); return `<p class="loading">Loading One Piece cards…</p>`; }
-    if (S.view) return ({ binder: viewBinder, backup: viewBackup }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders }[S.tab] || tabCards)();
+    if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
   const modals = {
     opDetail: modalDetail,
+    opWelcome: modalWelcome,
+    opPick: modalPick,
+    opDeckImport: modalDeckImport,
+    opMissing: modalMissing,
     opImport: (m) => x.importModal(m, "One Piece", "opImportFile", "opImportPaste", "opImportTarget", "opImportGo", O.user.binders,
       "CSV with a header (quantity and a name or card number column, and optionally set and version), JSON (a list of name or number, quantity), The Collector's own .txt, .csv and .json downloads, or a text list like \"4 OP01-016\", \"4x OP01-016\" or \"1 Monkey.D.Luffy (003) (Parallel)\"."),
-    opBackupPreview: (m) => `<h2>Replace your One Piece data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}.</p>
-      <p class="muted">Now you have ${O.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
+    opBackupPreview: (m) => `<h2>Replace your One Piece data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}, and ${m.s.decks} decks.</p>
+      <p class="muted">Now you have ${O.user.binders.length} binders and ${O.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${plural(m.s.unknown, "card")} aren't in the card data yet; they'll show once the data has them.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="opBackupReplace">Replace</button></div>`,
   };
@@ -334,6 +515,11 @@ export function install(x) {
     opDl: (el) => {
       closeMenu();
       const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      if (w === "deck") {
+        const d = deck();
+        return download(...listFile(f, d.name, { game: "One Piece Card Game", type: "deck", name: d.name, format: FORMATS[formatOf(d)]?.name },
+          deckRows([["Leader", d.leader ? { [d.leader]: 1 } : {}], ["Deck", d.cards]], opRow)));
+      }
       const bs = w === "all" ? O.user.binders : [binder()];
       download(...listFile(f, w === "all" ? `onepiece-collection-${date}` : bs[0].name, { game: "One Piece Card Game", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, opRow, w === "all")));
     },
@@ -372,6 +558,112 @@ export function install(x) {
     opBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "opRenameBinder" }; renderModal(); },
     opBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "opDeleteBinder" }; renderModal(); },
 
+
+    opDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "opDeckMenu"], ...downloadItems("opDl", 'data-w="deck"', [["Deck builder list, 4xOP01-016 (.txt)", "opDeckDownload"]])]),
+    opDeckFilters: () => { O.dq.filters = !O.dq.filters; render(); },
+    opDeckStatus: (el) => { O.dq.status = O.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
+    opDeckTag: (el) => { const t = O.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
+    opNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Standard deck", "opNewDeck", 'data-f="standard"'], ["New Extra Regulation deck", "opNewDeck", 'data-f="extra"'], ["Starting decks ›", "opStarterMenu"], ["Import a deck list", "opDeckImportOpen"]]),
+    opStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "opNewDeckMenu"], ...ONEPIECE_STARTERS.map((st) => [st.name, "opStarter", `data-id="${st.id}"`])]),
+    opWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
+    opWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
+    opWelcomeGo: async () => {
+      const m = S.modal; if (!m.chosen.size) return;
+      closeModal();
+      const b = ensureBinder();
+      let user = { ...O.user, decks: [...O.user.decks] }, added = 0;
+      for (const st of ONEPIECE_STARTERS.filter((y) => m.chosen.has(y.id))) {
+        const r = importOnePieceDeck(st.list, O.db, parseCsv);
+        const d = { id: newId(), name: st.name.slice(0, 60), format: "standard", leader: r.leader, cards: r.cards };
+        user.decks.push(d);
+        if (m.owned) for (const [k, n] of [[d.leader, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, O.db); added += n; }
+      }
+      await commit(user, "add starting decks");
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${plural(added, "card")} to ${b.name}` : ""}.`);
+    },
+    opStarter: (el) => {
+      closeMenu();
+      const st = ONEPIECE_STARTERS.find((y) => y.id === el.dataset.id); if (!st) return;
+      if (O.user.decks.some((d) => d.name === st.name.slice(0, 60))) { S.modal = { kind: "confirm", title: `Add ${st.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "opStarterGo", sid: st.id }; renderModal(); return; }
+      confirms.opStarterGo({ sid: st.id });
+    },
+    opNewDeck: (el) => { closeMenu(); S.modal = { kind: "opPick", mode: "leader", q: "", create: true, format: FORMATS[el?.dataset?.f] ? el.dataset.f : "standard" }; renderModal(); },
+    opDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "opSetFormat", `data-f="${k}"`])),
+    opSetFormat: (el) => { closeMenu(); if (FORMATS[el.dataset.f]) editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
+    opDeckImportOpen: () => { closeMenu(); S.modal = { kind: "opDeckImport" }; renderModal(); $("#importText")?.focus(); },
+    opDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
+    opDeckImportGo: async () => {
+      const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
+      const d = { id: newId(), name: name.slice(0, 60), format: r.format || "standard", leader: r.leader, cards: r.cards };
+      closeModal();
+      await commit({ ...O.user, decks: [d, ...O.user.decks] }, "import deck");
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    opOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+    opOpenDeckCard: (el) => { const k = el.dataset.k, c = O.db.cardOf(k); if (!c) return; S.modal = { kind: "opDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
+    opShopDeck: (el) => { const id = Number(el.dataset.id); O.shop.has(id) ? O.shop.delete(id) : O.shop.add(id); render(); },
+    opCopyWants: () => copy(shopNeeds(O.user.decks.filter((d) => O.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name} (${y.c.number})`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons."),
+    opPickLeader: () => { S.modal = { kind: "opPick", mode: "leader", q: "", deckId: S.view.id }; renderModal(); },
+    opDeckAdd: () => { S.modal = { kind: "opPick", mode: "card", q: "", deckId: S.view.id }; renderModal(); $("#opPickQ")?.focus(); },
+    opPickCol: (el) => { toggle(S.modal.cols || (S.modal.cols = []), el.dataset.k); renderModal(); },
+    opPickType: (el) => { S.modal.type = el.dataset.t || ""; renderModal(); },
+    opPickGo: async (el) => {
+      const m = S.modal, c = O.db.cards[Number(el.dataset.c)], k = c.def;
+      if (m.create) {
+        const d = { id: newId(), name: c.name.slice(0, 60), format: m.format || "standard", leader: k, cards: {} };
+        closeModal(); await commit({ ...O.user, decks: [d, ...O.user.decks] });
+        S.view = { type: "deck", id: d.id }; render(); return;
+      }
+      const id = m.deckId;
+      if (m.mode === "leader") { closeModal(); await editDeck(id, (d) => ({ ...d, leader: k })); return; }
+      const d = O.user.decks.find((y) => y.id === id);
+      const have = Object.entries(d.cards).filter(([kk]) => O.db.cardOf(kk)?.i === c.i);
+      const n = have.reduce((a, [, x]) => a + x, 0);
+      if (n >= COPIES) { toast(`${c.name} (${c.number}): at most ${COPIES} copies`); return; }
+      const into = have[0]?.[0] || k;
+      await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [into]: (y.cards[into] || 0) + 1 } }));
+      toast(`Added ${c.name} · deck ${deckCounts(O.user.decks.find((y) => y.id === id), O.db).total}/${DECK_SIZE}`);
+      renderModal(); $("#opPickQ")?.focus();
+    },
+    opDeckCount: (el) => {
+      const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = O.db.cardOf(k);
+      const total = Object.entries(d.cards).filter(([kk]) => O.db.cardOf(kk)?.i === c.i).reduce((a, [, n]) => a + n, 0);
+      if (dd > 0 && total >= COPIES) { toast(`At most ${COPIES} copies of ${c.number}`); return; }
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
+    },
+    opDeckUsePrint: (el) => {
+      const from = S.modal.deckKey, to = el.dataset.k;
+      S.modal.deckKey = to; S.modal.key = to;
+      editDeck(S.view.id, (y) => {
+        if (y.leader === from) return { ...y, leader: to };
+        const cards = { ...y.cards }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...y, cards };
+      });
+      toast("The deck now uses this printing"); renderModal();
+    },
+    opDeckRemove: () => { const k = S.modal.deckKey; closeModal(); editDeck(S.view.id, (y) => { const cards = { ...y.cards }; delete cards[k]; return { ...y, cards }; }); },
+    opDeckVisual: (el) => { S.prefs.oVisual = el.dataset.v === "1"; store.setPref("oVisual", S.prefs.oVisual); render(); },
+    opShowMissing: () => { S.modal = { kind: "opMissing", deckId: S.view.id }; renderModal(); },
+    opCopyMissing: () => {
+      const d = O.user.decks.find((y) => y.id === S.modal.deckId);
+      copy(deckNeeds(d, O.db, ownedByCard(O.user, O.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name} (${y.c.number})`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
+    },
+    opAddDeckToBinder: async () => {
+      const d = deck(), need = deckNeeds(d, O.db, ownedByCard(O.user, O.db)).filter((y) => y.missing);
+      if (!need.length) { toast("You already own every card in this deck"); return; }
+      const b = ensureBinder();
+      let user = O.user;
+      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, O.db);
+      await commit(user, "add deck to collection");
+      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
+    },
+    opDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list (4xOP01-016)", "opDeckCopy"], ["Download ›", "opDeckDlMenu"], ["Save for offline", "opDeckOffline"], ["Rename", "opDeckRename"], ["Delete deck", "opDeckDelete"]]),
+    opDeckCopy: () => { closeMenu(); copy(deckText(deck(), O.db), "Deck list copied"); },
+    opDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, O.db) + "\n", "text/plain"); },
+    opDeckOffline: () => { closeMenu(); const d = deck(); offline.open(opSpec(`onepiece:deck:${d.id}`, d.name, [d.leader, ...Object.keys(d.cards)].filter(Boolean))); },
+    opDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "opRenameDeck" }; renderModal(); },
+    opDeleteDeckNow: (el) => { const d = O.user.decks.find((y) => y.id === Number(el.dataset.id)); if (!d) return; confirms.opDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
+    opDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = O.user.decks.find((y) => y.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "opDeleteDeck" }; renderModal(); },
+
     opMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "opOpenBackup"], ["About and data", "opAbout"]]),
     opOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     opAbout: () => {
@@ -405,22 +697,45 @@ export function install(x) {
   const prompts = {
     opCreateBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "COLOUR", slots: [] }; commit({ ...O.user, binders: [...O.user.binders, b] }); },
     opRenameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
+    opRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
+    opStarterGo: async (m) => {
+      const st = ONEPIECE_STARTERS.find((y) => y.id === m.sid); if (!st) return;
+      const r = importOnePieceDeck(st.list, O.db, parseCsv);
+      const d = { id: newId(), name: st.name.slice(0, 60), format: "standard", leader: r.leader, cards: r.cards };
+      await commit({ ...O.user, decks: [d, ...O.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${st.name}. ${st.source}.`);
+    },
+    opDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...O.user, decks: O.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     opDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...O.user, binders: O.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     opRestoreGo: async (m) => { try { await commit(resortAll(decodeOnePiece(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    opDecksQ: (v) => { O.dq.q = v; x.rerenderKeepFocus(); },
+    opPickQ: (v) => { S.modal.q = v; renderModal(); },
     opPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     opCardsQ: (v) => { O.cards.q = v; O.cards.limit = 60; x.rerenderKeepFocus(); },
     opBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
   };
+  function readDeck(text) {
+    try { S.modal.result = importOnePieceDeck(text, O.db, parseCsv); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
   function readImport(text) {
     try { S.modal.result = importOnePieceCollection(text, O.db, parseCsv); S.modal.error = null; }
     catch (e) { S.modal.result = null; S.modal.error = e.message; }
     renderModal();
   }
   const changes = {
+    opDeckFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 2e6) { S.modal.error = "That file is too big for a deck list"; renderModal(); return; }
+      S.modal.paste = await f.text(); readDeck(S.modal.paste);
+    },
     opImportFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
@@ -459,5 +774,5 @@ export function install(x) {
     sets: O.db.sets, setOf: (id) => O.db.printing(id)?.set || "", name: (id) => O.db.cardOf(id)?.name || id, price: (id) => O.db.price(id),
     prints: () => (printsMemo?.db === O.db ? printsMemo.list : (printsMemo = { db: O.db, list: O.db.cards.flatMap((c) => c.prints.map((p) => ({ id: p.key, set: p.set, card: c.i, main: p.key === c.def }))) }).list),
   };
-  return { collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { collection, reload, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
