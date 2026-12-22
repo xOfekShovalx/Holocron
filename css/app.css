@@ -562,6 +562,7 @@ body.pkm #toast{background:#f2f5fc;color:#0f1a33}
 /* Pokémon energy discs (drawn for The Collector): a colour per type with a simple white mark */
 .pen{display:inline-block;width:14px;height:14px;vertical-align:-2px}
 .pen .pm{fill:#fff;fill-opacity:.92}
+.pen circle{stroke:#ffffff55;stroke-width:1}
 .pen .peG{fill:#3f9a3a}.pen .peR{fill:#e0442a}.pen .peW{fill:#2f86d8}.pen .peL{fill:#f2c618}.pen .peP{fill:#9a4ab8}.pen .peF{fill:#b8622c}
 .pen .peD{fill:#2c3a40}.pen .peM{fill:#8a96a4}.pen .peY{fill:#e45aa6}.pen .peN{fill:#b8962e}.pen .peC{fill:#d8d4c8}
 .pen .peL+.pm,.pen .peC+.pm{fill:#3a2e08;fill-opacity:.85}

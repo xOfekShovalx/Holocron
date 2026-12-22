@@ -27,6 +27,7 @@ test("card data: versions, keys, pictures, prices", () => {
   const combee = card("Combee");
   assert.deepEqual(db.printingKeys(combee), ["me06-006~n", "me06-006~r"]);
   assert.equal(combee.def, "me06-006~n"); // the plain copy, not the reverse holo
+  assert.equal(zard.def, "base1-4~h.u"); // Base Set first, its Unlimited copy counts as plain
   assert.ok(!db.printing("me06-006~n").foil && db.printing("me06-006~r").foil);
   assert.equal(db.printing("me06-006~n").mark, "J");
   assert.ok(db.marks.includes("J"));

@@ -40,7 +40,7 @@ export class PokemonDb {
       c.lnums = [];
       for (const [set, local, rarity, mark, pic, versions] of rows) {
         const s = this.set.get(set);
-        const pr = { set, local, rarity: rarity || "", mark: mark || "", pic: !!pic, card: c, keys: [] };
+        const pr = { set, local, rarity: rarity || "", mark: /^[A-Z]$/i.test(mark || "") ? mark.toUpperCase() : "", pic: !!pic, card: c, keys: [] };
         c.printings.push(pr);
         c.lnums.push(`${set}-${local}`.toLowerCase(), `${s?.abbr || ""} ${local}`.toLowerCase().trim());
         for (const [code, vname] of versions) {
@@ -50,7 +50,7 @@ export class PokemonDb {
           this.keyCard.set(p.key, p);
         }
         if (rarity) rarities.add(rarity);
-        if (mark) marks.add(mark);
+        if (pr.mark) marks.add(pr.mark);
       }
       if (sub) subs.add(sub);
       c.lother = c.lnums.join(" ");
@@ -76,7 +76,8 @@ export class PokemonDb {
   }
   /** Higher is a better default picture: has a picture, not a reverse holo or stamped copy, its first printing. */
   score(p) {
-    const plain = /^(n|h)$/.test(p.vcode) ? 8 : /^(n|h)\./.test(p.vcode) ? 4 : 0;
+    // plain Normal or Holo copies first ("Unlimited" and copyright-line copies count as plain), then stamped ones
+    const plain = /^(n|h)(\.(u|c99))*$/.test(p.vcode) ? 8 : /^(n|h)\./.test(p.vcode) ? 4 : 0;
     return (p.pic ? 32 : 0) + plain + (p.rarity === "Promo" ? 0 : 2) - (this.set.get(p.set)?.order || 0) / 1000;
   }
   /** TCGdex's picture server: the 600 px picture (Lighter pictures asks for the 245 px one instead). */
