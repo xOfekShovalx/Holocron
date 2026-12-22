@@ -74,7 +74,7 @@ jobs:
         run: |
           set -o pipefail
           if git clone -q --depth 1 --filter=blob:none --sparse https://github.com/tcgdex/cards-database.git /tmp/tcgdex \
-             && git -C /tmp/tcgdex sparse-checkout set --no-cone /data/ \
+             && git -C /tmp/tcgdex sparse-checkout set --no-cone /data/ /meta/legals.ts \
              && node tools/tcgdex_dump.mjs /tmp/tcgdex /tmp/tcgdex-en.json \
              && python3 -I tools/build_pokemon.py /tmp/tcgdex-en.json; then echo "Pokémon data built"
           else echo "::warning::Pokémon data build failed"; mkdir -p pokemon; fi

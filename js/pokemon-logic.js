@@ -29,6 +29,7 @@ export class PokemonDb {
     this.priceDate = prices?.createdAt || "";
     this.keyCard = new Map();
     this.hasText = false;
+    this.legal = json.legal || null; // Standard and Expanded lists (TCGdex, from pokemon.com)
     const rarities = new Set(), subs = new Set(), marks = new Set();
     this.cards = json.cards.map((a, i) => {
       const [name, kind, types, hp, sub, suffix, evolves, rows] = a;
@@ -253,8 +254,10 @@ export function findPrinting(db, set, number) {
 }
 /** The card a name names: the newest card with that name, or null. */
 export function findCard(db, name) {
-  const n = String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
-  return (n && index(db).names.get(n)) || null;
+  const n = String(name || "").replace(/\{([A-Z])\}/g, (_, t) => TYPES[t] || t).replace(/\s+/g, " ").trim().toLowerCase();
+  if (!n) return null;
+  const names = index(db).names, e = /^(basic )?(\w+) energy$/.exec(n);
+  return names.get(n) || (e && names.get(e[1] ? `${e[2]} energy` : `basic ${e[2]} energy`)) || null;
 }
 /** A copy's key in a printing: the named version (Reverse Holo, 1st Edition…) or the plain one. */
 function versionKey(db, pr, version) {
@@ -273,7 +276,7 @@ const PROMO_ALIASES = { "pr-sv": "svp", "pr-sw": "swshp", "pr-sm": "smp", "pr-xy
  * "1 Charizard BS 4 (1st Edition Holo)" or a name alone. */
 export function parsePokemonLine(line, db) {
   const m = /^(\d+)\s*x?\s+(.+)$/i.exec(line) || /^(\d+)x(.+)$/i.exec(line) || [null, "1", line];
-  let rest = m[2].trim(), version = "";
+  let rest = m[2].trim().replace(/\{([A-Z])\}/g, (_, t) => TYPES[t] || t), version = "";
   const vm = /\s*\(([^()]*(?:holo|edition|normal|reverse|shadowless|unlimited|stamp|staff|prerelease|jumbo)[^()]*)\)\s*$/i.exec(rest);
   if (vm) { version = vm[1]; rest = rest.slice(0, vm.index).trim(); }
   const n = Math.max(1, Math.min(999, parseInt(m[1], 10) || 1));
@@ -284,7 +287,8 @@ export function parsePokemonLine(line, db) {
   if (tail) {
     const code = tail[2].toLowerCase();
     pr = findPrinting(db, PROMO_ALIASES[code] || code, tail[3]);
-    if (pr && (!tail[1] || pr.card.lname === tail[1].toLowerCase().trim() || pr.card.lname.startsWith(tail[1].toLowerCase().trim().slice(0, 4)))) return { n, pr, version, label: m[2] };
+    const nm = (y) => y.toLowerCase().trim().replace(/^basic (?=\w+ energy$)/, "");
+    if (pr && (!tail[1] || nm(pr.card.lname) === nm(tail[1]) || pr.card.lname.startsWith(tail[1].toLowerCase().trim().slice(0, 4)))) return { n, pr, version, label: m[2] };
     // a set and number that name another card: go by the name
     const c = tail[1] && findCard(db, tail[1]);
     if (c) return { n, pr: newestPrinting(db, c), version, label: m[2] };
@@ -346,4 +350,116 @@ export function liveLine(db, key, n) {
   const p = db.printing(key); if (!p) return null;
   const s = db.set.get(p.set);
   return `${n} ${p.card.name} ${(s?.abbr || p.set).toUpperCase().replace(/\s+/g, "")} ${normNum(p.local).toUpperCase()}`;
+}
+
+// ---------------------------------------------------------------- decks
+// A deck is 60 cards, at most 4 with the same name (basic Energy any number), at most 1 ACE SPEC and 1 Radiant Pokémon,
+// one of each Prism Star (◇) card, and at least one Basic Pokémon. Standard and Expanded follow the lists TCGdex keeps
+// from pokemon.com (regulation marks for Standard; series and the banned card list for Expanded), sent in cards.json.
+export const DECK_SIZE = 60, COPIES = 4;
+export const FORMATS = { standard: { name: "Standard" }, expanded: { name: "Expanded" } };
+export const formatOf = (d) => (FORMATS[d?.format] ? d.format : "standard");
+/** The Black & White ACE SPEC cards, whose rarity line doesn't say so (newer ones have the rarity "ACE SPEC Rare"). */
+const BW_ACE = new Set(["Computer Search", "Crystal Edge", "Crystal Wall", "Gold Potion", "Dowsing Machine", "Scramble Switch", "G Booster", "G Scope", "Master Ball", "Rock Guard", "Victory Piece", "Life Dew", "Scoop Up Cyclone"]);
+export const isBasicEnergy = (c) => c.kind === "E" && c.sub === "Normal";
+export const isAceSpec = (c, db) => c.kind === "T" && (c.printings.some((p) => /ACE SPEC/i.test(p.rarity)) || (BW_ACE.has(c.name) && c.printings.some((p) => db.set.get(p.set)?.serie === "bw")));
+export const isRadiant = (c) => c.kind === "P" && /^Radiant /.test(c.name);
+export const isPrism = (c) => /◇|Prism Star/.test(c.name) || /Prism/.test(c.suffix);
+export const isBasicPokemon = (c) => c.kind === "P" && c.sub === "Basic";
+/** The name the 4-copy rule goes by: "Professor's Research (Professor Oak)" counts with "Professor's Research". */
+export const ruleName = (c) => c.name.replace(/\s*\([^()]*\)\s*$/, "").replace(/[’`]/g, "'").replace(/-(?=(GX|EX|ex|V|VMAX|VSTAR)\b)/, " ").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The format lists, as sets for quick lookups (from cards.json's "legal"). */
+function rules(db, f) {
+  const L = db.legal?.[f]; if (!L) return null;
+  if (!L._ban) Object.defineProperties(L, { _ban: { value: new Set(L.banCards || []) }, _banSets: { value: new Set(L.banSets || []) } });
+  return L;
+}
+/** true, false or "banned" for one card in a format; null when the data has no lists yet. A Trainer or special Energy
+ * also counts when a card of the same name is legal (older wordings of Ultra Ball and the like), as the reprint rule allows. */
+export function legalIn(db, c, f) {
+  if (isBasicEnergy(c)) return true;
+  const L = rules(db, f); if (!L) return null;
+  const own = (y) => {
+    if (y.printings.some((p) => L._ban.has(`${p.set}-${p.local}`))) return "banned";
+    return y.printings.some((p) => !L._banSets.has(p.set) && ((L.series || []).includes(db.set.get(p.set)?.serie) || (L.sets || []).includes(p.set) || (p.mark && (L.marks || []).includes(p.mark))));
+  };
+  if (c.kind === "P") return own(c);
+  if (!L._names) {
+    const names = new Map(); // rule name -> "banned" or true, over every Trainer and Energy card
+    for (const y of db.cards) if (y.kind !== "P") { const v = own(y); if (v) { const k = y.kind + ruleName(y); if (names.get(k) !== "banned") names.set(k, v); } }
+    Object.defineProperty(L, "_names", { value: names });
+  }
+  return L._names.get(c.kind + ruleName(c)) || false;
+}
+/** A short line on what a format allows, from the data: "Regulation marks H, I and J" or "Black & White series onwards…". */
+export function formatRule(db, f) {
+  const L = db.legal?.[f]; if (!L) return "";
+  const and = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a[0] || "");
+  if (L.marks?.length) return `Cards with regulation mark ${and(L.marks)} (or a reprint of the same card with one), and basic Energy.`;
+  return `Cards from the ${and((L.series || []).map((s) => s.toUpperCase()))} series, minus ${(L.banCards || []).length} banned cards, and basic Energy.`;
+}
+export function deckCounts(d, db) {
+  const out = { P: 0, T: 0, E: 0, total: 0, unknown: 0 };
+  for (const [k, n] of Object.entries(d.cards || {})) { const c = db.cardOf(k); out.total += n; if (c) out[c.kind] = (out[c.kind] || 0) + n; else out.unknown += n; }
+  return out;
+}
+/** Plain-language problems with a deck, for the deck page. */
+export function deckIssues(d, db) {
+  const f = formatOf(d), F = FORMATS[f], issues = [];
+  const rows = Object.entries(d.cards || {}).map(([k, n]) => ({ k, n, c: db.cardOf(k) }));
+  const cnt = deckCounts(d, db);
+  if (cnt.total !== DECK_SIZE) issues.push(`The deck has ${cnt.total} cards; it needs exactly ${DECK_SIZE}.`);
+  if (cnt.unknown) issues.push(`${cnt.unknown} cards aren't in the card data, so they can't be checked.`);
+  const byName = new Map(), prism = new Map();
+  let ace = 0, radiant = 0, basics = 0;
+  const bad = new Map();
+  for (const { n, c } of rows) {
+    if (!c) continue;
+    if (!isBasicEnergy(c)) { const k = ruleName(c); const e = byName.get(k) || { name: c.name.replace(/\s*\([^()]*\)\s*$/, ""), n: 0 }; e.n += n; byName.set(k, e); }
+    if (isAceSpec(c, db)) ace += n;
+    if (isRadiant(c)) radiant += n;
+    if (isPrism(c)) prism.set(c.name, (prism.get(c.name) || 0) + n);
+    if (isBasicPokemon(c)) basics += n;
+    const L = legalIn(db, c, f);
+    if (L === "banned") bad.set(c.name, `${c.name} is banned in ${F.name}.`);
+    else if (L === false && !bad.has(c.name)) bad.set(c.name, `${c.name} isn't legal in ${F.name}.`);
+  }
+  for (const e of byName.values()) if (e.n > COPIES) issues.push(`${e.name}: ${e.n} copies (at most ${COPIES} with the same name).`);
+  if (ace > 1) issues.push(`${ace} ACE SPEC cards (at most 1 in a deck).`);
+  if (radiant > 1) issues.push(`${radiant} Radiant Pokémon (at most 1 in a deck).`);
+  for (const [name, n] of prism) if (n > 1) issues.push(`${name}: ${n} copies (Prism Star cards: 1 of each).`);
+  if (rows.length && !basics) issues.push("The deck needs at least one Basic Pokémon.");
+  issues.push(...bad.values());
+  return issues;
+}
+/** What a deck needs and how many of each you own (any version of the same card counts), by card. */
+export function deckNeeds(d, db, own) {
+  const by = new Map();
+  for (const [k, n] of Object.entries(d.cards || {})) { const c = db.cardOf(k); if (!c) continue; const e = by.get(c.i) || { c, key: k, n: 0 }; e.n += n; by.set(c.i, e); }
+  return [...by.values()].map((e) => { const o = Math.min(e.n, own.get(e.c.i) || 0); return { ...e, owned: o, missing: e.n - o }; });
+}
+const REGULAR = new Set(["Common", "Uncommon", "Rare", "Holo Rare", "Rare Holo", "Double rare", "ACE SPEC Rare", "Radiant Rare", "Holo Rare V", "Holo Rare VMAX", "Holo Rare VSTAR", "Rare Holo EX", "Rare Holo GX", "Rare Holo LV.X", "Rare BREAK", "Rare Prime", "Rare Holo Star", "Rare PRISM", ""]);
+/** The version a new deck card uses: the newest regular printing (not a full-art or secret one), plain finish. */
+export function deckKey(db, c) {
+  const rank = (pr) => (REGULAR.has(pr.rarity) ? 0 : pr.rarity === "Promo" ? 1 : 2);
+  const pr = [...c.printings].filter((p) => p.keys.length).sort((a, b) => rank(a) - rank(b) || (db.set.get(b.set)?.order || 0) - (db.set.get(a.set)?.order || 0))[0];
+  if (!pr) return c.def;
+  return (pr.keys.map((k) => db.printing(k)).find((p) => /^(n|h)(\.(u|c99))*$/.test(p.vcode)) || db.printing(pr.keys[0])).key;
+}
+const KIND_HEAD = { P: "Pokémon", T: "Trainer", E: "Energy" };
+/** The deck as Pokémon TCG Live and Limitless write it: "Pokémon: 12", "4 Pikachu ex SSP 57", …, "Total Cards: 60". */
+export function deckText(d, db) {
+  const rows = Object.entries(d.cards || {}).map(([k, n]) => ({ k, n, c: db.cardOf(k) })).filter((y) => y.c);
+  const parts = ["P", "T", "E"].map((kind) => {
+    const r = rows.filter((y) => y.c.kind === kind).sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name));
+    return r.length ? `${KIND_HEAD[kind]}: ${r.reduce((a, y) => a + y.n, 0)}\n${r.map((y) => liveLine(db, y.k, y.n)).join("\n")}` : "";
+  }).filter(Boolean);
+  return `${parts.join("\n\n")}\n\nTotal Cards: ${rows.reduce((a, y) => a + y.n, 0)}`;
+}
+/** A deck list (Pokémon TCG Live, Limitless, set numbers, or The Collector's own downloads) as deck cards. */
+export function importPokemonDeck(text, db, parseCsv) {
+  const r = importPokemonCollection(text, db, parseCsv);
+  if (!Object.keys(r.add).length) throw new Error("No cards were found in the list");
+  return { cards: r.add, unmatched: r.unmatched };
 }

@@ -1,4 +1,4 @@
-// The Collector: the Pokémon TCG side (cards, binders, import and export, backups; decks come in a later stage).
+// The Collector: the Pokémon TCG side (cards, binders, decks, shopping list, import and export, backups).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
 import { gradeTag } from "./graded.js";
@@ -7,8 +7,10 @@ import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   PokemonDb, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodePokemon, decodePokemon, checkPokemon, energy, energies, importPokemonCollection, liveLine,
+  DECK_SIZE, COPIES, FORMATS, formatOf, formatRule, legalIn, isBasicEnergy, ruleName, deckKey, deckCounts, deckIssues, deckNeeds, deckText, importPokemonDeck,
 } from "./pokemon-logic.js";
-import { moveSlot, parseCsv, fileName, binderRows, listFile, downloadItems } from "./logic.js";
+import { POKEMON_STARTERS } from "./pokemon-starters.js";
+import { moveSlot, parseCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "pokemon-user", GAME = "pokemon", BACKUP = "collector-pokemon-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Nintendo, Creatures, GAME FREAK or The Pokémon Company. Pokémon and its card names and images are their property. Card data and pictures: TCGdex (open database, MIT licence). Prices: Cardmarket and TCGplayer.";
@@ -32,12 +34,18 @@ export function install(x) {
     try {
       const [cards, prices] = await Promise.all([fetchJson("pokemon/cards.json"), fetchJson("pokemon/prices.json").catch(() => null)]);
       P.db = new PokemonDb(cards, prices);
-    } catch (e) { P.err = "Couldn't load the Pokémon card data. Check your connection and try again. (" + e.message + ")"; P.loading = false; render(); return; }
+    } catch (e) { P.err = "Couldn't load the Pokémon card data. Check your connection and try again. (" + e.message + ")"; P.loading = false; render(); if (S.modal?.kind === "pkWelcome") renderModal(); return; }
     P.user = await loadUser().catch((e) => { P.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     P.user = resortAll(P.user);
     P.loading = false;
     if (P.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(P.notice)}</p>` };
+    // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
+    else if (!P.user.decks.length && !P.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
+      await store.setPref(GAME + "-starters-offered", true);
+      if (S.modal?.kind !== "pkWelcome") S.modal = { kind: "pkWelcome", chosen: new Set(), owned: false };
+    }
     if (S.game === GAME) render();
+    if (S.modal?.kind === "pkWelcome") renderModal(); // an early starting-decks dialog fills in now
     loadText(P.db);
   }
   /** The attacks, abilities and rules text come second, in the background, so the cards open sooner on a slow connection. */
@@ -143,7 +151,7 @@ export function install(x) {
     const series = [];
     for (const s of P.db.sets) { const last = series[series.length - 1]; if (!last || last.serie !== s.serie) series.push({ serie: s.serie, sets: [s] }); else last.sets.push(s); }
     const textWait = q && (f.in === "text" || !f.in) && !P.db.hasText && !P.textFailed;
-    return `<div class="filters">
+    return `${x.startPanel(P.user, "pkWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, attack, ability or set number"))}" value="${esc(f.q)}" data-input="pkCardsQ" autocomplete="off">${searchInMenu(f.in, "pkIn")}</div>
         ${typeFilter(f.types, "pkType", "mt6")}
         <div class="row mt6">
@@ -203,7 +211,10 @@ export function install(x) {
       <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
       <div class="muted">${esc(kindLine(c))}</div>
       <div class="small muted">${esc([setName(p), setNum(p), p.rarity, p.mark ? `mark ${p.mark}` : "", p.printing.ill ? `illus. ${p.printing.ill}` : ""].filter(Boolean).join(" · "))}</div>
+      ${P.db.legal ? `<div class="small">${legalLine(c)}</div>` : ""}
       ${textBlock(c)}
+      ${m.deckKey && deck() ? `<div class="panel"><b>In this deck:</b> ${esc(label(P.db.printing(m.deckKey)))}
+        <div class="row wrap mt6">${sel !== m.deckKey ? `<button class="btn sec" data-act="pkDeckUsePrint" data-k="${esc(sel)}">Use the version shown</button>` : ""}<button class="btn sec" data-act="pkDeckRemove">Remove from deck</button></div></div>` : ""}
       <h3>Printings and versions (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="pkPrintQ" placeholder="Search set, number or version" value="${esc(m.pq || "")}" data-input="pkPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="pkPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -242,7 +253,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
+    return `${x.startPanel(P.user, "pkWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
     <button class="fab" data-act="pkNewBinderMenu">+ New binder</button>`;
   }
 
@@ -289,19 +300,187 @@ export function install(x) {
     return html;
   }
 
+  // ---------------------------------------------------------- decks (60 cards, Standard or Expanded)
+
+  const deck = () => P.user.decks.find((d) => d.id === S.view?.id);
+  const editDeck = (id, fn) => commit({ ...P.user, decks: P.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
+  const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
+  const bgOf = (k) => { const src = P.db.img(P.db.printing(k)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
+  /** The card a deck shows in the list: its headline Pokémon (an ex, V or GX first, then the biggest and most copies). */
+  function faceOf(d) {
+    let best = null, score = -1;
+    for (const [k, n] of Object.entries(d.cards)) {
+      const c = P.db.cardOf(k); if (!c || c.kind !== "P") continue;
+      const s = (/\b(ex|EX|GX|V|VMAX|VSTAR)$/.test(c.name) ? 1000 : 0) + (c.hp || 0) + n;
+      if (s > score) { score = s; best = k; }
+    }
+    return best;
+  }
+  /** The energy types of a deck's Pokémon, as type letters in filter order. */
+  const deckTypes = (d) => { const t = new Set(); for (const k of Object.keys(d.cards)) { const c = P.db.cardOf(k); if (c?.kind === "P") for (const y of c.types) t.add(y); } return TYPE_ORDER.filter((y) => t.has(y)).join(""); };
+  /** Copies in the deck that count toward the 4-copy rule with this card (same name; basic Energy never counts). */
+  const sameName = (d, c) => (isBasicEnergy(c) ? 0 : Object.entries(d.cards).filter(([k]) => { const y = P.db.cardOf(k); return y && !isBasicEnergy(y) && ruleName(y) === ruleName(c); }).reduce((a, [, n]) => a + n, 0));
+  const KIND_GROUPS = [["P", "Pokémon"], ["T", "Trainers"], ["E", "Energy"]];
+  const SUB_RANK = { Supporter: 0, Item: 1, Tool: 2, "Technical Machine": 2, Stadium: 3 };
+  /** "Standard: legal · Expanded: banned" for the card page. */
+  const legalLine = (c) => Object.entries(FORMATS).map(([f, F]) => {
+    const v = legalIn(P.db, c, f);
+    return v == null ? "" : `${F.name}: ${v === true ? `<span class="ok">legal</span>` : v === "banned" ? `<span class="bad">banned</span>` : `<span class="muted">not legal</span>`}`;
+  }).filter(Boolean).join(" · ");
+  const deckOf = (st) => { const r = importPokemonDeck(st.list, P.db, parseCsv); return { id: newId(), name: st.name.slice(0, 60), format: "standard", cards: r.cards }; };
+
+  function tabDecks() {
+    const tip = S.prefs.tipHidden || !P.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
+    const own = ownedByCard(P.user, P.db);
+    const f = P.dq ||= { q: "", types: [], status: null, filters: false };
+    const missOf = (d) => deckNeeds(d, P.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
+    const filtering = !!(q || f.types.length || f.status);
+    const shown = P.user.decks.filter((d) => {
+      if (q && !d.name.toLowerCase().includes(q) && !Object.keys(d.cards).some((k) => P.db.cardOf(k)?.lname.includes(q))) return false;
+      if (f.types.length) { const t = deckTypes(d); if (f.types.some((k) => !t.includes(k))) return false; }
+      if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
+      return true;
+    });
+    const search = P.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and the cards in them" value="${esc(f.q)}" data-input="pkDecksQ" autocomplete="off"><button class="txt" data-act="pkDeckFilters">${f.types.length || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="pkDeckStatus" data-k="${k}">${v}</button>`).join("")}</div>${typeFilter(f.types, "pkDeckType")}` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${P.user.decks.length} ${P.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
+    return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
+      const face = faceOf(d), issues = deckIssues(d, P.db).length, miss = missOf(d), { total } = deckCounts(d, P.db), t = deckTypes(d);
+      return `<div class="list-item deck-item" data-act="pkOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="pkDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+        ${face ? bgOf(face) : ""}<div class="lead">${face ? slotImg(face) : `<div class="mimg"><span class="alt">No Pokémon yet</span></div>`}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].name)}${t ? ` <span class="pkw">${energies(t)}</span>` : ""}</div>
+        <div class="stat">${total}/${DECK_SIZE}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one, add a starting deck, or import a deck list ("4 Pikachu ex SSP 57" lines, as Pokémon TCG Live and Limitless copy them).</p>`)}</div>
+    <button class="fab" data-act="pkNewDeckMenu">+ New deck</button>`;
+  }
+
+  function viewDeck() {
+    const d = deck();
+    if (!d) { S.view = null; return tabDecks(); }
+    const own = ownedByCard(P.user, P.db), f = formatOf(d), F = FORMATS[f];
+    const needs = deckNeeds(d, P.db, own), missOf = new Map(needs.map((y) => [y.c.i, y.missing]));
+    const miss = needs.reduce((a, y) => a + y.missing, 0), issues = deckIssues(d, P.db), cnt = deckCounts(d, P.db);
+    const rows = Object.entries(d.cards).map(([k, n]) => ({ k, n, c: P.db.cardOf(k) })).filter((y) => y.c);
+    const sorted = (kind) => rows.filter((y) => y.c.kind === kind).sort((a, b) => (kind === "T" ? (SUB_RANK[a.c.sub] ?? 4) - (SUB_RANK[b.c.sub] ?? 4) : 0) || b.n - a.n || a.c.name.localeCompare(b.c.name));
+    const groups = KIND_GROUPS.map(([k, g]) => [g, sorted(k)]).filter(([, r]) => r.length);
+    const val = value(rows.map((y) => ({ id: y.k, qty: y.n })));
+    const vis = S.prefs.pkVisual, face = faceOf(d), t = deckTypes(d);
+    const off = (c) => { const v = legalIn(P.db, c, f); return v === "banned" ? ` <span class="bad stat">banned in ${esc(F.name)}</span>` : v === false ? ` <span class="warn stat">not in ${esc(F.name)}</span>` : ""; };
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="pkDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      <div class="row mt8"><div class="w120" ${face ? `data-act="pkOpenDeckCard" data-k="${esc(face)}"` : ""}>${face ? slotImg(face) : `<div class="mimg"><span class="alt">No Pokémon yet</span></div>`}</div>
+        <div class="grow"><div class="muted">${esc(F.name)}${t ? ` <span class="pkw">${energies(t)}</span>` : ""}</div>
+          <div class="small">${esc(formatRule(P.db, f))}</div>
+          <button class="txt" data-act="pkDeckFormat">Change format</button></div></div>
+      <div class="row wrap mt8"><b class="${cnt.total === DECK_SIZE ? "ok" : "warn"}">Deck ${cnt.total}/${DECK_SIZE}</b><span class="muted">${KIND_GROUPS.map(([k, g]) => `${g} ${cnt[k] || 0}`).join(" · ")}</span></div>
+      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="pkShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="pkAddDeckToBinder">+ Add to collection</button></div>
+      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.name)} rules.</p>`}
+      ${rows.length ? `<p class="small m4">Card effects that change deck building aren't checked.</p>` : ""}
+      <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="pkDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="pkDeckVisual" data-v="1">Visual</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="pkDeckAdd">+ Add cards</button></div>
+      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
+        ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="pkOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+        : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0, p = P.db.printing(k); return `<div class="drow"><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)} <span class="set">${esc(setNum(p))}${c.kind === "T" ? ` · ${esc(subName(c.sub))}` : ""}</span>${off(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${S.prefs.prices ? `<span class="rprice">${one(k)}</span>` : ""}
+          <button class="icon" data-act="pkDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="pkDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a deck list from the Decks tab.</p>`}`;
+  }
+
+  /** Search for cards to add to a deck: name, type, attack or set number, with the format's cards only at first. */
+  function modalPick(m) {
+    const d = P.user.decks.find((y) => y.id === m.deckId); if (!d) return `<p class="muted">That deck is gone.</p><div class="actions"><button class="btn" data-act="closeModal">Close</button></div>`;
+    const f = formatOf(d), F = FORMATS[f], q = (m.q || "").trim().toLowerCase(), types = m.types || [];
+    const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+    const list = P.db.cards.map((c, i) => [c, i]).filter(([c]) => (!m.ck || c.kind === m.ck) && hasTypes(c, types) && (!m.legal || legalIn(P.db, c, f) === true)
+        && (!q || c.lname.includes(q) || c.ltype.includes(q) || c.ltext.includes(q) || c.lother.includes(q)))
+      .map(([c, i]) => [rank(c), -i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 80).map((y) => y[2]);
+    const inDeck = (c) => Object.entries(d.cards).filter(([k]) => P.db.cardOf(k)?.i === c.i).reduce((a, [, n]) => a + n, 0);
+    const cnt = deckCounts(d, P.db).total;
+    return `<h2>Add cards</h2><p class="muted">Tap a card to add one (deck ${cnt}/${DECK_SIZE}). Up to ${COPIES} with the same name; basic Energy any number.</p>
+      <input type="search" id="pkPickQ" placeholder="Search name, type, attack or set number" value="${esc(m.q || "")}" data-input="pkPickQ" autocomplete="off">
+      ${typeFilter(types, "pkPickType", "mt6")}
+      <div class="chips mt6">${[["", "All"], ["P", "Pokémon"], ["T", "Trainers"], ["E", "Energy"]].map(([k, n]) => `<button class="chip ${(m.ck || "") === k ? "on" : ""}" data-act="pkPickKind" data-k="${k}">${n}</button>`).join("")}
+        <button class="chip ${m.legal ? "on" : ""}" data-act="pkPickLegal">Only ${esc(F.name)} cards</button></div>
+      <div class="mt8">${list.map((c) => {
+        const n = inDeck(c);
+        return `<div class="drow" data-act="pkPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)} <span class="set">${esc([subName(c.sub) || KINDS[c.kind], c.hp ? `${c.hp} HP` : "", setNum(P.db.printing(deckKey(P.db, c)))].filter(Boolean).join(" · "))}</span></span>${n ? `<b>${n}</b>` : ""}</div>`;
+      }).join("") || `<p class="muted">No cards found.${m.legal ? ` Turn off "Only ${esc(F.name)} cards" to search every card.` : ""}</p>`}</div>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
+  }
+
+  function modalDeckImport(m) {
+    const r = m.result, count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
+    return `<h2>Import a deck</h2>
+      <p class="muted">Paste a deck list or choose a file: Pokémon TCG Live and Limitless lists ("4 Pikachu ex SSP 57", with the Pokémon:, Trainer: and Energy: lines), set numbers like "2 sv01-063", names alone, or The Collector's own .txt, .csv and .json downloads.</p>
+      <textarea id="importText" placeholder="Pokémon: 4&#10;4 Pikachu ex SSP 57&#10;Trainer: 4&#10;4 Ultra Ball MEG 131">${esc(m.paste || "")}</textarea>
+      <div class="row mt6"><button class="btn sec" data-act="pkDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="pkDeckFile"></label></div>
+      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+      ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · format: ${esc(FORMATS[r.format].name)} (you can change it on the deck page)
+          ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
+        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || "Imported deck")}" class="mt8">
+        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="pkDeckImportGo">Create deck</button></div>`
+      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+  }
+
+  function modalMissing(m) {
+    const d = P.user.decks.find((y) => y.id === m.deckId); if (!d) return "";
+    const list = deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
+    return `<h2>Missing cards (${list.reduce((a, y) => a + y.missing, 0)})</h2><p class="muted">Any version you own of the same card counts.</p>
+      ${list.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(setNum(P.db.printing(y.key)))}</span></span></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="pkCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
+  /** First visit: pick starting decks, and whether you own their cards. */
+  function modalWelcome(m) {
+    if (!P.db || !P.user) return x.startersLoading(m, POKEMON_STARTERS, "pk", "Pokémon", P.err);
+    const rows = POKEMON_STARTERS.map((st) => { const d = deckOf(st); return { st, d, face: faceOf(d), n: deckCounts(d, P.db).total }; });
+    return `<h2>Starting decks</h2>
+      <p class="muted">Want to begin with a ready-made Pokémon deck? These are official League Battle Decks, legal in Standard. You can also add them later from Decks, + New deck, Starting decks.</p>
+      ${rows.map(({ st, face, n }) => `<label class="pick"><input type="checkbox" data-act="pkWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
+        <div class="lead">${face ? slotImg(face) : ""}</div>
+        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+      <label class="switch"><input type="checkbox" data-act="pkWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+        <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="pkWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
+  }
+
+  // ---------------------------------------------------------- shop
+
+  /** Cards missing to build all the chosen decks at the same time (any version you own of the same card counts). */
+  function shopNeeds(decks) {
+    const own = ownedByCard(P.user, P.db), by = new Map();
+    for (const d of decks) for (const y of deckNeeds(d, P.db, new Map())) { const e = by.get(y.c.i) || { c: y.c, key: y.key, n: 0 }; e.n += y.n; by.set(y.c.i, e); }
+    return [...by.values()].map((e) => { const o = Math.min(e.n, own.get(e.c.i) || 0); return { ...e, owned: o, missing: e.n - o }; })
+      .filter((e) => e.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
+  }
+
+  function tabShop() {
+    if (!P.shop) P.shop = new Set(P.user.decks.map((d) => d.id));
+    const decks = P.user.decks.filter((d) => P.shop.has(d.id)), needs = shopNeeds(decks);
+    const tot = (i) => needs.reduce((a, y) => a + (P.db.price(y.key)[i] || 0) * y.missing, 0);
+    return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any version you own of the same card counts.</p>
+      ${P.user.decks.length ? `<div class="chips">${P.user.decks.map((d) => `<button class="chip ${P.shop.has(d.id) ? "on" : ""}" data-act="pkShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
+      <div class="panel"><b>${plural(needs.reduce((a, y) => a + y.missing, 0), "card")} · ~${fmt(tot(usd() ? 1 : 0))}</b>
+        <div class="small">${usd() ? "TCGplayer" : "Cardmarket"} prices of the version each deck uses. Shipping not included.</div>
+        <div class="row mt10"><button class="btn grow" data-act="pkCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/Pokemon/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
+      ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(setNum(P.db.printing(y.key)))}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span><span class="p"><b>${one(y.key)}</b></span></div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+  }
+
   // ---------------------------------------------------------- backup page
 
   function viewBackup() {
     const v = S.view;
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button><h2 class="m0">Pokémon backup &amp; restore</h2></div>
       <div class="panel"><h3 class="mt0">Export backup</h3>
-        <p class="muted">Saves your Pokémon binders to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
+        <p class="muted">Saves your Pokémon binders and decks to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
         <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
         <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
         <p class="muted" id="pwmsg"></p>
         <button class="btn" data-act="pkExport" id="expbtn">Export backup</button></div>
       <div class="panel"><h3 class="mt0">Import backup</h3>
-        <p class="muted">Replaces your Pokémon binders with the backup. Your current data is kept as an earlier version first.</p>
+        <p class="muted">Replaces your Pokémon binders and decks with the backup. Your current data is kept as an earlier version first.</p>
         <label class="btn sec u-if">Choose backup file<input type="file" accept=".json,application/json,text/plain" hidden data-change="pkBackupFile"></label>
         ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
           <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
@@ -327,16 +506,20 @@ export function install(x) {
   function main() {
     if (P.err) return `<div class="loading"><p>${esc(P.err)}</p><button class="btn" data-act="retryLoad">Try again</button></div>`;
     if (!P.db || !P.user) { load(); return `<p class="loading">Loading Pokémon cards…</p>`; }
-    if (S.view) return ({ binder: viewBinder, backup: viewBackup }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders }[S.tab] || tabCards)();
+    if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
   const modals = {
     pkDetail: modalDetail,
+    pkPick: modalPick,
+    pkDeckImport: modalDeckImport,
+    pkMissing: modalMissing,
+    pkWelcome: modalWelcome,
     pkImport: (m) => x.importModal(m, "Pokémon", "pkImportFile", "pkImportPaste", "pkImportTarget", "pkImportGo", P.user.binders,
       "CSV with a header (quantity and a name or card number column, and optionally set, number and version), JSON (a list of name, set and number, quantity), The Collector's own .txt, .csv and .json downloads, or a text list like \"4 Pikachu ex SSP 57\" (as Pokémon TCG Live and Limitless copy them), \"2 sv01-063\" or \"1 Charizard BS 4 (1st Edition Holo)\"."),
-    pkBackupPreview: (m) => `<h2>Replace your Pokémon data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}.</p>
-      <p class="muted">Now you have ${P.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
+    pkBackupPreview: (m) => `<h2>Replace your Pokémon data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}, and ${m.s.decks} decks.</p>
+      <p class="muted">Now you have ${P.user.binders.length} binders and ${P.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${plural(m.s.unknown, "card")} aren't in the card data yet; they'll show once the data has them.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="pkBackupReplace">Replace</button></div>`,
   };
@@ -355,6 +538,14 @@ export function install(x) {
   function readImport(text) {
     try { S.modal.result = importPokemonCollection(text, P.db, parseCsv); S.modal.error = null; }
     catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
+  function readDeck(text) {
+    try {
+      const r = importPokemonDeck(text, P.db, parseCsv), probe = { cards: r.cards };
+      const fits = (f) => !deckIssues({ ...probe, format: f }, P.db).some((i) => / (isn't legal|is banned) in /.test(i));
+      S.modal.result = { ...r, format: fits("standard") ? "standard" : fits("expanded") ? "expanded" : "standard" }; S.modal.error = null;
+    } catch (e) { S.modal.result = null; S.modal.error = e.message; }
     renderModal();
   }
   const binder = () => P.user.binders.find((b) => b.id === S.view?.id);
@@ -390,6 +581,13 @@ export function install(x) {
     pkDl: (el) => {
       closeMenu();
       const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      if (w === "deck") {
+        const d = deck();
+        if (f === "live") return download(fileName(`${d.name} Pokemon TCG Live`, "txt"), deckText(d, P.db) + "\n", "text/plain");
+        const by = (kind) => Object.fromEntries(Object.entries(d.cards).filter(([k]) => P.db.cardOf(k)?.kind === kind));
+        return download(...listFile(f, d.name, { game: "Pokémon Trading Card Game", type: "deck", name: d.name, format: FORMATS[formatOf(d)].name },
+          deckRows([["Pokémon", by("P")], ["Trainer", by("T")], ["Energy", by("E")]], pkRow)));
+      }
       const bs = w === "all" ? P.user.binders : [binder()], base = w === "all" ? `pokemon-collection-${date}` : bs[0].name;
       if (f === "live") return download(fileName(`${base} Pokemon TCG Live`, "txt"), liveList(bs.flatMap((b) => b.slots)), "text/plain");
       download(...listFile(f, base, { game: "Pokémon Trading Card Game", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, pkRow, w === "all")));
@@ -426,6 +624,95 @@ export function install(x) {
     pkSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (y) => { const n = { ...y }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     pkBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "pkRenameBinder" }; renderModal(); },
     pkBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "pkDeleteBinder" }; renderModal(); },
+    pkDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkDeckMenu"], ...downloadItems("pkDl", 'data-w="deck"', [["Pokémon TCG Live list, 4 Pikachu ex SSP 57 (.txt)", "pkDl", 'data-f="live" data-w="deck"']])]),
+    pkDeckFilters: () => { P.dq.filters = !P.dq.filters; render(); },
+    pkDeckStatus: (el) => { P.dq.status = P.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
+    pkDeckType: (el) => { toggle(P.dq.types, el.dataset.k); render(); },
+    pkNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Standard deck", "pkNewDeck", 'data-f="standard"'], ["New Expanded deck", "pkNewDeck", 'data-f="expanded"'], ["Starting decks ›", "pkStarterMenu"], ["Import a deck list", "pkDeckImportOpen"]]),
+    pkStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkNewDeckMenu"], ...POKEMON_STARTERS.map((st) => [st.name, "pkStarter", `data-id="${st.id}"`])]),
+    pkWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
+    pkWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
+    pkWelcomeGo: async () => {
+      const m = S.modal; if (!m.chosen.size) return;
+      closeModal();
+      const b = ensureBinder();
+      let user = { ...P.user, decks: [...P.user.decks] }, added = 0;
+      for (const st of POKEMON_STARTERS.filter((y) => m.chosen.has(y.id))) {
+        const d = deckOf(st);
+        user.decks.push(d);
+        if (m.owned) for (const [k, n] of Object.entries(d.cards)) { user = addToBinder(user, b.id, k, n, P.db); added += n; }
+      }
+      await commit(user, "add starting decks");
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${plural(added, "card")} to ${b.name}` : ""}.`);
+    },
+    pkStarter: (el) => {
+      closeMenu();
+      const st = POKEMON_STARTERS.find((y) => y.id === el.dataset.id); if (!st) return;
+      if (P.user.decks.some((d) => d.name === st.name.slice(0, 60))) { S.modal = { kind: "confirm", title: `Add ${st.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "pkStarterGo", sid: st.id }; renderModal(); return; }
+      confirms.pkStarterGo({ sid: st.id });
+    },
+    pkNewDeck: (el) => { closeMenu(); P.newFormat = FORMATS[el?.dataset?.f] ? el.dataset.f : "standard"; S.modal = { kind: "prompt", title: `New ${FORMATS[P.newFormat].name} deck`, value: "", yes: "Create", then: "pkCreateDeck" }; renderModal(); $("#promptIn")?.focus(); },
+    pkDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "pkSetFormat", `data-f="${k}"`])),
+    pkSetFormat: (el) => { closeMenu(); if (FORMATS[el.dataset.f]) editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
+    pkDeckImportOpen: () => { closeMenu(); S.modal = { kind: "pkDeckImport" }; renderModal(); $("#importText")?.focus(); },
+    pkDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
+    pkDeckImportGo: async () => {
+      const r = S.modal.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
+      const d = { id: newId(), name: name.slice(0, 60), format: r.format, cards: r.cards };
+      closeModal();
+      await commit({ ...P.user, decks: [d, ...P.user.decks] }, "import deck");
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    pkOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+    pkOpenDeckCard: (el) => { const k = el.dataset.k, c = P.db.cardOf(k); if (!c) return; S.modal = { kind: "pkDetail", c: c.i, key: k, deckKey: S.view?.type === "deck" ? k : null, binderId: target()?.id }; renderModal(); },
+    pkShopDeck: (el) => { const id = Number(el.dataset.id); P.shop.has(id) ? P.shop.delete(id) : P.shop.add(id); render(); },
+    pkCopyWants: () => copy(shopNeeds(P.user.decks.filter((d) => P.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons."),
+    pkDeckAdd: () => { S.modal = { kind: "pkPick", q: "", deckId: S.view.id, legal: true }; renderModal(); $("#pkPickQ")?.focus(); },
+    pkPickKind: (el) => { S.modal.ck = el.dataset.k || ""; renderModal(); },
+    pkPickType: (el) => { toggle(S.modal.types || (S.modal.types = []), el.dataset.k); renderModal(); },
+    pkPickLegal: () => { S.modal.legal = !S.modal.legal; renderModal(); },
+    pkPickGo: async (el) => {
+      const m = S.modal, c = P.db.cards[Number(el.dataset.c)], id = m.deckId;
+      const d = P.user.decks.find((y) => y.id === id); if (!c || !d) return;
+      if (!isBasicEnergy(c) && sameName(d, c) >= COPIES) { toast(`At most ${COPIES} cards named ${c.name.replace(/\s*\([^()]*\)\s*$/, "")}`); return; }
+      const have = Object.keys(d.cards).find((k) => P.db.cardOf(k)?.i === c.i), into = have || deckKey(P.db, c);
+      await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [into]: Math.min(99, (y.cards[into] || 0) + 1) } }));
+      toast(`Added ${c.name} · deck ${deckCounts(P.user.decks.find((y) => y.id === id), P.db).total}/${DECK_SIZE}`);
+      renderModal(); $("#pkPickQ")?.focus();
+    },
+    pkDeckCount: (el) => {
+      const k = el.dataset.k, dd = Number(el.dataset.d), d = deck(), c = P.db.cardOf(k);
+      if (dd > 0 && c && !isBasicEnergy(c) && sameName(d, c) >= COPIES) { toast(`At most ${COPIES} cards named ${c.name.replace(/\s*\([^()]*\)\s*$/, "")}`); return; }
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
+    },
+    pkDeckUsePrint: (el) => {
+      const from = S.modal.deckKey, to = el.dataset.k;
+      S.modal.deckKey = to; S.modal.key = to;
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }; const n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...y, cards }; });
+      toast("The deck now uses this version"); renderModal();
+    },
+    pkDeckRemove: () => { const k = S.modal.deckKey; closeModal(); editDeck(S.view.id, (y) => { const cards = { ...y.cards }; delete cards[k]; return { ...y, cards }; }); },
+    pkDeckVisual: (el) => { S.prefs.pkVisual = el.dataset.v === "1"; store.setPref("pkVisual", S.prefs.pkVisual); render(); },
+    pkShowMissing: () => { S.modal = { kind: "pkMissing", deckId: S.view.id }; renderModal(); },
+    pkCopyMissing: () => {
+      const d = P.user.decks.find((y) => y.id === S.modal.deckId);
+      copy(deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
+    },
+    pkAddDeckToBinder: async () => {
+      const d = deck(), need = deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing);
+      if (!need.length) { toast("You already own every card in this deck"); return; }
+      const b = ensureBinder();
+      let user = P.user;
+      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, P.db);
+      await commit(user, "add deck to collection");
+      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
+    },
+    pkDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list (Pokémon TCG Live)", "pkDeckCopy"], ["Download ›", "pkDeckDlMenu"], ["Save for offline", "pkDeckOffline"], ["Rename", "pkDeckRename"], ["Delete deck", "pkDeckDelete"]]),
+    pkDeckCopy: () => { closeMenu(); copy(deckText(deck(), P.db), "Deck list copied. Pokémon TCG Live and Limitless can import it."); },
+    pkDeckOffline: () => { closeMenu(); const d = deck(); offline.open(pkSpec(`pokemon:deck:${d.id}`, d.name, Object.keys(d.cards))); },
+    pkDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "pkRenameDeck" }; renderModal(); },
+    pkDeleteDeckNow: (el) => { const d = P.user.decks.find((y) => y.id === Number(el.dataset.id)); if (!d) return; confirms.pkDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
+    pkDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = P.user.decks.find((y) => y.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "pkDeleteDeck" }; renderModal(); },
     pkMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "pkOpenBackup"], x.liteItem(), ["About and data", "pkAbout"]]),
     pkOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     pkAbout: () => {
@@ -434,7 +721,7 @@ export function install(x) {
       S.modal = { kind: "info", title: "About The Collector (Pokémon)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${plural(P.db.cards.length.toLocaleString(), "card")}, ${P.db.keyCard.size.toLocaleString()} versions in ${P.db.sets.length} sets (English cards), from TCGdex's open card database, updated with each site update. Pictures load from TCGdex's picture server. The energy symbols are drawn for The Collector.</p>
         <p class="muted">${nu ? `TCGplayer $: market price per version (${nu.toLocaleString()} versions).` : "TCGplayer prices: not available yet."} ${np ? `Cardmarket €: trend price per version (${np.toLocaleString()} versions)${P.db.priceDate ? ", from " + esc(P.db.priceDate.slice(0, 10)) : ""}. Reverse holos use Cardmarket's foil price.` : "Cardmarket prices: not available yet."}</p>
-        <p class="muted">Your Pokémon binders are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
+        <p class="muted">Your Pokémon binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },
     pkExport: async () => {
@@ -453,23 +740,41 @@ export function install(x) {
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
     pkBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
-    pkRestoreSnap: (el) => { const s = P.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Pokémon binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "pkRestoreGo", snap: s }; renderModal(); },
+    pkRestoreSnap: (el) => { const s = P.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Pokémon binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "pkRestoreGo", snap: s }; renderModal(); },
   };
 
   const prompts = {
     pkCreateBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "TYPE", slots: [] }; commit({ ...P.user, binders: [...P.user.binders, b] }); },
     pkRenameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
+    pkCreateDeck: async (name) => { const d = { id: newId(), name: name.slice(0, 60), format: P.newFormat || "standard", cards: {} }; await commit({ ...P.user, decks: [d, ...P.user.decks] }); S.view = { type: "deck", id: d.id }; render(); },
+    pkRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
   };
   const confirms = {
+    pkStarterGo: async (m) => {
+      const st = POKEMON_STARTERS.find((y) => y.id === m.sid); if (!st) return;
+      const d = deckOf(st);
+      await commit({ ...P.user, decks: [d, ...P.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+      toast(`Added ${st.name}. ${st.source}.`);
+    },
+    pkDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...P.user, decks: P.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     pkDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...P.user, binders: P.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     pkRestoreGo: async (m) => { try { await commit(resortAll(decodePokemon(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    pkDecksQ: (v) => { P.dq.q = v; x.rerenderKeepFocus(); },
+    pkPickQ: (v) => { S.modal.q = v; renderModal(); },
     pkPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     pkCardsQ: (v) => { P.cards.q = v; P.cards.limit = 60; x.rerenderKeepFocus(); },
     pkBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
   };
   const changes = {
+    pkDeckFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 2e6) { S.modal.error = "That file is too big for a deck list"; renderModal(); return; }
+      S.modal.paste = await f.text(); readDeck(S.modal.paste);
+    },
     pkImportFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
@@ -518,7 +823,7 @@ export function install(x) {
     const b = P.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => P.db.cardOf(id) === c, label: (id) => { const p = P.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
-  /** Clears the Cards-tab search and filters, when another game is picked. */
-  const resetFilters = () => { P.cards = newCards(); };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  const resetFilters = () => { P.cards = newCards(); P.dq = null; };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

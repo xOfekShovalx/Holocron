@@ -232,6 +232,20 @@ def cm_prices(ids):
     return out, guide.get("createdAt", "")
 
 
+def legal_lists(raw):
+    """TCGdex's Standard and Expanded filters, kept to short plain strings: {format: {marks, series, sets, banSets, banCards}}."""
+    ok = lambda v: [x for x in (v if isinstance(v, list) else []) if isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9.\-]{1,24}", x)][:2000]
+    out = {}
+    for f in ("standard", "expanded"):
+        o = (raw or {}).get(f)
+        if not isinstance(o, dict):
+            continue
+        inc, exc = o.get("includes") or {}, o.get("excludes") or {}
+        out[f] = {"marks": ok(inc.get("regulationMark")), "series": ok(inc.get("series")), "sets": ok(inc.get("sets")),
+                  "banSets": ok(exc.get("sets")), "banCards": ok(exc.get("cards"))}
+    return out or None
+
+
 def main(argv):
     if not argv:
         print("usage: build_pokemon.py <tcgdex-en.json> [--offline]", file=sys.stderr)
@@ -256,7 +270,7 @@ def main(argv):
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
     dump_ = lambda name, obj: json.dump(obj, open(os.path.join(tmp, name), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    dump_("cards.json", {"img": IMG, "sets": sets, "cards": cards})
+    dump_("cards.json", {"img": IMG, "sets": sets, "cards": cards, "legal": legal_lists(dump.get("legal"))})
     dump_("text.json", texts)
     dump_("prices.json", prices)
     shutil.rmtree(OUT, ignore_errors=True)

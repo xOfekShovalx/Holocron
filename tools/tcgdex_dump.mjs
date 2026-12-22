@@ -131,6 +131,15 @@ for (const serieDir of readdirSync(DATA)) {
     }
   }
 }
+// the Standard and Expanded lists (meta/legals.ts: regulation marks, series, banned cards), read with the same parser
+const LEGALS = resolve(root, "meta", "legals.ts");
+if (existsSync(LEGALS)) {
+  try {
+    const src = readFileSync(LEGALS, "utf8");
+    out.legal = {};
+    for (const m of src.matchAll(/^\s*export\s+const\s+(standard|expanded)\b[^=]*=/gm)) out.legal[m[1]] = parseLiteral(src, m.index + m[0].length, {}, LEGALS)[0];
+  } catch (e) { out.errors.push("legals: " + String(e.message).slice(0, 200)); delete out.legal; }
+}
 writeFileSync(outFile, JSON.stringify(out));
 console.log(`TCGdex: ${Object.keys(out.sets).length} English sets, ${out.cards.length} English cards, ${out.skipped} not in English, ${out.errors.length} files not read`);
 for (const e of out.errors.slice(0, 40)) console.log("  " + e);

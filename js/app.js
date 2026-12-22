@@ -392,7 +392,7 @@ function treeSet(g, a, id) {
   return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code.toUpperCase(); // Sorcery numbers its sets, so its set names read better
 }
 /** Each game's ready-made decks dialog (the same one its start panel opens). */
-const STARTER_KIND = { swu: "swu", mtg: "mWelcome", fab: "fWelcome", sorcery: "soWelcome", onepiece: "opWelcome" };
+const STARTER_KIND = { swu: "swu", mtg: "mWelcome", fab: "fWelcome", sorcery: "soWelcome", onepiece: "opWelcome", pokemon: "pkWelcome" };
 const TREE_ACTIONS = {
   /** The empty All my binders popup: open the chosen game with its starter decks, once its data has loaded. */
   treePickGo: async (el) => {
@@ -1869,6 +1869,7 @@ async function start() {
     S.prefs.fVisual = !!(await store.getPref("fVisual"));
     S.prefs.rVisual = !!(await store.getPref("rVisual"));
     S.prefs.oVisual = !!(await store.getPref("oVisual"));
+    S.prefs.pkVisual = !!(await store.getPref("pkVisual"));
     S.prefs.treeView = (await store.getPref("treeView")) || "binders";
     store.setPref("litePics", null).catch(() => {}); // lighter pictures no longer carry over to the next visit
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon") S.game = g;

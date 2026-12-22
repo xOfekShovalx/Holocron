@@ -121,3 +121,32 @@ test("collection import: Live lines, set ids, names, CSV, JSON and our own downl
   assert.equal(liveLine(db, "me06-006~r", 4), "4 Combee DLR 6");
   assert.equal(liveLine(db, "base1-4~h.u", 1), "1 Charizard BS 4");
 });
+
+test("decks: 60 cards, 4 per name, basic Energy free, Standard marks, Expanded ban list, deck text round trip", async () => {
+  const L = await import("../js/pokemon-logic.js");
+  const { parseCsv } = await import("../js/logic.js");
+  const ldb = new PokemonDb({ ...fx.cards, legal: { standard: { marks: ["H", "I", "J"], series: [], sets: [], banSets: [], banCards: [] },
+    expanded: { marks: [], series: ["bw", "xy", "sm", "swsh", "sv", "me"], sets: [], banSets: [], banCards: ["swsh9-147"] } } });
+  const k = (name) => L.deckKey(ldb, ldb.cards.find((c) => c.name === name));
+  const deck = { id: 1, name: "Test", format: "standard", cards: { [k("Combee")]: 4, [k("Pikachu ex")]: 4, [k("Basic Fire Energy")]: 50, [k("Professor's Research")]: 2 } };
+  assert.equal(L.deckCounts(deck, ldb).total, 60);
+  // Professor's Research is marks D and G only: not in Standard; Expanded bans the Brilliant Stars printing, so the card is banned
+  assert.deepEqual(L.deckIssues(deck, ldb), ["Professor's Research isn't legal in Standard."]);
+  assert.deepEqual(L.deckIssues({ ...deck, format: "expanded" }, ldb), ["Professor's Research is banned in Expanded."]);
+  assert.equal(L.legalIn(ldb, ldb.cards.find((c) => c.name === "Rare Candy"), "standard"), false); // its fixture printings are all old
+  const five = { ...deck, cards: { [k("Combee")]: 5, [k("Basic Fire Energy")]: 55 } };
+  assert.ok(L.deckIssues(five, ldb).some((i) => /Combee: 5 copies/.test(i)));
+  assert.ok(L.deckIssues({ ...deck, cards: { [k("Basic Fire Energy")]: 60 } }, ldb).some((i) => /Basic Pokémon/.test(i)));
+  assert.equal(L.ruleName({ name: "Professor's Research (Professor Oak)" }), "professor's research");
+  // the deck as Pokémon TCG Live writes it, and back
+  const txt = L.deckText(deck, ldb);
+  assert.match(txt, /^Pokémon: 8\n4 Combee DLR 6\n4 Pikachu ex SVP 106\n\nTrainer: 2\n2 Professor's Research BLK 85\n\nEnergy: 50\n50 Basic Fire Energy MEE 10/);
+  assert.match(txt, /Total Cards: 60$/);
+  assert.deepEqual(L.importPokemonDeck(txt, ldb, parseCsv).cards, deck.cards);
+  // Live's energy symbols in names
+  assert.deepEqual(L.importPokemonDeck("8 Basic {R} Energy MEE 10", ldb, parseCsv).cards, { "mee-010~h.30th-anniver": 8 });
+  assert.throws(() => L.importPokemonDeck("4 Nothing Real", ldb, parseCsv), /No cards/);
+  // missing cards: any version of the same card counts as owned
+  const own = new Map([[ldb.cardOf(k("Combee")).i, 3]]);
+  assert.equal(L.deckNeeds(deck, ldb, own).find((y) => y.c.name === "Combee").missing, 1);
+});
