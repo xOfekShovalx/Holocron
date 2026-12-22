@@ -227,3 +227,123 @@ export function energy(t, cls = "") {
 }
 /** A row of discs for a card's types or an attack's cost ("WCC"). */
 export const energies = (s, cls = "") => [...(s || "")].map((t) => energy(t, cls)).join("");
+
+// ---------------------------------------------------------------- import (collection lists)
+const normNum = (n) => String(n || "").trim().toLowerCase().replace(/^([a-z]*)0+(?=\d)/, "$1");
+function index(db) {
+  if (db._idx) return db._idx;
+  const nums = new Map(), names = new Map();
+  for (const c of db.cards) {
+    for (const pr of c.printings) {
+      const s = db.set.get(pr.set), n = normNum(pr.local);
+      nums.set(`${pr.set.toLowerCase()} ${n}`, pr);
+      if (s?.abbr) { const k = `${s.abbr.toLowerCase()} ${n}`; if (!nums.has(k)) nums.set(k, pr); }
+    }
+    // a name several cards share (60 Charizards) names the newest of them
+    const prev = names.get(c.lname);
+    const newest = (x) => Math.max(...x.printings.map((p) => db.set.get(p.set)?.order || 0));
+    if (!prev || newest(c) > newest(prev)) names.set(c.lname, c);
+  }
+  return (db._idx = { nums, names });
+}
+/** The printing a set code (or TCGdex set id) and card number name, e.g. ("SVI", "63") or ("sv01", "063"). */
+export function findPrinting(db, set, number) {
+  if (!set || !number) return null;
+  return index(db).nums.get(`${String(set).trim().toLowerCase()} ${normNum(number)}`) || null;
+}
+/** The card a name names: the newest card with that name, or null. */
+export function findCard(db, name) {
+  const n = String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
+  return (n && index(db).names.get(n)) || null;
+}
+/** A copy's key in a printing: the named version (Reverse Holo, 1st Edition…) or the plain one. */
+function versionKey(db, pr, version) {
+  const v = String(version || "").trim().toLowerCase();
+  const ps = pr.keys.map((k) => db.printing(k));
+  if (v) {
+    const hit = ps.find((p) => p.version.toLowerCase() === v) || ps.find((p) => p.vcode === v) ||
+      (/reverse/.test(v) && ps.find((p) => p.vcode.startsWith("r"))) || (/1st/.test(v) && ps.find((p) => /(^|\.)1(\.|$)/.test(p.vcode))) ||
+      (/holo/.test(v) && !/reverse/.test(v) && ps.find((p) => p.vcode.startsWith("h"))) || (/normal|regular|non/.test(v) && ps.find((p) => p.vcode.startsWith("n")));
+    if (hit) return hit.key;
+  }
+  return (ps.find((p) => /^(n|h)(\.(u|c99))*$/.test(p.vcode)) || ps[0]).key;
+}
+const PROMO_ALIASES = { "pr-sv": "svp", "pr-sw": "swshp", "pr-sm": "smp", "pr-xy": "xyp", "pr-bw": "bwp", "pr-hs": "hgssp", "pr-dpp": "dpp", "pr-np": "np", "pr-mep": "mep", "pr-me": "mep" };
+/** One text line: "4 Pikachu ex SSP 57" (Pokémon TCG Live, Limitless), "4 Pikachu ex (SVI 63)", "4x sv01-063", "4 Pikachu ex [SVI]",
+ * "1 Charizard BS 4 (1st Edition Holo)" or a name alone. */
+export function parsePokemonLine(line, db) {
+  const m = /^(\d+)\s*x?\s+(.+)$/i.exec(line) || /^(\d+)x(.+)$/i.exec(line) || [null, "1", line];
+  let rest = m[2].trim(), version = "";
+  const vm = /\s*\(([^()]*(?:holo|edition|normal|reverse|shadowless|unlimited|stamp|staff|prerelease|jumbo)[^()]*)\)\s*$/i.exec(rest);
+  if (vm) { version = vm[1]; rest = rest.slice(0, vm.index).trim(); }
+  const n = Math.max(1, Math.min(999, parseInt(m[1], 10) || 1));
+  const id = /^([a-z0-9.-]+?)-([a-z]*\d+[a-z]*)$/i.exec(rest);
+  let pr = id && findPrinting(db, id[1], id[2]);
+  if (pr) return { n, pr, version, label: m[2] };
+  const tail = /^(.*?)\s*[([]?\s*([A-Za-z][A-Za-z0-9.-]{1,9})\s+([A-Za-z]*\d+[A-Za-z]*)\s*[)\]]?$/.exec(rest);
+  if (tail) {
+    const code = tail[2].toLowerCase();
+    pr = findPrinting(db, PROMO_ALIASES[code] || code, tail[3]);
+    if (pr && (!tail[1] || pr.card.lname === tail[1].toLowerCase().trim() || pr.card.lname.startsWith(tail[1].toLowerCase().trim().slice(0, 4)))) return { n, pr, version, label: m[2] };
+    // a set and number that name another card: go by the name
+    const c = tail[1] && findCard(db, tail[1]);
+    if (c) return { n, pr: newestPrinting(db, c), version, label: m[2] };
+  }
+  const bare = rest.replace(/\s*\[[A-Za-z0-9-]{1,8}\]\s*$/, "").trim();
+  const c = findCard(db, bare);
+  return { n, pr: c ? newestPrinting(db, c) : null, version, label: m[2] };
+}
+const newestPrinting = (db, c) => [...c.printings].sort((a, b) => (db.set.get(b.set)?.order || 0) - (db.set.get(a.set)?.order || 0))[0];
+export function importPokemonCollection(text, db, parseCsv) {
+  const out = { add: {}, unmatched: [], lines: 0, cards: 0 };
+  const t = String(text || "").replace(/^\uFEFF/, "").trim();
+  if (!t) throw new Error("The list is empty");
+  const put = (n, key, label) => { out.lines++; out.cards += n; if (key) out.add[key] = (out.add[key] || 0) + n; else out.unmatched.push({ label, count: n }); };
+  const fromRow = (n, { id, name, set, number, version }) => {
+    const own = id && db.printing(id);
+    if (own) return put(n, own.key, name || id);
+    let pr = findPrinting(db, set, number);
+    if (!pr && number) { const [a, b] = String(number).split(/\s+/); if (b) pr = findPrinting(db, a, b); } // our own "SVI 63" numbers
+    if (!pr && set) { const s = db.sets.find((x) => x.name.toLowerCase() === String(set).trim().toLowerCase()); if (s) pr = findPrinting(db, s.code, number); }
+    if (!pr) { const c = findCard(db, name); pr = c && newestPrinting(db, c); }
+    put(n, pr ? versionKey(db, pr, version) : null, name || `${set || ""} ${number || ""}`.trim() || "?");
+  };
+  if (t[0] === "[" || t[0] === "{") {
+    let o; try { o = JSON.parse(t); } catch { throw new Error("That JSON couldn't be read"); }
+    const list = Array.isArray(o) ? o : Array.isArray(o.cards) ? o.cards : null;
+    if (!list) throw new Error("This JSON has no cards in a format The Collector knows");
+    for (const r of list.slice(0, 20000)) {
+      if (!r || typeof r !== "object") continue;
+      fromRow(Math.max(1, Math.min(999, parseInt(r.quantity ?? r.qty ?? r.count, 10) || 1)), { id: typeof r.id === "string" ? r.id : "", name: String(r.name ?? "").trim(), set: r.set, number: r.number, version: r.version ?? r.finish });
+    }
+    return out;
+  }
+  const first = t.split(/\r?\n/)[0].toLowerCase();
+  if (/[,;\t]/.test(first) && /(name|quantity|qty|count|number)/.test(first)) {
+    const rows = parseCsv(t), head = rows[0].map((h) => h.trim().toLowerCase());
+    const col = (...ns) => head.findIndex((h) => ns.includes(h));
+    const ci = { n: col("quantity", "qty", "count", "amount"), name: col("name", "card name", "card", "product name"), num: col("number", "card number", "collector number", "no."),
+      set: col("set", "set name", "set code", "edition", "expansion"), ver: col("version", "finish", "variant", "printing", "foil"), key: col("id") };
+    if (ci.name < 0 && ci.num < 0) throw new Error("The file needs a name or card number column");
+    for (const r of rows.slice(1, 20001)) {
+      const g = (i) => (i >= 0 ? (r[i] || "").trim() : "");
+      if (!g(ci.name) && !g(ci.num)) continue;
+      fromRow(Math.max(1, parseInt(g(ci.n), 10) || 1), { id: g(ci.key), name: g(ci.name), set: g(ci.set), number: g(ci.num), version: g(ci.ver) });
+    }
+    return out;
+  }
+  for (const raw of t.split(/\r?\n/).slice(0, 20000)) {
+    const line = raw.trim();
+    // Pokémon TCG Live and Limitless headers ("Pokémon: 12", "Trainer: 30", "Total Cards: 60")
+    if (!line || /^(pok[eé]mon|trainer|energy|total cards)\s*(\(\d+\))?:?\s*\d*$/i.test(line)) continue;
+    const x = parsePokemonLine(line, db);
+    put(x.n, x.pr ? versionKey(db, x.pr, x.version) : null, x.label);
+  }
+  return out;
+}
+/** A version as a Pokémon TCG Live / Limitless line: "4 Pikachu ex SSP 57". */
+export function liveLine(db, key, n) {
+  const p = db.printing(key); if (!p) return null;
+  const s = db.set.get(p.set);
+  return `${n} ${p.card.name} ${(s?.abbr || p.set).toUpperCase().replace(/\s+/g, "")} ${normNum(p.local).toUpperCase()}`;
+}

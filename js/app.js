@@ -1292,7 +1292,7 @@ MODALS.treePick = () => `<h2>Which game do you play?</h2>
   <div class="gpick">${HOME_GAMES.map((h) => `<button class="btn sec" data-act="treePickGo" data-g="${h.g}">${esc(GAME_FULL[h.g])}</button>`).join("")}</div>
   <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button></div>`;
 MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
-  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
+  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece and Pokémon collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
@@ -1755,7 +1755,7 @@ function viewSync() {
   const st = SY.st, s = st.session;
   const head = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Account &amp; sync</h2></div>`;
   const msg = S.syncMsg ? `<p class="warn">${esc(S.syncMsg)}</p>` : "";
-  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery and One Piece collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
+  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece and Pokémon collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
       <input type="email" id="syEmail" placeholder="Email" autocomplete="username">
       <input type="password" id="syPw" placeholder="Password (at least 8 characters)" autocomplete="current-password" class="mt6">
       ${msg}<div class="row mt8"><button class="btn" data-act="syncIn" data-mode="in">Sign in</button><button class="btn sec" data-act="syncIn" data-mode="up">Create account</button></div></div>
@@ -1770,7 +1770,7 @@ function viewSync() {
   }
   return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>. Sync is on.</p>
       <p class="muted">${st.busy ? "Syncing…" : st.error ? `<span class="bad">Last sync failed: ${esc(st.error)}</span>` : st.last ? `Last synced ${esc(store.fmtTime(st.last))}` : "Not synced yet"}</p>
-      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"} · One Piece: ${st.state.onepiece?.dirty ? "changes waiting" : "up to date"}</p>
+      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"} · One Piece: ${st.state.onepiece?.dirty ? "changes waiting" : "up to date"} · Pokémon: ${st.state.pokemon?.dirty ? "changes waiting" : "up to date"}</p>
       ${msg}<div class="row mt8"><button class="btn" data-act="syncNow">Sync now</button><button class="txt" data-act="syncOut">Sign out</button></div></div>
     <p class="small">Changes sync a few seconds after you make them, and when you open the app. If two devices change the same binder or deck while apart, the one syncing last keeps its version, and the other is kept under Backup &amp; restore → Earlier versions.</p>`;
 }

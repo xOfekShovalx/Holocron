@@ -99,3 +99,25 @@ test("TCGdex reader: reads the database as data and refuses anything that isn't"
   assert.equal(d.sets.base1.serie, "base");
   assert.equal(d.sets.base1.code, "BS");
 });
+
+test("collection import: Live lines, set ids, names, CSV, JSON and our own downloads", async () => {
+  const { importPokemonCollection, liveLine, findPrinting } = await import("../js/pokemon-logic.js");
+  const { parseCsv, listCsv, listJson } = await import("../js/logic.js");
+  assert.equal(findPrinting(db, "BS", "4").card.name, "Charizard");
+  assert.equal(findPrinting(db, "me06", "6").card.name, "Combee"); // "006" without its zeros
+  const r = importPokemonCollection("Pokémon: 2\n1 Charizard BS 4 (1st Edition Holo)\n1 Combee DLR 6\n2x me06-006\nTrainer: 1\n1 Rare Candy\n1 Not A Card XYZ 999\nTotal Cards: 5", db, parseCsv);
+  assert.equal(r.add["base1-4~h.1.sl"], 1);
+  assert.equal(r.add["me06-006~n"], 3);
+  assert.equal(Object.keys(r.add).filter((k) => db.cardOf(k)?.name === "Rare Candy").length, 1);
+  assert.deepEqual(r.unmatched.map((u) => u.label), ["Not A Card XYZ 999"]);
+  const csv = importPokemonCollection("Quantity,Name,Set,Number,Version\n2,Combee,Delta Reign,006,Reverse Holo\n", db, parseCsv);
+  assert.deepEqual(csv.add, { "me06-006~r": 2 });
+  const json = importPokemonCollection(JSON.stringify([{ name: "Charizard", set: "base1", number: "4", quantity: 1 }]), db, parseCsv);
+  assert.deepEqual(json.add, { "base1-4~h.u": 1 });
+  // our own spreadsheet and data downloads read back by their ids
+  const rows = [{ qty: 3, name: "Combee", set: "Delta Reign", number: "DLR 006", finish: "Reverse Holo", price: 0.2, id: "me06-006~r" }];
+  assert.deepEqual(importPokemonCollection(listCsv(rows), db, parseCsv).add, { "me06-006~r": 3 });
+  assert.deepEqual(importPokemonCollection(listJson({ game: "Pokémon Trading Card Game" }, rows), db, parseCsv).add, { "me06-006~r": 3 });
+  assert.equal(liveLine(db, "me06-006~r", 4), "4 Combee DLR 6");
+  assert.equal(liveLine(db, "base1-4~h.u", 1), "1 Charizard BS 4");
+});

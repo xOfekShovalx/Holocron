@@ -1,4 +1,4 @@
-// The Collector: the Pokémon TCG side (cards, binders, backups; decks come in a later stage).
+// The Collector: the Pokémon TCG side (cards, binders, import and export, backups; decks come in a later stage).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
 import { gradeTag } from "./graded.js";
@@ -6,9 +6,9 @@ import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import {
   PokemonDb, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
-  cardMatches, encodePokemon, decodePokemon, checkPokemon, energy, energies,
+  cardMatches, encodePokemon, decodePokemon, checkPokemon, energy, energies, importPokemonCollection, liveLine,
 } from "./pokemon-logic.js";
-import { moveSlot } from "./logic.js";
+import { moveSlot, parseCsv, fileName, binderRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "pokemon-user", GAME = "pokemon", BACKUP = "collector-pokemon-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Nintendo, Creatures, GAME FREAK or The Pokémon Company. Pokémon and its card names and images are their property. Card data and pictures: TCGdex (open database, MIT licence). Prices: Cardmarket and TCGplayer.";
@@ -71,7 +71,7 @@ export function install(x) {
     if (reason) await store.snapshotText(encodePokemon(P.user), reason, GAME);
     P.user = user;
     render();
-    try { await store.saveText(KEY, encodePokemon(user)); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodePokemon(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Newer card data arrived in the background (the saved copy opened first): swap it in. */
   async function refreshDb(path = "") {
@@ -333,12 +333,30 @@ export function install(x) {
 
   const modals = {
     pkDetail: modalDetail,
+    pkImport: (m) => x.importModal(m, "Pokémon", "pkImportFile", "pkImportPaste", "pkImportTarget", "pkImportGo", P.user.binders,
+      "CSV with a header (quantity and a name or card number column, and optionally set, number and version), JSON (a list of name, set and number, quantity), The Collector's own .txt, .csv and .json downloads, or a text list like \"4 Pikachu ex SSP 57\" (as Pokémon TCG Live and Limitless copy them), \"2 sv01-063\" or \"1 Charizard BS 4 (1st Edition Holo)\"."),
     pkBackupPreview: (m) => `<h2>Replace your Pokémon data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}.</p>
       <p class="muted">Now you have ${P.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${plural(m.s.unknown, "card")} aren't in the card data yet; they'll show once the data has them.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="pkBackupReplace">Replace</button></div>`,
   };
 
+  /** One version as a download row: name, set, set code and number, version and Cardmarket euros. */
+  function pkRow(id, qty, section) {
+    const p = P.db.printing(id); if (!p?.card) return null;
+    return { qty, name: p.card.name, set: setName(p), number: setNum(p), finish: p.version, price: P.db.price(id)[0], section };
+  }
+  /** Pokémon TCG Live / Limitless style list: "4 Pikachu ex SSP 57", one line per printing. */
+  function liveList(slots) {
+    const n = new Map();
+    for (const s of slots) { const p = P.db.printing(s.id); if (!p) continue; n.set(p.printing.keys[0], (n.get(p.printing.keys[0]) || 0) + s.qty); }
+    return [...n].map(([k, q]) => liveLine(P.db, k, q)).filter(Boolean).join("\n") + "\n";
+  }
+  function readImport(text) {
+    try { S.modal.result = importPokemonCollection(text, P.db, parseCsv); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
   const binder = () => P.user.binders.find((b) => b.id === S.view?.id);
   const editBinder = (id, fn) => commit({ ...P.user, binders: P.user.binders.map((b) => (b.id === id ? (() => { const n = fn(b); return { ...n, slots: sortSlots(n.slots, n.sort, P.db) }; })() : b)) });
 
@@ -366,10 +384,34 @@ export function install(x) {
       await commit(addToBinder(P.user, bid, id, d, P.db));
       renderModal();
     },
-    pkNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "pkNewBinder"]]),
+    pkNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "pkNewBinder"], ["Import collection (CSV, JSON, TXT)", "pkImport"], ["Export whole collection ›", "pkCollectionDlMenu"]]),
+    pkCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkNewBinderMenu"], ...downloadItems("pkDl", 'data-w="all"', [["Pokémon TCG Live list, 4 Pikachu ex SSP 57 (.txt)", "pkDl", 'data-f="live" data-w="all"']])]),
+    pkBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkBinderMenu"], ...downloadItems("pkDl", 'data-w="binder"', [["Pokémon TCG Live list, 4 Pikachu ex SSP 57 (.txt)", "pkDl", 'data-f="live" data-w="binder"']])]),
+    pkDl: (el) => {
+      closeMenu();
+      const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      const bs = w === "all" ? P.user.binders : [binder()], base = w === "all" ? `pokemon-collection-${date}` : bs[0].name;
+      if (f === "live") return download(fileName(`${base} Pokemon TCG Live`, "txt"), liveList(bs.flatMap((b) => b.slots)), "text/plain");
+      download(...listFile(f, base, { game: "Pokémon Trading Card Game", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, pkRow, w === "all")));
+    },
+    pkImport: () => { closeMenu(); S.modal = { kind: "pkImport" }; renderModal(); },
+    pkImportPaste: () => { const t = $("#importText").value; S.modal.paste = t; readImport(t); },
+    pkImportTarget: (el) => { S.modal.target = el.dataset.id; },
+    pkImportGo: async () => {
+      const m = S.modal, r = m.result, tgt = m.target ?? "new";
+      let user = P.user, bid;
+      if (tgt === "new" || !user.binders.some((b) => String(b.id) === String(tgt))) {
+        const b = { id: newId(), name: "Imported collection", trade: false, sort: "TYPE", slots: [] };
+        user = { ...user, binders: [...user.binders, b] }; bid = b.id;
+      } else bid = Number(tgt);
+      for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, P.db);
+      closeModal();
+      await commit(user, "import collection");
+      toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")}`);
+    },
     pkNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "pkCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     pkOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.pktarget = Number(el.dataset.id); render(); },
-    pkBinderMenu: (el) => { const b = binder(); openMenu(S.menu?.anchor || el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "pkBinderTrade"], ["Copy card list", "pkBinderCopy"], ["Save for offline", "pkBinderOffline"], ["Cover colour", "pkBinderCover"], ["Rename", "pkBinderRename"], ["Delete binder", "pkBinderDelete"]]); },
+    pkBinderMenu: (el) => { const b = binder(); openMenu(S.menu?.anchor || el, [[b.trade ? "Unmark trade binder" : "Mark as trade binder", "pkBinderTrade"], ["Copy card list", "pkBinderCopy"], ["Download ›", "pkBinderDlMenu"], ["Save for offline", "pkBinderOffline"], ["Cover colour", "pkBinderCover"], ["Rename", "pkBinderRename"], ["Delete binder", "pkBinderDelete"]]); },
     pkBinderTrade: () => { closeMenu(); editBinder(S.view.id, (b) => ({ ...b, trade: !b.trade })); },
     pkBinderCopy: async () => {
       closeMenu();
@@ -392,7 +434,7 @@ export function install(x) {
       S.modal = { kind: "info", title: "About The Collector (Pokémon)", html: `<p>${esc(FAN_NOTICE)}</p>
         <p class="muted">${plural(P.db.cards.length.toLocaleString(), "card")}, ${P.db.keyCard.size.toLocaleString()} versions in ${P.db.sets.length} sets (English cards), from TCGdex's open card database, updated with each site update. Pictures load from TCGdex's picture server. The energy symbols are drawn for The Collector.</p>
         <p class="muted">${nu ? `TCGplayer $: market price per version (${nu.toLocaleString()} versions).` : "TCGplayer prices: not available yet."} ${np ? `Cardmarket €: trend price per version (${np.toLocaleString()} versions)${P.db.priceDate ? ", from " + esc(P.db.priceDate.slice(0, 10)) : ""}. Reverse holos use Cardmarket's foil price.` : "Cardmarket prices: not available yet."}</p>
-        <p class="muted">Your Pokémon binders are stored only in this browser on this device, separately from your other games.</p>` };
+        <p class="muted">Your Pokémon binders are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },
     pkExport: async () => {
@@ -428,6 +470,12 @@ export function install(x) {
     pkBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
   };
   const changes = {
+    pkImportFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
+      S.modal.paste = null; readImport(await f.text());
+    },
     pkIn: (v) => { P.cards.in = v; P.cards.limit = 60; render(); },
     pkKind: (v) => { P.cards.kind = v; P.cards.limit = 60; render(); },
     pkSub: (v) => { P.cards.sub = v; P.cards.limit = 60; render(); },
