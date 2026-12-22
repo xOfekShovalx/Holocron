@@ -95,7 +95,8 @@ export function install(x) {
   /** What "Save for offline" keeps for these cards: the card data and their pictures. */
   function opSpec(key, name, ids) {
     const pics = new Set();
-    for (const id of ids) { const u = O.db.img(O.db.printing(id)); // the size binders and grids show if (u) pics.add(u); }
+    // the picture size binders and grids show
+    for (const id of ids) { const u = O.db.img(O.db.printing(id)); if (u) pics.add(u); }
     return { key, name, pics: [...pics], data: ["onepiece/cards.json", "onepiece/prices.json"] };
   }
 

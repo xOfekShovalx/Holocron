@@ -8,6 +8,7 @@ import {
   importOnePieceCollection, findCard,
 } from "../js/onepiece-logic.js";
 import { parseCsv } from "../js/logic.js";
+import { install } from "../js/onepiece.js";
 
 const db = new OnePieceDb(JSON.parse(readFileSync(new URL("./fixtures/onepiece-cards.json", import.meta.url))), { createdAt: "2026-12-22", p: { 453601: 0.4 }, u: { 453506: 30.25 } });
 const card = (num) => db.cards.find((c) => c.number === num);
@@ -74,4 +75,8 @@ test("collection import: numbers, names, versions, CSV, JSON", () => {
   assert.deepEqual(c.add, { 470000: 3, 453601: 1 });
   const j = importOnePieceCollection(JSON.stringify({ app: "The Collector", cards: [{ quantity: 2, name: "Monkey.D.Luffy", number: "OP01-003", id: "453506" }] }), db, parseCsv);
   assert.deepEqual(j.add, { 453506: 2 });
+});
+
+test("the One Piece screen module loads (catches syntax errors)", () => {
+  assert.equal(typeof install, "function");
 });
