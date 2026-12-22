@@ -33,16 +33,17 @@ export function install(x) {
     try {
       const [cards, sets] = await Promise.all([fetchJson("mtg/cards.json"), fetchJson("mtg/sets.json")]);
       M.db = new MtgDb(cards, sets); M.db.priceSrc = S.prefs.priceSrc;
-    } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and reload. (" + e.message + ")"; M.loading = false; render(); return; }
+    } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and reload. (" + e.message + ")"; M.loading = false; render(); if (S.modal?.kind === "mWelcome") renderModal(); return; }
     M.user = await loadUser().catch((e) => { M.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     M.loading = false;
     if (M.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(M.notice)}</p>` };
     // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
     else if (!M.user.decks.length && !M.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
       await store.setPref(GAME + "-starters-offered", true);
-      S.modal = { kind: "mWelcome", chosen: new Set(), owned: false };
+      if (S.modal?.kind !== "mWelcome") S.modal = { kind: "mWelcome", chosen: new Set(), owned: false };
     }
     if (S.game === GAME) render();
+    if (S.modal?.kind === "mWelcome") renderModal(); // an early starting-decks dialog fills in now
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOR", slots: [] }], decks: [] });
   async function loadUser() {
@@ -625,6 +626,7 @@ export function install(x) {
   }
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
+    if (!M.db || !M.user) return x.startersLoading(m, MTG_STARTERS, "m", "Magic", M.err);
     const rows = MTG_STARTERS.map((s) => { const r = importMtgDeck(s.list, M.db, parseCsv); return { s, r, n: r.commanders.length + Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     need(rows.flatMap(({ r }) => r.commanders.slice(0, 1)));
     return `<h2>Starting decks</h2>

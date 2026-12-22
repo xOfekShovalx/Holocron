@@ -435,11 +435,11 @@ const TREE_ACTIONS = {
     closeModal();
     S.backToTree = null; S.tab = "cards";
     A.pickGame(el);
-    const ready = () => (g === "swu" ? !!S.db : !!MODS()[g]?.collection?.());
-    for (let i = 0; i < 120 && !ready(); i++) await new Promise((r) => setTimeout(r, 250));
-    if (!ready() || S.game !== g || S.home) return;
-    if (S.modal) return; // the game's own first-visit welcome already offers the decks
-    START_ACTIONS.startersOpen({ dataset: { kind: STARTER_KIND[g] } });
+    // other games: the dialog opens straight away and fills in once the cards are here (startersLoading)
+    if (g !== "swu") { if (!S.modal) START_ACTIONS.startersOpen({ dataset: { kind: STARTER_KIND[g] } }); return; }
+    for (let i = 0; i < 120 && !S.db; i++) await new Promise((r) => setTimeout(r, 250));
+    if (!S.db || S.game !== g || S.home || S.modal) return;
+    START_ACTIONS.startersOpen({ dataset: { kind: "swu" } });
   },
   openTree: () => { closeMenu(); S.home = "tree"; S.tree = { g: null }; S.treeSaved = null; render(); loadTreeSaved(); },
   treeBack: () => { S.home = true; render(); loadHomeCounts(); },
@@ -466,6 +466,18 @@ function startPanel(u, kind) {
   return `<div class="panel startp"><b>New to ${esc(GAME_NAMES[S.game])}? Start with a ready-made deck</b>
     <p class="small m4">Pick a starter deck and say whether you own its cards. Or search for cards and add them with +.</p>
     <button class="btn" data-act="startersOpen" data-kind="${esc(kind)}">Choose starter decks</button></div>`;
+}
+/** A game's starting-decks dialog while its cards are still downloading (Ofek's idea: something to do while a slow connection
+ * loads). The decks can already be ticked; Add waits until the cards are here, then the game redraws the dialog in full. */
+function startersLoading(m, decks, pre, game, err) {
+  return `<h2>Starting decks</h2>
+    <p class="muted">Want to begin with some ready-made ${esc(game)} decks? Tick the ones you like while the cards download.</p>
+    ${decks.map((d) => `<label class="pick"><input type="checkbox" data-act="${pre}WelcomePick" data-id="${esc(d.id)}" ${m.chosen.has(d.id) ? "checked" : ""}>
+      <div class="lead"></div><div class="grow"><b>${esc(d.name)}</b></div></label>`).join("")}
+    <label class="switch"><input type="checkbox" data-act="${pre}WelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+      <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+    ${err ? `<p class="warn">${esc(err)}</p>` : ""}
+    <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" disabled>${err ? "Cards didn't load" : "Getting the cards ready…"}</button></div>`;
 }
 const START_ACTIONS = {
   startersOpen: (el) => {
@@ -1812,25 +1824,25 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS);
 
-const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ start

@@ -36,7 +36,7 @@ export function install(x) {
     try {
       const [cards, prices] = await Promise.all([fetchJson("onepiece/cards.json"), fetchJson("onepiece/prices.json").catch(() => null)]);
       O.db = new OnePieceDb(cards, prices);
-    } catch (e) { O.err = "Couldn't load the One Piece card data. Check your connection and reload. (" + e.message + ")"; O.loading = false; render(); return; }
+    } catch (e) { O.err = "Couldn't load the One Piece card data. Check your connection and reload. (" + e.message + ")"; O.loading = false; render(); if (S.modal?.kind === "opWelcome") renderModal(); return; }
     O.user = await loadUser().catch((e) => { O.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     O.user = resortAll(O.user);
     O.loading = false;
@@ -44,9 +44,10 @@ export function install(x) {
     // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
     else if (!O.user.decks.length && !O.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
       await store.setPref(GAME + "-starters-offered", true);
-      S.modal = { kind: "opWelcome", chosen: new Set(), owned: false };
+      if (S.modal?.kind !== "opWelcome") S.modal = { kind: "opWelcome", chosen: new Set(), owned: false };
     }
     if (S.game === GAME) render();
+    if (S.modal?.kind === "opWelcome") renderModal(); // an early starting-decks dialog fills in now
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOUR", slots: [] }], decks: [] });
   async function loadUser() {
@@ -400,6 +401,7 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
+    if (!O.db || !O.user) return x.startersLoading(m, ONEPIECE_STARTERS, "op", "One Piece", O.err);
     const rows = ONEPIECE_STARTERS.map((st) => { const r = importOnePieceDeck(st.list, O.db, parseCsv); return { st, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with a ready-made One Piece deck? You can also add it later from Decks, + New deck, Starting decks.</p>

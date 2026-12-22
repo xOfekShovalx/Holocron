@@ -33,7 +33,7 @@ export function install(x) {
     try {
       const [cards, prices] = await Promise.all([fetchJson("fab/cards.json"), fetchJson("fab/prices.json").catch(() => null)]);
       F.db = new FabDb(cards, prices);
-    } catch (e) { F.err = "Couldn't load the Flesh and Blood card data. Check your connection and reload. (" + e.message + ")"; F.loading = false; render(); return; }
+    } catch (e) { F.err = "Couldn't load the Flesh and Blood card data. Check your connection and reload. (" + e.message + ")"; F.loading = false; render(); if (S.modal?.kind === "fWelcome") renderModal(); return; }
     F.user = await loadUser().catch((e) => { F.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     F.user = resortAll(F.user);
     F.loading = false;
@@ -41,9 +41,10 @@ export function install(x) {
     // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
     else if (!F.user.decks.length && !F.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
       await store.setPref(GAME + "-starters-offered", true);
-      S.modal = { kind: "fWelcome", chosen: new Set(), owned: false };
+      if (S.modal?.kind !== "fWelcome") S.modal = { kind: "fWelcome", chosen: new Set(), owned: false };
     }
     if (S.game === GAME) render();
+    if (S.modal?.kind === "fWelcome") renderModal(); // an early starting-decks dialog fills in now
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "CLASS", slots: [] }], decks: [] });
   async function loadUser() {
@@ -496,6 +497,7 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
+    if (!F.db || !F.user) return x.startersLoading(m, FAB_STARTERS, "f", "Flesh and Blood", F.err);
     const rows = FAB_STARTERS.map((s) => { const r = importFabDeck(s.list, F.db); return { s, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with some ready-made Flesh and Blood decks? You can also add them later from Decks, + New deck, Starting decks.</p>

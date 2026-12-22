@@ -37,7 +37,7 @@ export function install(x) {
     try {
       const [cards, prices] = await Promise.all([fetchJson("sorcery/cards.json"), fetchJson("sorcery/prices.json").catch(() => null)]);
       R.db = new SorceryDb(cards, prices);
-    } catch (e) { R.err = "Couldn't load the Sorcery card data. Check your connection and reload. (" + e.message + ")"; R.loading = false; render(); return; }
+    } catch (e) { R.err = "Couldn't load the Sorcery card data. Check your connection and reload. (" + e.message + ")"; R.loading = false; render(); if (S.modal?.kind === "soWelcome") renderModal(); return; }
     R.user = await loadUser().catch((e) => { R.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     R.user = resortAll(R.user);
     R.loading = false;
@@ -45,9 +45,10 @@ export function install(x) {
     // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
     else if (!R.user.decks.length && !R.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
       await store.setPref(GAME + "-starters-offered", true);
-      S.modal = { kind: "soWelcome", chosen: new Set(), owned: false };
+      if (S.modal?.kind !== "soWelcome") S.modal = { kind: "soWelcome", chosen: new Set(), owned: false };
     }
     if (S.game === GAME) render();
+    if (S.modal?.kind === "soWelcome") renderModal(); // an early starting-decks dialog fills in now
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "ELEMENT", slots: [] }], decks: [] });
   async function loadUser() {
@@ -466,6 +467,7 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
+    if (!R.db || !R.user) return x.startersLoading(m, SORCERY_STARTERS, "so", "Sorcery", R.err);
     const rows = SORCERY_STARTERS.map((s) => { const r = importSorceryDeck(s.list, R.db); return { s, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with some ready-made Sorcery decks? You can also add them later from Decks, + New deck, Starting decks.</p>
