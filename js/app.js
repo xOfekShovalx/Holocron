@@ -194,13 +194,13 @@ function watchSlowPictures() {
     const vh = innerHeight;
     const seen = [...document.querySelectorAll("#main .mimg img, #main .cimg img")].filter((im) => { const r = im.getBoundingClientRect(); return r.bottom > 0 && r.top < vh; });
     const waiting = seen.filter((im) => !im.complete).length;
-    // half or more of the pictures on screen still loading after 2 seconds (Ofek's pick: 5 seconds was too long)
+    // half or more of the pictures on screen still loading after 5 seconds (Ofek's pick, Dec 22: 2 seconds tripped on hotel Wi-Fi)
     if (slowLink || (waiting >= 2 && waiting * 2 >= seen.length)) {
       // Ofek's pick: switch by itself with a short notice, for this visit only (pictures already loaded in full are reused)
       S.liteAsked = true; S.lite = true; rerenderKeepFocus();
       toast("Slow connection: showing lighter pictures. Open a card for its full picture, or switch back in the gear menu.");
     }
-  }, slowLink ? 800 : 2000);
+  }, slowLink ? 800 : 5000);
 }
 const LITE_ACTIONS = {
   // for this visit only (Ofek: a good connection shouldn't keep getting lighter pictures); the next start is full again
