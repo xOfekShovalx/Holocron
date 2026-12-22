@@ -381,14 +381,36 @@ const TREE_ACTIONS = {
   },
 };
 
+// ------------------------------------------------------------ the start panel: an empty game offers its starter decks again
+
+/** True when a game's saved data has no card in any binder and no deck. */
+const isEmptyGame = (u) => !!u && !(u.decks || []).length && !(u.binders || []).some((b) => b.slots.length);
+/** Shown at the top of an empty game's Cards and Binders tabs (Ofek's pick): its ready-made decks, any time, not only on the first visit. */
+function startPanel(u, kind) {
+  if (!isEmptyGame(u)) return "";
+  return `<div class="panel startp"><b>New to ${esc(GAME_NAMES[S.game])}? Start with a ready-made deck</b>
+    <p class="small m4">Pick a starter deck and say whether you own its cards. Or search for cards and add them with +.</p>
+    <button class="btn" data-act="startersOpen" data-kind="${esc(kind)}">Choose starter decks</button></div>`;
+}
+const START_ACTIONS = {
+  startersOpen: (el) => {
+    const k = el.dataset.kind;
+    if (k === "swu") { S.welcome = { chosen: new Set(), owned: false }; S.view = { type: "starters" }; render(); return; }
+    if (!MODALS[k]) return;
+    S.modal = { kind: k, chosen: new Set(), owned: false }; renderModal();
+  },
+};
+
 // ------------------------------------------------------------ welcome
 
 function viewWelcome() {
   const decks = S.starterDecks;
   const w = S.welcome ||= { chosen: new Set(), owned: false };
+  const again = S.view?.type === "starters"; // opened from an empty collection's start panel, not the first start
   return `<div class="welcome">
-    <h2>Welcome to The Collector</h2>
-    <p>Track your Star Wars: Unlimited collection, binders and decks. Start empty, or add some ready-made decks to begin with.</p>
+    ${again ? `<div class="row mt6">${ICON_BACK}<h2 class="m0 grow">Starting decks</h2></div>
+    <p>Add some ready-made Star Wars: Unlimited decks to begin with.</p>` : `<h2>Welcome to The Collector</h2>
+    <p>Track your Star Wars: Unlimited collection, binders and decks. Start empty, or add some ready-made decks to begin with.</p>`}
     <h3>Ready-made decks</h3>
     ${decks.map((d) => { const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base); return `
       <label class="pick"><input type="checkbox" data-act="welcomePick" data-id="${d.id}" ${w.chosen.has(d.id) ? "checked" : ""}>
@@ -396,8 +418,9 @@ function viewWelcome() {
         <div class="grow"><b>${esc(d.name)}</b><div class="muted">${plural(sum(d.cards), "card")}${sum(d.side) ? ` + ${sum(d.side)} side` : ""} · ${esc(b?.name || "")}</div></div></label>`; }).join("")}
     <label class="switch"><input type="checkbox" data-act="welcomeOwned" ${w.owned && w.chosen.size ? "checked" : ""} ${w.chosen.size ? "" : "disabled"}>
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
-    <button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
-    <button class="btn sec mt8" data-act="openSync">I have an account: sign in and sync</button>
+    ${again ? `<button class="btn" data-act="welcomeStart" ${w.chosen.size ? "" : "disabled"}>${w.chosen.size ? `Add ${plural(w.chosen.size, "deck")}` : "Pick decks above"}</button>`
+    : `<button class="btn" data-act="welcomeStart">${w.chosen.size ? `Start with ${plural(w.chosen.size, "deck")}` : "Start empty"}</button>
+    <button class="btn sec mt8" data-act="openSync">I have an account: sign in and sync</button>`}
     <p class="muted">You can add, import and delete decks any time. Already use the Android app? Start empty, then import its backup file from the settings menu (the gear, top right).</p>
     <p class="small">Unofficial fan-made app. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games. Card data and images: SWU-DB. Prices: Cardmarket and TCGplayer.</p>
   </div>`;
@@ -407,6 +430,19 @@ async function startWith(chosen, own) {
   const decks = chosen.map((d) => ({ ...d, id: newId() }));
   const have = {};
   if (own) for (const d of decks) for (const [k, v] of [[d.leader, 1], [d.leader2, 1], [d.base, 1], ...Object.entries(d.cards), ...Object.entries(d.side)]) if (k) have[k] = (have[k] || 0) + v;
+  if (!S.needsSetup) { // from the start panel: add to what's there, keeping its binders
+    if (!decks.length) return;
+    let user = { ...S.user, decks: [...S.user.decks, ...decks] };
+    if (Object.keys(have).length) {
+      if (!user.binders.length) user = { ...user, binders: [{ id: newId(), name: "My collection", trade: false, sort: "SET", slots: [] }] };
+      const bid = (user.binders.find((b) => b.id === targetBinder()?.id) || user.binders.find((b) => !b.trade) || user.binders[0]).id;
+      for (const [id, qty] of Object.entries(have)) user = addToBinder(bid, id, qty, user);
+    }
+    S.view = null; S.tab = "decks";
+    await commit(user, "add starting decks");
+    toast(`Added ${plural(decks.length, "deck")}${own ? " and their cards" : ""}.`);
+    return;
+  }
   const binder = resort({ id: newId(), name: "My collection", trade: false, sort: "SET", slots: Object.entries(have).map(([id, qty], i) => ({ id, qty, pos: i })) });
   S.needsSetup = false;
   await commit({ binders: [binder], decks });
@@ -454,7 +490,7 @@ function tabCards() {
   const side = f.cols.length > 0, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
   const shownList = list.slice(0, f.limit);
-  return `<div class="filters">
+  return `${startPanel(S.user, "swu")}<div class="filters">
       <div class="row sq"><input type="search" id="cq" class="grow" placeholder="${esc(searchHint(f.in, "Search name, trait, text or SET 123"))}" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">${searchInMenu(f.in, "cardsIn", SWU_SEARCH_FIELDS)}</div>
       <div class="row mt6">
         <select data-change="cardsSet" aria-label="Set"><option value="">All sets</option>${S.db.sets.map(([id, n]) => `<option value="${esc(id)}" ${f.set === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
@@ -566,7 +602,7 @@ function binderValue(b) {
 }
 
 function tabBinders() {
-  return `${bindersHead()}${S.user.binders.map((b) => {
+  return `${startPanel(S.user, "swu")}${bindersHead()}${S.user.binders.map((b) => {
     const [eur, usd] = binderValue(b);
     recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
@@ -794,7 +830,7 @@ async function fillSnapshots() {
 }
 
 const TABS = { cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop };
-const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup };
+const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup, starters: viewWelcome };
 
 // ------------------------------------------------------------ modals
 
@@ -1681,27 +1717,27 @@ const SY = installSync({
 // ------------------------------------------------------------ Magic side
 
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
-Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS);
+Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS);
 
-const M = installMtg({ S, gradedPanel: () => gradedPanel(), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ start

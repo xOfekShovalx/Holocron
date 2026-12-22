@@ -135,7 +135,7 @@ export function install(x) {
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
     const shown = list.slice(0, f.limit);
-    return `<div class="filters">
+    return `${x.startPanel(R.user, "soWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type or rules text"))}" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">${searchInMenu(f.in, "soIn")}</div>
         ${elementFilter(f.els, "soEl", "mt6")}
         <div class="row mt6">
@@ -208,7 +208,7 @@ export function install(x) {
   // ---------------------------------------------------------- binders
 
   function tabBinders() {
-    return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${R.user.binders.map((b) => {
+    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${R.user.binders.map((b) => {
       const v = value(b.slots);
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));

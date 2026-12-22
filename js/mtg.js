@@ -145,7 +145,7 @@ export function install(x) {
     }
     const shown = list.slice(0, f.limit);
     if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files
-    return `<div class="filters">
+    return `${x.startPanel(M.user, "mWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or set 123"))}" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">${searchInMenu(f.in, "mIn")}</div>
         ${colourFilter([...f.colors], "mColor", "mt6")}
         <div class="row mt6">
@@ -236,7 +236,7 @@ export function install(x) {
   function tabBinders() {
     const all = M.user.binders.flatMap((b) => b.slots.map((s) => s.id));
     const ready = need(all); // value history only once every price has loaded
-    return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${M.user.binders.map((b) => {
+    return `${x.startPanel(M.user, "mWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${M.user.binders.map((b) => {
       const [eur, usd] = value(b.slots);
       if (ready) recordValue("mtg", b.id, eur, usd);
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, M.db).length / 9));
