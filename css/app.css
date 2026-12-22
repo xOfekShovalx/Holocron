@@ -523,3 +523,22 @@ body.opc #toast{background:#eef2fa;color:#0e1420}
 .gform{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .gform label{display:flex;flex-direction:column;gap:4px}
 .gform .actions{margin-top:2px}
+/* All my binders: every game, then its binders, then their cards */
+.home-all{display:block;margin:16px auto 0;min-width:220px}
+.tree .tnode{border-top:1px solid var(--line)}
+.tree .tgame{padding:4px 0}
+.tree .trow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:inherit;padding:10px 4px;min-height:48px}
+.tree .tline{display:block}
+.tree .tarrow{display:inline-flex;transition:transform .2s;transform:rotate(-90deg);flex:none}
+.tree .tarrow.on{transform:none}
+.tree .tlogo{width:56px;height:30px;flex:none;display:flex;align-items:center;justify-content:center}
+.tree .tlogo img{max-width:100%;max-height:100%;object-fit:contain}
+.tree .tkids{padding-left:18px}
+.tree .tbinder{border-top:1px solid var(--line)}
+.tree .tcards{padding:0 0 8px 30px;display:flex;flex-direction:column}
+.tree .tcard{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;padding:9px 4px;min-height:44px}
+.tree .tname{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tree .tq{flex:none;font-weight:700;font-size:13px}
+.tree .tp{flex:none;min-width:52px;text-align:right}
+.tree .tpad{padding:6px 4px}
+@media (prefers-reduced-motion: reduce){.tree .tarrow{transition:none}}

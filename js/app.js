@@ -209,7 +209,8 @@ function render() {
     for (const c of ["mtg", "fnb", "sor"]) document.body.classList.remove(c);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
     $("#nav").hidden = true;
-    main.innerHTML = viewHome(); main.dataset.key = "home"; main.scrollTop = 0;
+    const k = S.home === "tree" ? "tree" : "home", keep = main.dataset.key === k ? main.scrollTop : 0;
+    main.innerHTML = k === "tree" ? viewTree() : viewHome(); main.dataset.key = k; main.scrollTop = keep;
     renderModal(); renderMenu();
     return;
   }
@@ -286,8 +287,95 @@ function viewHome() {
       <span class="home-cap"><span class="home-logo"><img src="${logoSrc(h.g)}" alt="${esc(h.name)}" decoding="async"></span><b>${esc(h.name)}</b>${h.sub ? `<span class="home-sub">${esc(h.sub)}</span>` : ""}
         ${last ? `<span class="home-last">Last used</span>` : ""}<span class="home-n">${c == null ? "" : c ? plural(c, "card") : "No cards yet"}</span></span></button>`;
   }).join("")}</div>
+  <button class="btn sec home-all" data-act="openTree">All my binders</button>
   <p class="small home-note">Card pictures and logos belong to their publishers. Tap "The Collector" at the top to come back here.</p></div>`;
 }
+
+// ------------------------------------------------------------ All my binders: every game, then its binders, then their cards
+
+/** Each game's module (Star Wars lives in this file). */
+const MODS = () => ({ mtg: M, fab: FB, sorcery: SO, onepiece: OP });
+/** A game's card data and binders in the Collection page's shape, or null while they load (loading starts here). */
+function treeGame(g) {
+  if (g === "swu") return S.db ? swuCollection() : null;
+  const m = MODS()[g];
+  const a = m?.collection?.();
+  if (!a && m?.load) m.load().then(() => { if (S.home === "tree") render(); });
+  return a || null;
+}
+/** Binders saved for each game, read straight from this device's saved data (no card data needed). */
+async function loadTreeSaved() {
+  const out = {};
+  for (const h of HOME_GAMES) {
+    try { const o = JSON.parse((await store.loadText(h.key)) || "null"); out[h.g] = (o?.binders || []).map((b) => ({ id: Number(b.id), name: String(b.name || "Binder").slice(0, 60), trade: !!b.trade, n: (b.slots || []).reduce((x, y) => x + (Number(y.qty) || 0), 0) })); }
+    catch { out[h.g] = []; }
+  }
+  S.treeSaved = out;
+  if (S.home === "tree") render();
+}
+function viewTree() {
+  const t = S.tree ||= { open: new Set() }, saved = S.treeSaved;
+  const head = `<div class="row mt6"><button class="icon" data-act="treeBack" aria-label="Back to games">${ICON_BACK.match(/<svg[\s\S]*<\/svg>/)[0]}</button><h2 class="m0 grow">All my binders</h2>${priceSwitch()}</div>`;
+  if (!saved) return `<div class="home-wrap tree">${head}<p class="muted">Loading…</p></div>`;
+  const total = HOME_GAMES.reduce((a, h) => a + saved[h.g].reduce((x, b) => x + b.n, 0), 0);
+  let html = `<div class="home-wrap tree">${head}<p class="muted">${plural(total, "card")} in ${plural(HOME_GAMES.reduce((a, h) => a + saved[h.g].length, 0), "binder")} across every game.</p>`;
+  for (const h of HOME_GAMES) {
+    const bs = saved[h.g], n = bs.reduce((x, b) => x + b.n, 0), on = t.open.has(h.g);
+    const a = on && n ? treeGame(h.g) : null;
+    let gv = "";
+    if (a && S.prefs.priceSrc !== "off") {
+      let eur = 0, usd = 0; const slots = allSlots(a.user.binders);
+      const ready = a.need(slots.map(([id]) => id));
+      for (const [id, q] of slots) { const [e, u] = a.price(id); eur += (e || 0) * q; usd += (u || 0) * q; }
+      gv = ready ? ` · <span class="ok">${totalText(eur, usd)}</span>` : "";
+    }
+    html += `<div class="tnode tgame"><button class="trow" data-act="treeToggle" data-k="${h.g}" aria-expanded="${on}"><span class="tarrow ${on ? "on" : ""}">${ICON.down}</span>
+      <span class="tlogo"><img src="${logoSrc(h.g)}" alt="" decoding="async"></span><span class="grow"><b>${esc(GAME_FULL[h.g])}</b><span class="small muted tline">${n ? plural(n, "card") : "No cards yet"} · ${plural(bs.length, "binder")}${gv}</span></span></button>`;
+    if (on) {
+      html += `<div class="tkids">`;
+      if (!n) html += `<p class="small muted tpad">Nothing in this game's binders yet.</p>`;
+      else if (!a) html += `<p class="small muted tpad">Loading ${esc(GAME_NAMES[h.g])} cards…</p>`;
+      else for (const b of a.user.binders) {
+        const k = `${h.g}:${b.id}`, bo = t.open.has(k), copies = b.slots.reduce((x, y) => x + y.qty, 0);
+        let bv = "";
+        if (S.prefs.priceSrc !== "off") { let eur = 0, usd = 0; for (const sl of b.slots) { const [e, u] = a.price(sl.id); eur += (e || 0) * sl.qty; usd += (u || 0) * sl.qty; } bv = ` · <span class="ok">${totalText(eur, usd)}</span>`; }
+        html += `<div class="tnode tbinder"><div class="row"><button class="trow grow" data-act="treeToggle" data-k="${esc(k)}" aria-expanded="${bo}"><span class="tarrow ${bo ? "on" : ""}">${ICON.down}</span>
+          <span class="grow"><b>${esc(b.name)}</b>${b.trade ? ` <span class="chip">Trade</span>` : ""}<span class="small muted tline">${plural(copies, "card")}${bv}</span></span></button>
+          <button class="txt" data-act="treeOpenBinder" data-g="${h.g}" data-id="${b.id}">Open</button></div>`;
+        if (bo) {
+          const rows = [...b.slots].sort((x, y) => x.pos - y.pos);
+          a.need(rows.map((r) => r.id));
+          html += `<div class="tcards">${rows.map((r) => {
+            const [e, u] = a.price(r.id), price = S.prefs.priceSrc === "off" ? "" : S.prefs.priceSrc === "tcg" ? money(u, "USD") : money(e, "EUR");
+            return `<button class="tcard" data-act="treeOpenCard" data-g="${h.g}" data-b="${b.id}" data-id="${esc(r.id)}"><span class="grow tname">${esc(a.name(r.id))}<span class="small muted"> ${esc(treeSet(h.g, a, r.id))}</span></span>${gradeBadge(r) ? `<span class="gbadge">${esc(gradeBadge(r))}</span>` : ""}<span class="tq">×${r.qty}</span><span class="tp small">${price}</span></button>`;
+          }).join("") || `<p class="small muted tpad">This binder is empty.</p>`}</div>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+    html += `</div>`;
+  }
+  return html + `<p class="small muted home-note">Tap a game to see its binders, and a binder to see its cards. Tap a card to open it in its binder.</p></div>`;
+}
+/** The short set and number shown after a card's name in the tree. */
+function treeSet(g, a, id) {
+  if (g === "swu") { const c = S.db.byId.get(id); return c ? `${c.set} ${c.number}${c.variant && c.variant !== "Normal" ? " · " + c.variant : ""}` : ""; }
+  const code = a.setOf(id) || "";
+  return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code; // Sorcery numbers its sets, so its set names read better
+}
+const TREE_ACTIONS = {
+  openTree: () => { closeMenu(); S.home = "tree"; S.treeSaved = null; render(); loadTreeSaved(); },
+  treeBack: () => { S.home = true; render(); loadHomeCounts(); },
+  treeToggle: (el) => { const o = (S.tree ||= { open: new Set() }).open, k = el.dataset.k; o.has(k) ? o.delete(k) : o.add(k); render(); },
+  treeOpenBinder: (el) => { A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; render(); },
+  treeOpenCard: (el) => {
+    const g = el.dataset.g, id = el.dataset.id;
+    A.pickGame(el); S.view = { type: "binder", id: Number(el.dataset.b), page: 0 }; render();
+    if (g === "swu") A.openCard({ dataset: { id, binder: el.dataset.b } });
+    else { const a = MODS()[g]?.collection?.(); if (a) A[a.open]?.({ dataset: { id } }); }
+  },
+};
 
 // ------------------------------------------------------------ welcome
 
@@ -1589,7 +1677,7 @@ const SY = installSync({
 // ------------------------------------------------------------ Magic side
 
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
-Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS);
+Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
@@ -1682,6 +1770,7 @@ history.pushState({ app: 1 }, "");
 window.addEventListener("popstate", () => {
   if (S.menu) closeMenu();
   else if (S.modal) closeModal();
+  else if (S.home === "tree") A.treeBack();
   else if (S.view) A.back();
   else if (S.tab !== "cards") { S.tab = "cards"; render(); }
   else if (HOME_ON && !S.home) { S.home = true; render(); loadHomeCounts(); }
