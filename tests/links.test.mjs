@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linkPlan, linkText, pageText, dotggText } from "../js/links.js";
+import { linkPlan, linkText, pageText, dotggText, asCollection } from "../js/links.js";
 
 test("linkPlan picks each site's data address", () => {
   assert.equal(linkPlan("https://archidekt.com/decks/365563/brago_blink", "mtg").fetch, "https://archidekt.com/api/decks/365563/");
@@ -57,4 +57,15 @@ test("Any other page keeps only card lines, and never its scripts", () => {
   assert.equal(pageText(html, "text/html"), "4 Lightning Bolt\n2x Counterspell\n4xOP01-016\n1 Sol Ring (C21) 263");
   assert.equal(pageText("1 Sol Ring\n", "text/plain"), "1 Sol Ring\n");
   assert.throws(() => pageText("<html><body><div id=app></div><script>render()</script></body></html>", "text/html"), /No card list/);
+});
+
+test("each known link says whether it is a deck or a collection, and a deck reads as a collection without its headings", () => {
+  assert.equal(linkPlan("https://archidekt.com/decks/1/x", "mtg").kind, "deck");
+  assert.equal(linkPlan("https://swudb.com/deck/abc", "swu").kind, "deck");
+  assert.equal(linkPlan("https://curiosa.io/decks/cml4jdrwk007e04kvl4h75wjq", "sorcery").kind, "deck");
+  assert.equal(linkPlan(`https://api.dotgg.gg/cgfw/exportcollection?game=magic&token=${"a".repeat(48)}`, "mtg").kind, "collection");
+  assert.equal(linkPlan("https://example.org/list", "mtg").kind, null);
+  assert.equal(asCollection("Name: Brago Blink\nCommander\n1 Brago, King Eternal (C14) 41\n\nDeck\n12 Island (UNF) 236\nSideboard\n2 Negate"), "1 Brago, King Eternal (C14) 41\n12 Island (UNF) 236\n2 Negate");
+  assert.equal(asCollection('{"leader":{"id":"SEC_012"}}'), '{"leader":{"id":"SEC_012"}}');
+  assert.equal(asCollection("Avatar\n1 Savior\nAtlas\n2 Spire\n4xOP01-016"), "1 Savior\n2 Spire\n4xOP01-016");
 });

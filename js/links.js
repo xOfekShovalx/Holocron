@@ -17,26 +17,26 @@ export function linkPlan(raw, game) {
   if (host === "moxfield.com") throw new Error("Moxfield doesn't let other sites read its pages. In Moxfield, use Export, copy the list and paste it below.");
   if (host === "archidekt.com" && (m = /^\/(?:api\/)?decks\/(\d+)/.exec(path))) {
     only("mtg", "Archidekt");
-    return { site: "archidekt", label: "Archidekt deck", fetch: `https://archidekt.com/api/decks/${m[1]}/` };
+    return { site: "archidekt", kind: "deck", label: "Archidekt deck", fetch: `https://archidekt.com/api/decks/${m[1]}/` };
   }
   if (host === "swudb.com" && (m = /^\/(?:deck|api\/getDeckJson)\/([A-Za-z0-9_-]+)\/?$/.exec(path)) && m[1] !== "edit") {
     only("swu", "SWUDB");
-    return { site: "swudb", label: "SWUDB deck", fetch: `https://swudb.com/api/getDeckJson/${m[1]}` };
+    return { site: "swudb", kind: "deck", label: "SWUDB deck", fetch: `https://swudb.com/api/getDeckJson/${m[1]}` };
   }
   if ((host === "curiosa.io" || host === "sorcerytcg.com") && (m = /^\/decks\/([a-z0-9]{10,40})\/?$/i.exec(path))) {
     only("sorcery", host === "curiosa.io" ? "Curiosa" : "Sorcery's site");
     const input = encodeURIComponent(JSON.stringify({ 0: { json: { id: m[1], collectionTracking: false } } }));
-    return { site: "curiosa", label: "Curiosa deck", fetch: `https://sorcerytcg.com/api/trpc/deck.get?batch=1&input=${input}` };
+    return { site: "curiosa", kind: "deck", label: "Curiosa deck", fetch: `https://sorcerytcg.com/api/trpc/deck.get?batch=1&input=${input}` };
   }
   if (host === "api.dotgg.gg" && /^\/cgfw\/exportcollection\/?$/.test(path)) {
     const g = DOTGG_GAMES[u.searchParams.get("game") || ""];
     if (!g) throw new Error("That DotGG link is for a game The Collector doesn't have");
     only(g, "DotGG");
     if (!/^[0-9a-f]{20,128}$/i.test(u.searchParams.get("token") || "")) throw new Error("That DotGG link has no export token. Copy the permanent export link from DotGG's settings.");
-    return { site: "dotgg", label: "DotGG collection", fetch: u.href, secret: true };
+    return { site: "dotgg", kind: "collection", label: "DotGG collection", fetch: u.href, secret: true };
   }
   u.hash = "";
-  return { site: "page", label: host, fetch: u.href };
+  return { site: "page", kind: null, label: host, fetch: u.href };
 }
 
 /** Turns what came back into text the game's importer reads. Throws an Error with a message when nothing usable is there. */
@@ -137,4 +137,12 @@ export function pageText(body, type) {
     (/^\d{1,3}\s*x?\s+[A-Za-z0-9"'(¡¿À-ÿ]/i.test(l) || /^\d{1,2}\s*x\s*[A-Z]{1,4}\d{0,3}-\d{3}/i.test(l)));
   if (!lines.length) throw new Error("No card list was found on that page. Some sites draw their lists with scripts, or keep them private. Copy the list from the page and paste it below instead.");
   return lines.join("\n");
+}
+
+/** A deck's text for a collection import: data files pass as they are; from a text list only the card lines stay
+ * (no "Name:" line or Commander, Spellbook and other headings). */
+export function asCollection(text) {
+  const t = String(text || "");
+  if (/^\s*[[{]/.test(t)) return t;
+  return t.split(/\r?\n/).filter((l) => /^\s*\d/.test(l)).join("\n");
 }

@@ -16,7 +16,7 @@ import { install as installOnePiece } from "./onepiece.js";
 import { install as installPokemon } from "./pokemon.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
-import { linkPlan, linkText, GAME_NAMES as LINK_GAMES } from "./links.js";
+import { linkPlan, linkText, asCollection, GAME_NAMES as LINK_GAMES } from "./links.js";
 
 // Clickjacking guard: GitHub Pages can't send a frame-ancestors header, and a meta CSP can't carry it,
 // so when another site loads The Collector inside a frame the app hides itself and offers a link instead.
@@ -1019,9 +1019,42 @@ function linkBox(m, game, target, then) {
   return `<div class="panel mt8"><div class="row"><input type="url" id="linkUrl" class="grow" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(m.linkUrl || "")}">
         <button class="btn sec" data-act="linkRead" data-game="${game}" data-target="${target}" data-then="${then}" ${l.busy ? "disabled" : ""}>${l.busy ? "Reading…" : "Read the link"}</button></div>
       <p class="small muted">Archidekt, SWUDB and Curiosa decks, a DotGG export link, or any page that lists cards as text. Moxfield and private pages can't be read.${SY.st.session ? "" : " Sign in under Account & sync to use links."}</p>
-      ${l.error ? `<p class="bad">${esc(l.error)}</p>` : l.note ? `<p class="ok small">${esc(l.note)}</p>` : ""}</div>`;
+      ${l.error ? `<p class="bad">${esc(l.error)}</p>` : l.note ? `<p class="ok small">${esc(l.note)}</p>` : ""}
+      ${l.other ? `<p class="mt6">That link is ${/^[AEIOU]/.test(l.label) ? "an" : "a"} ${esc(l.label)}.</p>
+        <div class="row wrap"><button class="btn" data-act="linkSwitch">Import as a ${esc(l.other)}</button>
+        <button class="btn sec" data-act="linkHere">${l.other === "deck" ? "Add its cards to a binder" : "Make it one deck"}</button></div>` : ""}</div>`;
+}
+/** Each game's two import dialogs: [modal kind, list field, button that reads the list]. */
+const IMPORT_DIALOGS = {
+  swu: { deck: ["importDeck", "deckJson", ""], collection: ["csv", "importText", "csvPaste"] },
+  mtg: { deck: ["mDeckImport", "importText", "mDeckRead"], collection: ["mImport", "importText", "mImportPaste"] },
+  fab: { deck: ["fDeckImport", "importText", "fDeckRead"], collection: ["fImport", "importText", "fImportPaste"] },
+  sorcery: { deck: ["soDeckImport", "importText", "soDeckRead"], collection: ["soImport", "importText", "soImportPaste"] },
+  onepiece: { deck: ["opDeckImport", "importText", "opDeckRead"], collection: ["opImport", "importText", "opImportPaste"] },
+  pokemon: { deck: ["pkDeckImport", "importText", "pkDeckRead"], collection: ["pkImport", "importText", "pkImportPaste"] },
+};
+/** Puts the text read from a link into a dialog's list and reads it, as if it had been pasted. */
+function linkFill(m, text, target, then, deckToBinder = false) {
+  const t = deckToBinder ? asCollection(text) : text; // a deck's cards into a binder: only its card lines
+  if (target === "deckJson") m.text = t; else m.paste = t;
+  renderModal();
+  if (then) document.querySelector(`#modal [data-act="${then}"]`)?.click();
 }
 const LINK_ACTIONS = {
+  /** Opens the game's other import dialog with the link already read. */
+  linkSwitch() {
+    const l = S.modal?.link; if (!l?.other) return;
+    const [kind, target, then] = IMPORT_DIALOGS[l.game][l.other];
+    const m = S.modal = { kind, imp: "paste", link: { note: `Read the ${l.label}. Check the list below before importing.` } };
+    if (kind === "importDeck") m.text = "";
+    linkFill(m, l.text, target, then);
+  },
+  /** Keeps the link in this dialog anyway: a deck's cards into a binder, or a whole collection as one deck. */
+  linkHere() {
+    const m = S.modal, l = m?.link; if (!l?.other) return;
+    m.link = { note: `Read the ${l.label}. Check the list below before importing.` };
+    linkFill(m, l.text, l.target, l.then, l.other === "deck");
+  },
   importMode(el) {
     const m = S.modal; if (!m) return;
     const k = el.dataset.mode;
@@ -1041,10 +1074,11 @@ const LINK_ACTIONS = {
       if (S.modal !== m) return; // the dialog was closed meanwhile
       if (!r?.ok) throw new Error(r?.error || "That link couldn't be read");
       const text = linkText(plan, r.text, r.type, game);
+      const d = IMPORT_DIALOGS[game], here = d?.deck[0] === m.kind ? "deck" : "collection";
+      // a deck link in collection import, or a collection link in deck import: ask, leaning to the link's own kind (Ofek's pick)
+      if (d && plan.kind && plan.kind !== here) { m.link = { other: plan.kind, label: plan.label, text, game, target, then }; renderModal(); return; }
       m.link = { note: `Read the ${plan.label}. Check the list below before importing.` };
-      if (target === "deckJson") m.text = text; else m.paste = text;
-      renderModal();
-      if (then) document.querySelector(`#modal [data-act="${then}"]`)?.click();
+      linkFill(m, text, target, then);
     } catch (e) {
       if (S.modal !== m) return;
       m.link = { error: e.message || "That link couldn't be read" }; renderModal();
