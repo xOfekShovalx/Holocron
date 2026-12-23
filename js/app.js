@@ -17,6 +17,7 @@ import { install as installPokemon } from "./pokemon.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 import { linkPlan, linkText, asCollection, GAME_NAMES as LINK_GAMES } from "./links.js";
+import { backSteps, depth, topLayer } from "./back.js";
 
 // Clickjacking guard: GitHub Pages can't send a frame-ancestors header, and a meta CSP can't carry it,
 // so when another site loads The Collector inside a frame the app hides itself and offers a link instead.
@@ -233,7 +234,9 @@ document.addEventListener("error", (e) => {
 
 // ------------------------------------------------------------ render
 
+let BACK = null; // the Back button's steps, set up at the end of this file
 function render() {
+  BACK?.changed();
   const main = $("#main");
   document.body.classList.toggle("home", !!S.home);
   if (S.home) {
@@ -916,6 +919,7 @@ const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup, starters
 // ------------------------------------------------------------ modals
 
 function renderModal() {
+  BACK?.changed();
   const root = $("#modal");
   const m = S.modal;
   if (!m) { root.innerHTML = ""; return; }
@@ -1119,6 +1123,7 @@ function importModal(m, game, fileAct, pasteAct, targetAct, goAct, binders, form
 // ------------------------------------------------------------ popup menus
 
 function renderMenu() {
+  BACK?.changed();
   document.querySelector(".menu")?.remove();
   const m = S.menu; if (!m) return;
   const el = document.createElement("div");
@@ -2020,20 +2025,24 @@ document.addEventListener("keydown", (e) => {
   if (S.menu) closeMenu(); else if (S.modal) closeModal();
 });
 
-// Android back button and back gesture: step back inside the app (menu, dialog, page, then the Cards tab)
-// instead of leaving it; Back on the Cards tab leaves as usual
-history.replaceState({ app: 0 }, "");
-history.pushState({ app: 1 }, "");
-window.addEventListener("popstate", () => {
-  if (S.menu) closeMenu();
-  else if (S.modal) closeModal();
-  else if (S.home === "tree") (S.tree?.g ? A.treeAll : A.treeBack)();
-  else if (S.view) A.back();
-  else if (S.tab !== "cards") { S.tab = "cards"; render(); }
-  else if (HOME_ON && !S.home) { S.home = true; render(); loadHomeCounts(); }
-  else { history.back(); return; }
-  history.pushState({ app: 1 }, "");
-});
+// Android back button and back gesture (js/back.js): step back inside the app (menu, dialog, page, then the Cards tab, then the
+// first screen) instead of leaving it; Back on the first screen leaves as usual
+const CLOSE = {
+  menu: closeMenu,
+  modal: closeModal,
+  treeGame: () => A.treeAll(),
+  tree: () => A.treeBack(),
+  view: () => A.back(),
+  tab: () => { S.tab = "cards"; render(); },
+  game: () => { S.home = true; render(); loadHomeCounts(); },
+};
+BACK = backSteps({ history, depth: () => depth(S), close: () => CLOSE[topLayer(S)]() });
+window.addEventListener("popstate", (e) => BACK.pop(e.state));
+// real taps and keys only (a scroll is neither): the browser accepts new history entries after these. Before the app's own
+// handlers, so what a tap opens already counts it.
+for (const type of ["pointerup", "click", "keydown"]) document.addEventListener(type, (e) => {
+  if (e.isTrusted && e.key !== "Escape" && (navigator.userActivation?.isActive ?? true)) BACK.tap();
+}, true);
 
 // The site opens from the saved card data; when the service worker has fetched a newer copy it says which file changed, and the
 // game it belongs to swaps the new data in (the collection itself is untouched). Several files usually change together, so wait
