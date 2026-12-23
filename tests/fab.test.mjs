@@ -14,6 +14,9 @@ test("printing keys and labels", () => {
   assert.equal(versionLabel("MST131.NS"), "");
   assert.equal(IMG("MST131.webp"), "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MST131.webp");
   assert.equal(IMG("/cardfaces/x.png"), "https://legendstory-production-s3-public.s3.amazonaws.com/media/cardfaces/x.png");
+  // a printing filled from TCGplayer's list until the card data has it
+  assert.equal(IMG("@706910"), "https://tcgplayer-cdn.tcgplayer.com/product/706910_in_1000x1000.jpg");
+  assert.equal(IMG("@70x"), null, "only a product number");
 });
 
 test("save format round trip", () => {

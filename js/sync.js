@@ -28,8 +28,8 @@ export function mergeTexts(localText, remoteText, prefer = "local") {
   return JSON.stringify(out);
 }
 
-export function install({ store, toast, onRemote, render }) {
-  const st = { session: null, key: null, state: { swu: { version: 0, dirty: false }, mtg: { version: 0, dirty: false }, fab: { version: 0, dirty: false }, sorcery: { version: 0, dirty: false }, onepiece: { version: 0, dirty: false }, pokemon: { version: 0, dirty: false } }, busy: false, last: null, error: null, hasRemote: null };
+export function install({ store, toast, onRemote, render, onEnded = () => {} }) {
+  const st = { session: null, key: null, ended: false, state: { swu: { version: 0, dirty: false }, mtg: { version: 0, dirty: false }, fab: { version: 0, dirty: false }, sorcery: { version: 0, dirty: false }, onepiece: { version: 0, dirty: false }, pokemon: { version: 0, dirty: false } }, busy: false, last: null, error: null, hasRemote: null };
 
   // ---------------------------------------------------------- HTTP
   async function api(path, { method = "GET", body, auth = true, headers = {} } = {}) {
@@ -40,15 +40,44 @@ export function install({ store, toast, onRemote, render }) {
     const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
     if (!r.ok) {
       const msg = data?.msg || data?.error_description || data?.message || data?.error || `Server error ${r.status}`;
-      const e = new Error(msg); e.status = r.status; throw e;
+      const e = new Error(msg); e.status = r.status; e.code = data?.error_code || data?.code || null; throw e;
     }
     return data;
   }
-  async function fresh() {
-    if (!st.session) throw new Error("Not signed in");
-    if (Date.now() < st.session.expires_at - 60000) return;
-    const s = await api("/auth/v1/token?grant_type=refresh_token", { method: "POST", auth: false, body: { refresh_token: st.session.refresh_token } });
-    await keepSession(s);
+  // A refresh token works once. Two renewals with the same token (two tabs, or two requests at once) make
+  // Supabase end the whole sign-in as a stolen token, so renewals run one at a time: one per tab through
+  // `renewing`, one per browser through a Web Lock, and a tab first takes a session another tab already renewed.
+  let renewing = null;
+  function fresh() {
+    if (!st.session) return Promise.reject(new Error("Not signed in"));
+    if (Date.now() < st.session.expires_at - 60000) return Promise.resolve();
+    return (renewing ||= renew().finally(() => { renewing = null; }));
+  }
+  async function renew() {
+    const run = async () => {
+      const saved = await store.getPref("sync-session").catch(() => null);
+      if (!st.session) throw new Error("Not signed in");
+      if (saved?.refresh_token && saved.user?.id === st.session.user.id && saved.refresh_token !== st.session.refresh_token && saved.expires_at >= st.session.expires_at) {
+        st.session = saved; // another tab renewed it first
+        if (Date.now() < saved.expires_at - 60000) return;
+      }
+      try {
+        const s = await api("/auth/v1/token?grant_type=refresh_token", { method: "POST", auth: false, body: { refresh_token: st.session.refresh_token } });
+        await keepSession(s);
+      } catch (e) {
+        if (e.status === 400 || e.status === 401 || e.status === 403) await ended(); // the server ended this sign-in: stop retrying it
+        throw e;
+      }
+    };
+    return navigator.locks?.request ? navigator.locks.request("collector-sync-renew", run) : run();
+  }
+  /** The server ended this device's sign-in. The collection stays on the device; sync waits until the user signs in again. */
+  async function ended() {
+    const uid = st.session?.user.id || null;
+    st.session = null; st.ended = true; st.endedUser = uid;
+    await store.setPref("sync-session", null);
+    await store.setPref("sync-ended", uid || true);
+    try { onEnded(); } catch { /* the note is a courtesy */ }
   }
   async function keepSession(s) {
     st.session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + (s.expires_in || 3600) * 1000, user: { id: s.user?.id || st.session?.user.id, email: s.user?.email || st.session?.user.email } };
@@ -123,7 +152,13 @@ export function install({ store, toast, onRemote, render }) {
     if (!st.session || !st.key || st.busy || !navigator.onLine) return;
     st.busy = true; st.error = null;
     try {
-      for (const g of GAMES) { await pull(g); if (st.state[g].dirty) await push(g); }
+      // one small request for every game's version; a game's data is downloaded only when it changed elsewhere
+      const rows = await api(`/rest/v1/sync_blobs?user_id=eq.${st.session.user.id}&select=game,version`);
+      const remote = Object.fromEntries((rows || []).map((r) => [r.game, r.version]));
+      for (const g of GAMES) {
+        if ((remote[g] || 0) > st.state[g].version) await pull(g);
+        if (st.state[g].dirty) await push(g);
+      }
       st.last = Date.now();
     } catch (e) { st.error = e.message; }
     st.busy = false;
@@ -139,6 +174,7 @@ export function install({ store, toast, onRemote, render }) {
   async function signIn(email, password) {
     const s = await api("/auth/v1/token?grant_type=password", { method: "POST", auth: false, body: { email, password } });
     await keepSession(s);
+    await clearEnded(s.user?.id);
     st.state = { swu: { version: 0, dirty: true }, mtg: { version: 0, dirty: true }, fab: { version: 0, dirty: true }, sorcery: { version: 0, dirty: true }, onepiece: { version: 0, dirty: true }, pokemon: { version: 0, dirty: true } }; // first sync on this device merges
     await saveState();
     const rows = await api(`/rest/v1/sync_blobs?user_id=eq.${st.session.user.id}&select=game`);
@@ -146,7 +182,7 @@ export function install({ store, toast, onRemote, render }) {
   }
   async function signUp(email, password) {
     const r = await api("/auth/v1/signup", { method: "POST", auth: false, body: { email, password } });
-    if (r?.access_token) { await keepSession(r); st.hasRemote = false; return "in"; }
+    if (r?.access_token) { await keepSession(r); await clearEnded(r.user?.id); st.hasRemote = false; return "in"; }
     return "confirm";
   }
   async function setPassphrase(passphrase) {
@@ -162,11 +198,21 @@ export function install({ store, toast, onRemote, render }) {
     await saveState();
     await syncAll();
   }
+  /** After an ended sign-in: the passphrase key is kept only when the same account signs in again. */
+  async function clearEnded(uid) {
+    if (st.ended && st.endedUser && uid && st.endedUser !== uid) {
+      st.key = null; st.oldKey = null;
+      await store.setPref("sync-key-v2", null); await store.setPref("sync-key", null);
+    }
+    st.ended = false; st.endedUser = null;
+    await store.setPref("sync-ended", null);
+  }
   async function signOut() {
     try { await api("/auth/v1/logout", { method: "POST" }); } catch { /* signed out locally either way */ }
     st.session = null; st.key = null;
     await store.setPref("sync-session", null); await store.setPref("sync-key", null); await store.setPref("sync-key-v2", null);
     st.oldKey = null; st.upgrade = false;
+    st.ended = false; st.endedUser = null; await store.setPref("sync-ended", null);
   }
 
   async function start() {
@@ -175,6 +221,8 @@ export function install({ store, toast, onRemote, render }) {
     st.oldKey = (await store.getPref("sync-key")) || null;
     // a device set up before the 600,000-round key: sync waits until the passphrase is typed once more
     st.upgrade = !!(st.session && st.oldKey && !st.key);
+    const was = st.session ? null : await store.getPref("sync-ended").catch(() => null);
+    if (was) { st.ended = true; st.endedUser = typeof was === "string" ? was : null; }
     st.state = (await store.getPref("sync-state")) || st.state;
     // a game added after this device first synced: its first sync merges what's on the device with the server
     for (const g of GAMES) st.state[g] ||= { version: 0, dirty: !!st.session };

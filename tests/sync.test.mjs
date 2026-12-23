@@ -14,7 +14,13 @@ function fakeServer() {
     const game = (u.searchParams.get("game") || "").replace("eq.", "") || b?.game;
     const k = `${user}/${game}`;
     if (p !== "/rest/v1/sync_blobs") return res(404, null);
-    if (method === "GET") return res(200, u.searchParams.get("select") === "game" ? [...rows.keys()].map((x) => ({ game: x.split("/")[1] })) : rows.has(k) ? [rows.get(k)] : []);
+    if (method === "GET") {
+      const sel = u.searchParams.get("select");
+      const mine = [...rows.entries()].filter(([x]) => x.startsWith(user + "/")).map(([x, r]) => ({ game: x.split("/")[1], version: r.version }));
+      if (sel === "game") return res(200, mine.map(({ game }) => ({ game })));
+      if (sel === "game,version") return res(200, mine);
+      return res(200, rows.has(k) ? [rows.get(k)] : []);
+    }
     if (method === "POST") { if (rows.has(k)) return res(409, { message: "duplicate" }); rows.set(k, { data: b.data, version: 1 }); return res(201, [rows.get(k)]); }
     if (method === "PATCH") {
       const want = Number(u.searchParams.get("version").replace("eq.", ""));

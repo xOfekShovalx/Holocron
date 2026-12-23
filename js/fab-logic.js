@@ -6,8 +6,9 @@ import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // No DOM here, so it runs under node for tests.
 
 const PIC = "https://legendstory-production-s3-public.s3.amazonaws.com/media/";
-/** Picture address from the stored path ("MST131.webp" under cards/large/, or "/…" under media/). */
-export const IMG = (p) => (p ? PIC + (p[0] === "/" ? p.slice(1) : "cards/large/" + p) : null);
+/** Picture address from the stored path ("MST131.webp" under cards/large/, "/…" under media/, or "@" and a TCGplayer
+ * product number for a printing filled from TCGplayer's list until the card data has it). */
+export const IMG = (p) => (!p ? null : p[0] === "@" ? (/^@\d+$/.test(p) ? `https://tcgplayer-cdn.tcgplayer.com/product/${p.slice(1)}_in_1000x1000.jpg` : null) : PIC + (p[0] === "/" ? p.slice(1) : "cards/large/" + p));
 
 export const PITCH_NAMES = { 1: "Red", 2: "Yellow", 3: "Blue", 0: "No pitch" };
 export const EDITIONS = { A: "Alpha", F: "1st Edition", U: "Unlimited", N: "" };

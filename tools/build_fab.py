@@ -10,8 +10,9 @@ Run during each site deploy (the output is not committed). Writes into fab/:
                flags: y young hero, h hybrid card (either class set can be used).
                pitch: 1 red, 2 yellow, 3 blue, 0 none. classes and talents: "/"-joined.
                key: printing id + edition + foiling + art variations, e.g. "MST131.NS", "MST095.NCFA".
-               image: path under the picture server's media/cards/large/ folder ("MST131.webp"), or under
-               media/ when it starts with "/".
+               image: path under the picture server's media/cards/large/ folder ("MST131.webp"), under
+               media/ when it starts with "/", or "@" and a TCGplayer product number for a printing filled from TCGplayer.
+               flags also hold t for a card filled from TCGplayer's list (the Cube didn't have it yet).
   prices.json  {"createdAt", "game", "matched", "p": {key: euro}, "u": {key: dollars}}  Cardmarket trend prices, by card
                and pitch; TCGplayer market prices per printing, Cold and Gold Foil included
                (the lowest trend among Cardmarket's products for that card): normal for standard printings,
@@ -197,9 +198,21 @@ def tcg_pick(recs, foil):
     return None
 
 
-def build_tcg_prices(cards):
-    cats = get(f"{TCG}/categories", 5_000_000).get("results") or []
-    cat = next((c["categoryId"] for c in cats if "flesh and blood" in (c.get("name") or "").lower()), None)
+TCG_CAT = 62  # TCGplayer's number for Flesh and Blood in December 2026, named "Flesh & Blood TCG"
+
+
+def tcg_category(cats):
+    """TCGplayer's Flesh and Blood category ("&" and "and" both match, in the name or the display name)."""
+    norm = lambda s: re.sub(r"\s+", " ", (s or "").lower().replace("&", " and "))
+    fab = lambda c: "flesh and blood" in norm(c.get("name")) or "flesh and blood" in norm(c.get("displayName"))
+    if any(c.get("categoryId") == TCG_CAT and fab(c) for c in cats):
+        return TCG_CAT
+    return next((c["categoryId"] for c in cats if fab(c)), None)
+
+
+def build_tcg_prices(cards, cat=None):
+    if cat is None:
+        cat = tcg_category(get(f"{TCG}/categories", 5_000_000).get("results") or [])
     if not cat:
         print("  TCGplayer: no Flesh and Blood category; no dollar prices this time")
         return None
@@ -234,6 +247,111 @@ def build_tcg_prices(cards):
     return out
 
 
+# ---------------------------------------------------------------- filling gaps from TCGplayer
+# The FaB Cube's data can trail a new release by weeks. Until it catches up, a recent TCGplayer set that the
+# Cube lacks or barely covers is filled from TCGplayer's own card list. Each filled printing uses the card
+# number TCGplayer gives it, so the Cube's printing replaces it by itself once it arrives.
+TCG_RARITY = {"common": "C", "rare": "R", "super rare": "S", "majestic": "M", "legendary": "L", "fabled": "F",
+              "token": "T", "basic": "B", "promo": "P", "marvel": "V"}
+FILL_DAYS = 400  # only sets TCGplayer lists as released within this many days
+SYM = [(r"\[\s*1\s*-\s*Resource\s*\]", "{r}"), (r"POWER", "{p}"), (r"DEFENSE", "{d}"), (r"LIFE", "{h}"), (r"\{g\}", "{h}")]
+
+
+def tcg_text(html):
+    """TCGplayer's card text (simple HTML, words for symbols) as plain text with the Cube's symbol codes."""
+    t = re.sub(r"<br\s*/?>", "\n", html or "", flags=re.I)
+    t = re.sub(r"<[^>]+>", "", t).replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    for a, b in SYM:
+        t = re.sub(a, b, t)
+    t = re.sub(r"[ \t]*\r?\n[ \t]*", "\n", t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
+def tcg_name(name):
+    """TCGplayer product name -> (card name, pitch): "Dig for Souls (Red)" -> ("Dig for Souls", 1)."""
+    m = re.search(r"\((Red|Yellow|Blue)\)", name or "")
+    return re.sub(r"\s*\([^)]*\)", "", name or "").strip(), PITCH[m.group(1)] if m else 0
+
+
+def tcg_card(prod, ext, set_name):
+    """A new card row, in the same shape as build_cards' rows, from one TCGplayer product."""
+    name, pitch = tcg_name(prod.get("name"))
+    if not pitch and str(ext.get("Pitch Value") or "") in ("1", "2", "3"):
+        pitch = int(ext["Pitch Value"])
+    ctype = ext.get("CardType") or ""
+    sub = (ext.get("CardSubType") or "").replace(";", " ")
+    cls = [c for c in CLASSES if c in re.split(r"[ ,/;]+", ext.get("Class") or "")] or ["Generic"]
+    tal = [t for t in TALENTS if t in re.split(r"[ ,/;]+", ext.get("Talent") or "")]
+    type_text = " ".join(tal + [c for c in cls if c != "Generic"] + [ctype]) + (f" - {sub}" if sub else "")
+    rarity = TCG_RARITY.get((ext.get("Rarity") or "").lower(), "")
+    life = ext.get("Life") or ""
+    hero = ctype == "Hero"
+    young = hero and life.isdigit() and int(life) < 30
+    # legality: what the Cube gives cards like these in the latest sets (commons and rares are Silver Age legal,
+    # higher rarities not; adult heroes are Classic Constructed heroes, young ones Blitz and Silver Age)
+    legal = ("nlln" if young else "lnnl") if hero else "llll" if rarity in ("C", "R", "B", "T") else "llnl"
+    return [name, pitch, ext.get("Cost") or "", "" if hero else ext.get("Power") or "", ext.get("Defense Value") or "",
+            life, ext.get("Intellect") or "", type_text.strip(), tcg_text(ext.get("Description")), "/".join(cls), "/".join(tal),
+            0, [], legal, ("y" if young else "") + "t"]
+
+
+def fill_from_tcgplayer(cards, sets, cat, today=None):
+    """Adds printings of recent TCGplayer sets that the Cube's data lacks. Returns the number added."""
+    today = today or time.strftime("%Y-%m-%d")
+    have = {r[0].split(".")[0].split("~")[0] for c in cards for r in c[12]}
+    by_name = {}
+    for i, c in enumerate(cards):
+        by_name.setdefault((c[0].lower(), c[1]), i)
+    set_ix = {s[0]: s for s in sets}
+    added = 0
+    groups = get(f"{TCG}/{cat}/groups", 5_000_000).get("results") or []
+    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.mktime(time.strptime(today, "%Y-%m-%d")) - FILL_DAYS * 86400))
+    for g in groups:
+        pub = (g.get("publishedOn") or "")[:10]
+        if not pub or pub > today or pub < cutoff:
+            continue
+        time.sleep(0.1)
+        try:
+            prods = get(f"{TCG}/{cat}/{g['groupId']}/products", 20_000_000).get("results") or []
+        except Exception as e:
+            print(f"  TCGplayer group {g.get('groupId')} not read: {e}")
+            continue
+        cardsin = []
+        for p in prods:
+            ext = {e.get("name"): e.get("value") for e in p.get("extendedData") or []}
+            num = (ext.get("Number") or "").strip().upper()
+            if re.fullmatch(r"[A-Z0-9]{2,4}\d{3}", num) and ext.get("CardType"):
+                cardsin.append((p, ext, num))
+        if not cardsin:
+            continue
+        missing = [x for x in cardsin if x[2] not in have]
+        if len(missing) * 2 < len(cardsin):
+            continue  # the Cube covers this set: leave it alone
+        for p, ext, num in missing:
+            code = re.match(r"[A-Z0-9]*?(?=\d{3}$)", num).group(0)
+            if code not in set_ix:
+                set_ix[code] = [code, g.get("name") or code, pub]
+                sets.append(set_ix[code])
+            elif set_ix[code][1].startswith("???"):
+                set_ix[code][1] = g.get("name") or set_ix[code][1]
+            if not set_ix[code][2]:
+                set_ix[code][2] = pub
+            name, pitch = tcg_name(p.get("name"))
+            ix = by_name.get((name.lower(), pitch))
+            if ix is None and not pitch:
+                ix = next((i for (n, _), i in by_name.items() if n == name.lower()), None)
+            if ix is None:
+                cards.append(tcg_card(p, ext, g.get("name")))
+                ix = by_name[(name.lower(), pitch)] = len(cards) - 1
+            rarity = TCG_RARITY.get((ext.get("Rarity") or "").lower(), "")
+            cards[ix][12].append([f"{num}.NS", rarity, f"@{int(p['productId'])}", None, "", int(p["productId"])])
+            have.add(num)
+            added += 1
+        print(f"  TCGplayer filled {len(missing)} of {len(cardsin)} cards in {g.get('name')}")
+    sets.sort(key=lambda s: s[2], reverse=True)
+    return added
+
+
 def main(src=None):
     if src:
         cards_json = json.load(open(os.path.join(src, "card.json"), encoding="utf-8"))
@@ -244,14 +362,21 @@ def main(src=None):
     nprint = sum(len(c[12]) for c in cards)
     if len(cards) < 4000 or nprint < 12000:
         raise IOError(f"Flesh and Blood data looks incomplete ({len(cards)} cards, {nprint} printings)")
-    prices = None
+    prices, cat = None, None
     if not src:
+        try:
+            cat = tcg_category(get(f"{TCG}/categories", 5_000_000).get("results") or [])
+            if cat:
+                n = fill_from_tcgplayer(cards, sets, cat)
+                nprint += n
+        except Exception as e:
+            print(f"  TCGplayer fill skipped: {e}")
         try:
             prices = build_prices(cards)
         except Exception as e:
             print(f"  Cardmarket prices skipped: {e}")
         try:
-            usd = build_tcg_prices(cards)
+            usd = build_tcg_prices(cards, cat)
             if usd:
                 prices = prices or {"createdAt": "", "game": None, "matched": 0, "p": {}}
                 prices["u"] = usd

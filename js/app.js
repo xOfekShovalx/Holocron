@@ -1412,7 +1412,9 @@ MODALS.treePick = () => `<h2>Which game do you play?</h2>
   <p>Pick one to start with a ready-made deck. You can add the other games any time.</p>
   <div class="gpick">${HOME_GAMES.map((h) => `<button class="btn sec" data-act="treePickGo" data-g="${h.g}">${esc(GAME_FULL[h.g])}</button>`).join("")}</div>
   <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button></div>`;
-MODALS.syncAsk = () => `<h2>Sign in to sync</h2>
+MODALS.syncAsk = () => SY.st.ended ? `<h2>Sign in again to keep syncing</h2>
+  <p>Your sign-in on this device has ended, so changes made here aren't syncing. Your cards are still on this device, and they sync as soon as you sign in again.</p>
+  <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in again</button></div>` : `<h2>Sign in to sync</h2>
   <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece and Pokémon collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
@@ -1906,6 +1908,8 @@ const SY = installSync({
     else if (game === "pokemon") PK.reload(text);
     else M.reload(text);
   },
+  // the server ended this device's sign-in: offer to sign in again (cards stay on the device meanwhile)
+  onEnded: () => { if (!S.modal && !document.querySelector(".intro")) { S.modal = { kind: "syncAsk" }; renderModal(); } },
 });
 
 // ------------------------------------------------------------ Magic side
@@ -2005,7 +2009,8 @@ async function start() {
   store.askPersistent();
   await SY.start();
   // not signed in: offer sign-in when the app opens (unless they chose to use it without an account)
-  if (!SY.st.session && !S.modal && !(await store.getPref("noAccount").catch(() => false))) S.modal = { kind: "syncAsk" };
+  // a sign-in the server ended: always offer to sign in again
+  if (!SY.st.session && !S.modal && (SY.st.ended || !(await store.getPref("noAccount").catch(() => false)))) S.modal = { kind: "syncAsk" };
   render();
 }
 
