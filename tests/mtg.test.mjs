@@ -15,6 +15,7 @@ test("slot ids keep finish apart", () => {
   assert.deepEqual(parseSlot("ecc:12"), { key: "ecc:12", set: "ecc", num: "12", finish: "n" });
   assert.equal(slotId("ecc:12", "e"), "ecc:12:e");
   assert.equal(IMG("fc817e07-c1f3"), "https://cards.scryfall.io/normal/front/f/c/fc817e07-c1f3.jpg");
+  assert.equal(IMG(undefined), "", "a card whose set is still loading has no picture yet");
 });
 
 test("card data, colour groups, commanders", { skip: !have }, async () => {

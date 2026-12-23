@@ -5,8 +5,9 @@ import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
-/** Scryfall picture: "normal" (488 px, the usual one) or "small" (146 px, about a tenth of the size, for slow connections). */
-export const IMG = (id, back = false, size = "normal") => `https://cards.scryfall.io/${size === "small" ? "small" : "normal"}/${back ? "back" : "front"}/${id[0]}/${id[1]}/${id}.jpg`;
+/** Scryfall picture: "normal" (488 px, the usual one) or "small" (146 px, about a tenth of the size, for slow connections).
+ * Nothing while the card's set is still loading: an error here used to stop a new deck from being saved. */
+export const IMG = (id, back = false, size = "normal") => !id ? "" : `https://cards.scryfall.io/${size === "small" ? "small" : "normal"}/${back ? "back" : "front"}/${id[0]}/${id[1]}/${id}.jpg`;
 
 export const FORMAT_NAMES = {
   commander: "Commander", standard: "Standard", pioneer: "Pioneer", modern: "Modern", legacy: "Legacy", vintage: "Vintage",
