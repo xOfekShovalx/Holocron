@@ -69,3 +69,8 @@ test("each known link says whether it is a deck or a collection, and a deck read
   assert.equal(asCollection('{"leader":{"id":"SEC_012"}}'), '{"leader":{"id":"SEC_012"}}');
   assert.equal(asCollection("Avatar\n1 Savior\nAtlas\n2 Spire\n4xOP01-016"), "1 Savior\n2 Spire\n4xOP01-016");
 });
+
+test("a Moxfield link is marked so the app can show its export steps", () => {
+  let err; try { linkPlan("https://moxfield.com/decks/abc", "mtg"); } catch (e) { err = e; }
+  assert.equal(err?.site, "moxfield");
+});

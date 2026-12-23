@@ -1019,7 +1019,10 @@ function linkBox(m, game, target, then) {
   return `<div class="panel mt8"><div class="row"><input type="url" id="linkUrl" class="grow" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(m.linkUrl || "")}">
         <button class="btn sec" data-act="linkRead" data-game="${game}" data-target="${target}" data-then="${then}" ${l.busy ? "disabled" : ""}>${l.busy ? "Reading…" : "Read the link"}</button></div>
       <p class="small muted">Archidekt, SWUDB and Curiosa decks, a DotGG export link, or any page that lists cards as text. Moxfield and private pages can't be read.${SY.st.session ? "" : " Sign in under Account & sync to use links."}</p>
-      ${l.error ? `<p class="bad">${esc(l.error)}</p>` : l.note ? `<p class="ok small">${esc(l.note)}</p>` : ""}
+      ${l.moxfield ? `<p class="mt6"><b>Moxfield doesn't let other sites read its decks.</b> Copy the list from Moxfield instead:</p>
+        <ol class="small cmsteps"><li>Open the deck on Moxfield and choose <b>Export</b>.</li><li>Copy the list as text.</li><li>Tap <b>Paste the list</b> and paste it in.</li></ol>
+        <div class="row"><button class="btn" data-act="linkToPaste">Paste the list</button></div>`
+      : l.error ? `<p class="bad">${esc(l.error)}</p>` : l.note ? `<p class="ok small">${esc(l.note)}</p>` : ""}
       ${l.other ? `<p class="mt6">That link is ${/^[AEIOU]/.test(l.label) ? "an" : "a"} ${esc(l.label)}.</p>
         <div class="row wrap"><button class="btn" data-act="linkSwitch">Import as a ${esc(l.other)}</button>
         <button class="btn sec" data-act="linkHere">${l.other === "deck" ? "Add its cards to a binder" : "Make it one deck"}</button></div>` : ""}</div>`;
@@ -1055,6 +1058,12 @@ const LINK_ACTIONS = {
     m.link = { note: `Read the ${l.label}. Check the list below before importing.` };
     linkFill(m, l.text, l.target, l.then, l.other === "deck");
   },
+  /** From the Moxfield note: closes the link box and opens Paste, ready for the exported list. */
+  linkToPaste() {
+    const m = S.modal; if (!m) return;
+    delete m.link; delete m.linkUrl; m.imp = "paste"; renderModal();
+    $("#importText")?.focus();
+  },
   importMode(el) {
     const m = S.modal; if (!m) return;
     const k = el.dataset.mode;
@@ -1065,9 +1074,10 @@ const LINK_ACTIONS = {
     const m = S.modal; if (!m) return;
     const url = ($("#linkUrl")?.value || "").trim(), game = el.dataset.game, target = el.dataset.target, then = el.dataset.then;
     m.linkUrl = url;
+    if (/^https:\/\/(www\.)?moxfield\.com\//i.test(url)) { m.link = { moxfield: true }; renderModal(); return; } // needs no sign-in to explain
     if (!SY.st.session) { m.link = { error: "Sign in under Account & sync first. Links are read through your account, so the reader can't be misused by others." }; renderModal(); return; }
     let plan;
-    try { plan = linkPlan(url, game); } catch (e) { m.link = { error: e.message }; renderModal(); return; }
+    try { plan = linkPlan(url, game); } catch (e) { m.link = e.site === "moxfield" ? { moxfield: true } : { error: e.message }; renderModal(); return; }
     m.link = { busy: true }; renderModal();
     try {
       const r = await SY.readLink(plan.fetch);

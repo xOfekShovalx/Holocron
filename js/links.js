@@ -14,7 +14,7 @@ export function linkPlan(raw, game) {
   const host = u.hostname.toLowerCase().replace(/^www\./, ""), path = u.pathname;
   const only = (g, site) => { if (g !== game) throw new Error(`That's a ${GAME_NAMES[g]} link from ${site}. Open ${GAME_NAMES[g]} in The Collector to import it.`); };
   let m;
-  if (host === "moxfield.com") throw new Error("Moxfield doesn't let other sites read its pages. In Moxfield, use Export, copy the list and paste it below.");
+  if (host === "moxfield.com") throw Object.assign(new Error("Moxfield doesn't let other sites read its decks."), { site: "moxfield" });
   if (host === "archidekt.com" && (m = /^\/(?:api\/)?decks\/(\d+)/.exec(path))) {
     only("mtg", "Archidekt");
     return { site: "archidekt", kind: "deck", label: "Archidekt deck", fetch: `https://archidekt.com/api/decks/${m[1]}/` };
