@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
+import { rowTools, listTip } from "./binder-list.js";
 import {
   SorceryDb, ELEMENTS, RARITIES, SORT_MODES, FINISH, group, elementsExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeSorcery, decodeSorcery, checkSorcery, importSorceryCollection,
@@ -218,20 +219,21 @@ export function install(x) {
   // ---------------------------------------------------------- binders
 
   /** The binder covers of the Binders tab; All my binders shows the same ones (act and attrs say what a tap does there). */
-  function binderList(act = "soOpenBinder", attrs = "") {
+  function binderList(act = "soOpenBinder", attrs = "", del = "") {
     return R.user.binders.map((b) => {
       const v = value(b.slots);
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, R.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
+      const t = rowTools(b, del, esc);
+      return `<div class="list-item binder-item${coverClass(b)}${t.cls}" data-act="${act}" data-id="${b.id}"${attrs}>${t.del}
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div>${t.dots}</div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
+    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${R.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("soOpenBinder", "", "soBinderDelete")}</div>
     <button class="fab" data-act="soNewBinderMenu">+ New binder</button>`;
   }
 
@@ -288,7 +290,7 @@ export function install(x) {
   const SPELL_GROUPS = ["Minion", "Magic", "Aura", "Artifact"];
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !R.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
+    const tip = R.user.decks.length ? listTip("deck", S) : "";
     const own = ownedByCard(R.user, R.db);
     // search and filters, as on the Star Wars deck list
     const f = R.dq ||= { q: "", tags: new Set(), status: null, filters: false };
@@ -307,7 +309,7 @@ export function install(x) {
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
       const miss = deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0);
-      return `<div class="list-item deck-item" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+      return `<div class="list-item deck-item swipe-row" data-act="soOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="soDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${av ? plainBg(d.avatar) : ""}<div class="lead">${av ? plainImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].short || FORMATS[formatOf(d)].name)} · ${esc(av?.name || "No avatar yet")}</div>
         <div class="stat">${esc(sizeText(d))}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
@@ -585,7 +587,7 @@ export function install(x) {
     soBinderCover: () => { closeMenu(); const b = binder(); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("soSetCover", coverOf(b)) }; renderModal(); },
     soSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     soBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "soRenameBinder" }; renderModal(); },
-    soBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
+    soBinderDelete: (el) => { closeMenu(); const id = Number(el?.dataset?.id) || S.view?.id, b = R.user.binders.find((y) => y.id === id); if (!b) return; S.modal = { id, kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "soDeleteBinder" }; renderModal(); },
 
     soDeckFilters: () => { R.dq.filters = !R.dq.filters; render(); },
     soDeckStatus: (el) => { R.dq.status = R.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
@@ -737,7 +739,7 @@ export function install(x) {
       toast(`Added ${s.name} as a Precon deck (36 spells, 16 sites). ${s.source}.`);
     },
     soDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
-    soDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+    soDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     soRestoreGo: async (m) => { try { await commit(resortAll(decodeSorcery(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
@@ -795,8 +797,8 @@ export function install(x) {
       apply: (from, to) => commit({ ...R.user, binders: R.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
 
-  /** The deck list and how to save a new order, for dragging decks. */
-  const deckDragCtx = () => ({ decks: R.user.decks, save: (decks) => commit({ ...R.user, decks }) });
+  /** The binders or decks and how to save a new order, for dragging rows of a list. */
+  const listDragCtx = (kind) => ({ rows: R.user[kind], save: (rows) => commit({ ...R.user, [kind]: rows }) });
 
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;
@@ -814,5 +816,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => R.db.cardOf(id) === c, label: (id) => { const p = R.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

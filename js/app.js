@@ -6,6 +6,7 @@ import {
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
+import { rowTools, listTip, dragStep, edgeScroll } from "./binder-list.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
@@ -683,20 +684,21 @@ function binderValue(b) {
 }
 
 /** The Binders tab's binder covers; All my binders shows the same ones (act and attrs say what a tap does there). */
-function swuBinderList(act = "openBinder", attrs = "") {
+function swuBinderList(act = "openBinder", attrs = "", del = "") {
   return S.user.binders.map((b) => {
     const [eur, usd] = binderValue(b);
     recordValue("swu", b.id, eur, usd);
     const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, S.db).length / 9));
     const first = [...b.slots].sort((x, y) => x.pos - y.pos).slice(0, 3).map((s) => S.db.byId.get(s.id));
-    return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
+    const t = rowTools(b, del, esc);
+    return `<div class="list-item binder-item${coverClass(b)}${t.cls}" data-act="${act}" data-id="${b.id}"${attrs}>${t.del}
       <div class="row w120 bfan">${first.map((c) => `<div class="grow">${cardImg(c, { effects: false })}</div>`).join("")}</div>
       <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-      <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div></div>`;
+      <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">${totalText(eur, usd)}</div></div>${t.dots}</div>`;
   }).join("") || `<p class="muted">No binders yet.</p>`;
 }
 function tabBinders() {
-  return `${startPanel(S.user, "swu")}${bindersHead()}${swuBinderList()}
+  return `${startPanel(S.user, "swu")}${bindersHead()}${S.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${swuBinderList("openBinder", "", "binderDelete")}</div>
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
 
@@ -779,13 +781,13 @@ function tabDecks() {
     if (f.status) { const s = deckStats(d, o); if (f.status === "complete" ? s.missing : !s.missing) return false; }
     return true;
   });
-  return `${S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`}
+  return `${listTip("deck", S)}
     <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status ? "Filters •" : "Filters"}</button></div>
     ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${aspectIcon(a)} ${a}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${S.user.decks.length} ${S.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
-      return `<div class="list-item deck-item" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+      return `<div class="list-item deck-item swipe-row" data-act="openDeck" data-id="${d.id}"><button class="swipe-del" data-act="deleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${l ? deckBg(l) : ""}<div class="lead">${cardImg(l, { effects: false })}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(SWU_FORMATS[swuFormat(d)].name)} · ${plural(s.main, "card")}${s.side ? ` + ${s.side} side` : ""} · ${esc(b?.name || "no base")}</div>
         <div class="stat"><span class="ok">Owned ${s.owned}</span>${s.missing ? ` · <span class="bad">Missing ${s.missing}</span>` : ""}${d.check.size ? ` · <span class="warn">Check ${d.check.size}</span>` : ""}</div></div>
@@ -1296,7 +1298,7 @@ const A = {
   binderCover: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("setCover", coverOf(b)) }; renderModal(); },
   setCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
   binderRename: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "prompt", title: "Rename binder", value: b.name, then: "renameBinder" }; renderModal(); },
-  binderDelete: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
+  binderDelete: (el) => { closeMenu(); const id = Number(el?.dataset?.id) || S.view?.id, b = S.user.binders.find((x) => x.id === id); if (!b) return; S.modal = { id, kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
   binderAdd: () => { S.modal = { kind: "picker", title: "Add cards", q: "", then: "pickToBinder" }; renderModal(); $("#pickQ")?.focus(); },
 
   // decks
@@ -1447,7 +1449,7 @@ const CONFIRM = {
     toast(`${d.name} added`);
   },
   syncOutGo: async () => { await SY.signOut(); render(); },
-  deleteBinderGo: async () => { const id = S.view.id; S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+  deleteBinderGo: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
   deleteDeckGo: async (m) => { if (S.view?.id === m.id) S.view = null; await commit({ ...S.user, decks: S.user.decks.filter((d) => d.id !== m.id) }, "delete deck"); },
   restoreGo: async (m) => { try { const u = resortAll(decodeUser(m.snap.data)); await commit(u, "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
 };
@@ -1729,15 +1731,15 @@ function prefetchOtherSide(m) {
   const i = new Image(); i.decoding = "async"; i.src = src;
 }
 
-// press and hold (500 ms) runs data-hold; deck handles and binder pockets drag
+// press and hold (500 ms) runs data-hold; the dots on binders and decks, and binder pockets, drag
 document.addEventListener("pointerdown", (e) => {
-  // a tap anywhere but on a swiped deck closes it again
-  for (const r of document.querySelectorAll(".deck-item.open")) if (!r.contains(e.target)) r.classList.remove("open");
-  if (side() && !e.target.closest(".pocket, [data-drag], [data-hold], .deck-item")) return; // Magic, Flesh and Blood and Sorcery: binder pockets, deck handles and held decks
+  // a tap anywhere but on a swiped binder or deck closes it again
+  for (const r of document.querySelectorAll(".swipe-row.open")) if (!r.contains(e.target)) r.classList.remove("open");
+  if (side() && !e.target.closest(".pocket, [data-drag], [data-hold], .swipe-row")) return; // the other games: binder pockets, and the rows of the binder and deck lists
   const handle = e.target.closest("[data-drag]");
-  if (handle) { startDeckDrag(e, handle); return; }
-  const row = e.target.closest(".deck-item");
-  if (row && !e.target.closest(".swipe-del")) { startDeckSwipe(e, row); return; }
+  if (handle) { startRowDrag(e, handle); return; }
+  const row = e.target.closest(".swipe-row");
+  if (row && !e.target.closest(".swipe-del")) { startRowSwipe(e, row); return; }
   const pocket = e.target.closest(".pocket");
   const holdEl = e.target.closest("[data-hold]");
   if (!pocket && !holdEl) return;
@@ -1755,7 +1757,7 @@ document.addEventListener("pointerup", () => { if (hold) { clearTimeout(hold.t);
 document.addEventListener("pointercancel", () => { if (hold) { clearTimeout(hold.t); hold = null; } });
 // a hold only counts while nothing scrolls: a swipe that moved the page or turned a binder page is not a hold
 document.addEventListener("scroll", () => { if (hold && !hold.fired) { clearTimeout(hold.t); hold = null; } }, true);
-document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket, .deck-item")) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (e.target.closest("[data-hold], .pocket, .swipe-row")) e.preventDefault(); });
 
 function startBinderDrag(e, pocket) {
   // both games: the binder's cards, its pocket layout, and how to save a move
@@ -1800,14 +1802,14 @@ function startBinderDrag(e, pocket) {
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 
-/** Swiping a deck to the right shows its Delete button; a swipe back, or a tap, hides it. Up and down still scroll. */
+/** Swiping a binder or deck to the right shows its Delete button; a swipe back, or a tap, hides it. Up and down still scroll. */
 const SWIPE_OPEN = 104;
 /** The banner behind a Star Wars deck row: the art side of the leader's front, without its rules text or aspect icons. */
 function deckBg(l) {
   return `<span class="dbg wide" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(l.image)}" alt=""></span>`;
 }
 
-function startDeckSwipe(e, row) {
+function startRowSwipe(e, row) {
   const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId, base = row.classList.contains("open") ? SWIPE_OPEN : 0;
   let mode = null, dx = base;
   const move = (ev) => {
@@ -1825,38 +1827,56 @@ function startDeckSwipe(e, row) {
     if (mode === "x") {
       row.classList.remove("swiping"); row.style.transform = "";
       row.classList.toggle("open", dx > SWIPE_OPEN / 2);
-    } else if (!mode && base && ev.type === "pointerup") row.classList.remove("open"); // a tap on a swiped deck closes it, not opens it
+    } else if (!mode && base && ev.type === "pointerup") row.classList.remove("open"); // a tap on a swiped row closes it, not opens it
     else return;
     suppressClick = true; setTimeout(() => (suppressClick = false), 50);
   };
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 
-function startDeckDrag(e, handle) {
+/** Dragging a binder or deck by its dots moves it in its list; held near the top or bottom of the screen, the list scrolls along. */
+function startRowDrag(e, handle) {
   e.preventDefault();
-  const item = handle.closest(".list-item");
-  const list = $("#decklist");
-  // the deck list of the game on screen, and how to save its new order
-  const ctx = side()?.deckDragCtx?.() || { decks: S.user.decks, save: (decks) => commit({ ...S.user, decks }) };
-  const order = ctx.decks.map((d) => d.id);
-  const id = Number(handle.dataset.drag);
+  const item = handle.closest(".list-item"), list = item.parentElement, main = $("#main"), pid = e.pointerId;
+  const kind = item.classList.contains("binder-item") ? "binders" : "decks";
+  // the list of the game on screen, and how to save its new order
+  const ctx = side()?.listDragCtx?.(kind) || { rows: S.user[kind], save: (rows) => commit({ ...S.user, [kind]: rows }) };
+  const ids = () => [...list.children].map((r) => Number(r.dataset.id));
+  const was = ids().join();
+  item.classList.remove("open");
   item.classList.add("lifted");
-  let y0 = e.clientY, dy = 0;
-  const step = item.offsetHeight + 10;
-  const move = (ev) => {
-    dy = ev.clientY - y0;
-    item.style.transform = `translateY(${dy}px)`;
-    const i = order.indexOf(id);
-    if (dy > step / 2 && i < order.length - 1) { order.splice(i, 1); order.splice(i + 1, 0, id); y0 += step; list.insertBefore(item.nextElementSibling, item); dy -= step; item.style.transform = `translateY(${dy}px)`; }
-    else if (dy < -step / 2 && i > 0) { order.splice(i, 1); order.splice(i - 1, 0, id); y0 -= step; list.insertBefore(item, item.previousElementSibling); dy += step; item.style.transform = `translateY(${dy}px)`; }
+  const step = item.offsetHeight + (parseFloat(getComputedStyle(item).marginTop) || 10);
+  const grab = e.clientY - item.getBoundingClientRect().top;
+  let y = e.clientY, shift = 0, frame = 0;
+  // where the finger wants the row, from where the row really is: right also after the list scrolled or the title bar hid
+  const place = () => {
+    const i = [...list.children].indexOf(item);
+    const d = dragStep(y - grab - (item.getBoundingClientRect().top - shift), step, i, list.children.length - 1 - i);
+    // the rows it passes move, never the held row itself: taking that out of the page would let go of the finger
+    for (let n = d.by; n > 0; n--) list.insertBefore(item.nextElementSibling, item);
+    for (let n = d.by; n < 0; n++) item.after(item.previousElementSibling);
+    shift = d.shift;
+    item.style.transform = `translateY(${shift}px)`;
   };
-  const end = () => {
+  const scroll = () => {
+    const r = main.getBoundingClientRect(), v = edgeScroll(y, r.top, r.bottom), at = main.scrollTop;
+    if (v) main.scrollTop = at + v;
+    if (main.scrollTop !== at) place();
+    frame = requestAnimationFrame(scroll);
+  };
+  const move = (ev) => { if (ev.pointerId !== pid) return; y = ev.clientY; place(); };
+  const end = (ev) => {
+    if (ev.pointerId !== pid) return;
     removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
+    cancelAnimationFrame(frame);
     item.classList.remove("lifted"); item.style.transform = "";
-    const pos = new Map(order.map((x, i) => [x, i]));
     suppressClick = true; setTimeout(() => (suppressClick = false), 50);
-    ctx.save([...ctx.decks].sort((a, b) => pos.get(a.id) - pos.get(b.id)));
+    const order = ids();
+    if (order.join() === was) return;
+    const pos = new Map(order.map((x, i) => [x, i]));
+    ctx.save([...ctx.rows].sort((a, b) => pos.get(a.id) - pos.get(b.id)));
   };
+  frame = requestAnimationFrame(scroll);
   addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 

@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
+import { rowTools, listTip } from "./binder-list.js";
 import {
   PokemonDb, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodePokemon, decodePokemon, checkPokemon, energy, energies, importPokemonCollection, liveLine,
@@ -240,20 +241,21 @@ export function install(x) {
   // ---------------------------------------------------------- binders
 
   /** The binder covers of the Binders tab; All my binders shows the same ones (act and attrs say what a tap does there). */
-  function binderList(act = "pkOpenBinder", attrs = "") {
+  function binderList(act = "pkOpenBinder", attrs = "", del = "") {
     return P.user.binders.map((b) => {
       const v = value(b.slots);
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, P.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
+      const t = rowTools(b, del, esc);
+      return `<div class="list-item binder-item${coverClass(b)}${t.cls}" data-act="${act}" data-id="${b.id}"${attrs}>${t.del}
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div>${t.dots}</div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(P.user, "pkWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
+    return `${x.startPanel(P.user, "pkWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${P.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("pkOpenBinder", "", "pkBinderDelete")}</div>
     <button class="fab" data-act="pkNewBinderMenu">+ New binder</button>`;
   }
 
@@ -330,7 +332,7 @@ export function install(x) {
   const deckOf = (st) => { const r = importPokemonDeck(st.list, P.db, parseCsv); return { id: newId(), name: st.name.slice(0, 60), format: "standard", cards: r.cards }; };
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !P.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
+    const tip = P.user.decks.length ? listTip("deck", S) : "";
     const own = ownedByCard(P.user, P.db);
     const f = P.dq ||= { q: "", types: [], status: null, filters: false };
     const missOf = (d) => deckNeeds(d, P.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
@@ -346,7 +348,7 @@ export function install(x) {
     ${filtering ? `<p class="muted">${shown.length} of ${P.user.decks.length} ${P.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const face = faceOf(d), issues = deckIssues(d, P.db).length, miss = missOf(d), { total } = deckCounts(d, P.db), t = deckTypes(d);
-      return `<div class="list-item deck-item" data-act="pkOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="pkDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+      return `<div class="list-item deck-item swipe-row" data-act="pkOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="pkDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${face ? bgOf(face) : ""}<div class="lead">${face ? slotImg(face) : `<div class="mimg"><span class="alt">No Pokémon yet</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].name)}${t ? ` <span class="pkw">${energies(t)}</span>` : ""}</div>
         <div class="stat">${total}/${DECK_SIZE}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
@@ -625,7 +627,7 @@ export function install(x) {
     pkBinderCover: () => { closeMenu(); const b = binder(); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("pkSetCover", coverOf(b)) }; renderModal(); },
     pkSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (y) => { const n = { ...y }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     pkBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "pkRenameBinder" }; renderModal(); },
-    pkBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "pkDeleteBinder" }; renderModal(); },
+    pkBinderDelete: (el) => { closeMenu(); const id = Number(el?.dataset?.id) || S.view?.id, b = P.user.binders.find((y) => y.id === id); if (!b) return; S.modal = { id, kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "pkDeleteBinder" }; renderModal(); },
     pkDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkDeckMenu"], ...downloadItems("pkDl", 'data-w="deck"', [["Pokémon TCG Live list, 4 Pikachu ex SSP 57 (.txt)", "pkDl", 'data-f="live" data-w="deck"']])]),
     pkDeckFilters: () => { P.dq.filters = !P.dq.filters; render(); },
     pkDeckStatus: (el) => { P.dq.status = P.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
@@ -760,7 +762,7 @@ export function install(x) {
       toast(`Added ${st.name}. ${st.source}.`);
     },
     pkDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...P.user, decks: P.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
-    pkDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...P.user, binders: P.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+    pkDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...P.user, binders: P.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     pkRestoreGo: async (m) => { try { await commit(resortAll(decodePokemon(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
@@ -809,7 +811,7 @@ export function install(x) {
     return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, P.db),
       apply: (from, to) => commit({ ...P.user, binders: P.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
-  const deckDragCtx = () => ({ decks: P.user.decks, save: (decks) => commit({ ...P.user, decks }) });
+  const listDragCtx = (kind) => ({ rows: P.user[kind], save: (rows) => commit({ ...P.user, [kind]: rows }) });
 
   /** What the Collection page needs from this game: every version, pictures, prices and the action that opens a card. */
   let printsMemo = null;
@@ -827,5 +829,5 @@ export function install(x) {
   }
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
   const resetFilters = () => { P.cards = newCards(); P.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
+import { rowTools, listTip } from "./binder-list.js";
 import {
   OnePieceDb, COLOURS, COLOUR_ORDER, ATTRIBUTES, hex, RARITY_NAMES, SORT_MODES, group, coloursExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeOnePiece, decodeOnePiece, checkOnePiece, importOnePieceCollection,
@@ -213,20 +214,21 @@ export function install(x) {
   // ---------------------------------------------------------- binders
 
   /** The binder covers of the Binders tab; All my binders shows the same ones (act and attrs say what a tap does there). */
-  function binderList(act = "opOpenBinder", attrs = "") {
+  function binderList(act = "opOpenBinder", attrs = "", del = "") {
     return O.user.binders.map((b) => {
       const v = value(b.slots);
       recordValue(GAME, b.id, valueIn(b.slots, 0), valueIn(b.slots, 1));
       const pages = Math.max(1, Math.ceil(layoutSlots(b.slots, b.sort, O.db).length / 9));
       const first = [...b.slots].sort((p, q) => p.pos - q.pos).slice(0, 3);
-      return `<div class="list-item binder-item${coverClass(b)}" data-act="${act}" data-id="${b.id}"${attrs}>
+      const t = rowTools(b, del, esc);
+      return `<div class="list-item binder-item${coverClass(b)}${t.cls}" data-act="${act}" data-id="${b.id}"${attrs}>${t.del}
         <div class="row w120 bfan">${first.map((s) => `<div class="grow">${slotImg(s.id)}</div>`).join("")}</div>
         <div class="grow"><div class="t">${esc(b.name)}${b.trade ? ` <span class="chip">Trade</span>` : ""}</div>
-        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div></div>`;
+        <div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${plural(pages, "page")}</div><div class="ok stat">~${fmt(v)}</div></div>${t.dots}</div>`;
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(O.user, "opWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${binderList()}
+    return `${x.startPanel(O.user, "opWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${O.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("opOpenBinder", "", "opBinderDelete")}</div>
     <button class="fab" data-act="opNewBinderMenu">+ New binder</button>`;
   }
 
@@ -288,7 +290,7 @@ export function install(x) {
   const TYPE_GROUPS = [["Character", "Characters"], ["Event", "Events"], ["Stage", "Stages"]];
 
   function tabDecks() {
-    const tip = S.prefs.tipHidden || !O.user.decks.length ? "" : `<div class="banner"><span class="grow">Swipe a deck to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`;
+    const tip = O.user.decks.length ? listTip("deck", S) : "";
     const own = ownedByCard(O.user, O.db);
     const f = O.dq ||= { q: "", tags: new Set(), status: null, filters: false };
     const tagsOf = (d) => new Set([...(leaderOf(d)?.colours || "")]), missOf = (d) => deckNeeds(d, O.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
@@ -304,7 +306,7 @@ export function install(x) {
     ${filtering ? `<p class="muted">${shown.length} of ${O.user.decks.length} ${O.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const ld = leaderOf(d), issues = deckIssues(d, O.db).length, miss = missOf(d), { total } = deckCounts(d, O.db);
-      return `<div class="list-item deck-item" data-act="opOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="opDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+      return `<div class="list-item deck-item swipe-row" data-act="opOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="opDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
         ${ld ? plainBg(d.leader) : ""}<div class="lead">${ld ? plainImg(d.leader) : `<div class="mimg"><span class="alt">No leader</span></div>`}</div>
         <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc(FORMATS[formatOf(d)].short || FORMATS[formatOf(d)].name)} · ${esc(ld?.name || "No leader yet")}${dots(ld)}</div>
         <div class="stat">${total}/${DECK_SIZE}${miss ? ` · <span class="bad">Missing ${miss}</span>` : ` · <span class="ok">All owned</span>`}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
@@ -585,7 +587,7 @@ export function install(x) {
     opBinderCover: () => { closeMenu(); const b = binder(); S.modal = { kind: "info", title: "Cover colour", html: coverPicker("opSetCover", coverOf(b)) }; renderModal(); },
     opSetCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (y) => { const n = { ...y }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
     opBinderRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename binder", value: binder().name, then: "opRenameBinder" }; renderModal(); },
-    opBinderDelete: () => { closeMenu(); const b = binder(); S.modal = { kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "opDeleteBinder" }; renderModal(); },
+    opBinderDelete: (el) => { closeMenu(); const id = Number(el?.dataset?.id) || S.view?.id, b = O.user.binders.find((y) => y.id === id); if (!b) return; S.modal = { id, kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "opDeleteBinder" }; renderModal(); },
 
 
     opDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "opDeckMenu"], ...downloadItems("opDl", 'data-w="deck"', [["Deck builder list, 4xOP01-016 (.txt)", "opDeckDownload"]])]),
@@ -738,7 +740,7 @@ export function install(x) {
       toast(`Added ${st.name}. ${st.source}.`);
     },
     opDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...O.user, decks: O.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
-    opDeleteBinder: async () => { const id = S.view.id; S.view = null; await commit({ ...O.user, binders: O.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
+    opDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...O.user, binders: O.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     opRestoreGo: async (m) => { try { await commit(resortAll(decodeOnePiece(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
@@ -796,7 +798,7 @@ export function install(x) {
     return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, O.db),
       apply: (from, to) => commit({ ...O.user, binders: O.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
-  const deckDragCtx = () => ({ decks: O.user.decks, save: (decks) => commit({ ...O.user, decks }) });
+  const listDragCtx = (kind) => ({ rows: O.user[kind], save: (rows) => commit({ ...O.user, [kind]: rows }) });
 
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;
@@ -814,5 +816,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => O.db.cardOf(id) === c, label: (id) => { const p = O.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { O.cards = newCards(); O.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, deckDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
