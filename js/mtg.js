@@ -486,6 +486,7 @@ export function install(x) {
       <textarea id="importText" placeholder="Commander&#10;1 Atraxa, Praetors' Voice&#10;&#10;Deck&#10;1 Sol Ring&#10;…">${esc(m.paste || "")}</textarea>
       <div class="row mt6"><button class="btn sec" data-act="mDeckRead">Read the list</button>
         <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.dek,.json,.csv,text/plain,application/json" hidden data-change="mDeckFile"></label></div>
+      ${x.linkBox(m, "mtg", "importText", "mDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · commander: ${names.length ? esc(names.join(" + ")) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>

@@ -29,6 +29,14 @@ No build step. Serve the folder (`python3 -m http.server`) and open it. Tests: `
 Star Wars: Unlimited and all related names and images are trademarks or copyrights of Lucasfilm Ltd.
 and Fantasy Flight Games. This project is not affiliated with or endorsed by them.
 
+## Import from a link
+
+Every game's import dialogs have "Or import from a link". Archidekt, SWUDB and Curiosa deck links and DotGG's permanent export
+link are read from each site's own data address (`js/links.js`); any other link is read as page text and only lines that look like
+cards ("3 Card name", "4xOP01-016") are kept. Pages are fetched by the Supabase Edge Function `supabase/functions/read-link`
+(signed-in accounts only; https on port 443, no IP addresses, every host and redirect must resolve to public addresses only,
+no cookies, 12 seconds, 3 MB, text types only, 20 links a minute per account). Nothing from a page is run or shown as HTML.
+
 ## Magic: The Gathering
 
 Switch with SWU / MTG at the top. Magic card data, images and prices come from Scryfall's daily bulk file, built at deploy time by `tools/build_mtg.py` into `mtg/` (not committed). Magic binders, earlier versions and backups are kept separately from the Star Wars data.

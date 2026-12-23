@@ -184,5 +184,10 @@ export function install({ store, toast, onRemote, render }) {
     setInterval(() => { if (document.visibilityState === "visible") syncAll(); }, 60000);
   }
 
-  return { st, start, changed, syncAll, signIn, signUp, signOut, setPassphrase };
+  /** Reads one public page or data address through the read-link function (signed-in accounts only). The link itself is never stored. */
+  async function readLink(url) {
+    return api("/functions/v1/read-link", { method: "POST", body: { url } });
+  }
+
+  return { st, start, changed, syncAll, signIn, signUp, signOut, setPassphrase, readLink };
 }

@@ -385,6 +385,7 @@ export function install(x) {
       <textarea id="importText" placeholder="1xOP01-001&#10;4xOP01-016&#10;4xOP01-025">${esc(m.paste || "")}</textarea>
       <div class="row mt6"><button class="btn sec" data-act="opDeckRead">Read the list</button>
         <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="opDeckFile"></label></div>
+      ${x.linkBox(m, "onepiece", "importText", "opDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · leader: ${ld ? esc(ld.name) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>

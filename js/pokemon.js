@@ -415,6 +415,7 @@ export function install(x) {
       <textarea id="importText" placeholder="Pokémon: 4&#10;4 Pikachu ex SSP 57&#10;Trainer: 4&#10;4 Ultra Ball MEG 131">${esc(m.paste || "")}</textarea>
       <div class="row mt6"><button class="btn sec" data-act="pkDeckRead">Read the list</button>
         <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="pkDeckFile"></label></div>
+      ${x.linkBox(m, "pokemon", "importText", "pkDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · format: ${esc(FORMATS[r.format].name)} (you can change it on the deck page)
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
