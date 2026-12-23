@@ -16,7 +16,7 @@ import { install as installOnePiece } from "./onepiece.js";
 import { install as installPokemon } from "./pokemon.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
-import { linkPlan, linkText, GAME_NAMES } from "./links.js";
+import { linkPlan, linkText, GAME_NAMES as LINK_GAMES } from "./links.js";
 
 // Clickjacking guard: GitHub Pages can't send a frame-ancestors header, and a meta CSP can't carry it,
 // so when another site loads The Collector inside a frame the app hides itself and offers a link instead.
@@ -998,7 +998,7 @@ const MODALS = {
 /** Shared import window: choose a file or paste a list, check what matched, pick the binder. */
 // ------------------------------------------------------------ import from a link (js/links.js; pages are read by the read-link function)
 
-const GAME_CODE = Object.fromEntries(Object.entries(GAME_NAMES).map(([k, v]) => [v, k]));
+const GAME_CODE = Object.fromEntries(Object.entries(LINK_GAMES).map(([k, v]) => [v, k]));
 /** The "Or import from a link" part of an import dialog. target is the list box it fills, then the button that reads that list. */
 function linkBox(m, game, target, then) {
   const l = m.link || {};
