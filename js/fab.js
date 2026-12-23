@@ -413,8 +413,8 @@ export function install(x) {
     return `<h2>Import a deck</h2>
       <p class="muted">Paste a deck list or choose a file: Fabrary's text export, lines like "3x Snatch (red)", or The Collector's own .txt, .csv and .json downloads. Put the hero on a "Hero: …" line or as a "1x" line; the format comes from a "Format: …" line or the hero.</p>
       <textarea id="importText" placeholder="Hero: Dorinthea Ironsong&#10;Format: Classic Constructed&#10;1x Dawnblade&#10;3x Snatch (red)">${esc(m.paste || "")}</textarea>
-      <div class="row mt6"><button class="btn sec" data-act="fDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="fDeckFile"></label></div>
+      <div class="row wrap mt6"><button class="btn sec" data-act="fDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="fDeckFile"></label>${x.linkButton(m)}</div>
       ${x.linkBox(m, "fab", "importText", "fDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · ${esc(FORMATS[r.format || "cc"].name)} · hero: ${hero ? esc(hero.name) : `<span class="warn">none found (choose it after importing)</span>`}

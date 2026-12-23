@@ -484,8 +484,8 @@ export function install(x) {
     return `<h2>Import a deck</h2>
       <p class="muted">Paste a deck list or choose a file: Moxfield or Archidekt exports, "1 Sol Ring" or "1 Sol Ring (C21) 263" lines, JSON, or The Collector's own .txt, .csv and .json downloads (these keep the format and sideboard). Put the commander under a "Commander" line, or tag it [Commander]; you can also choose it after importing.</p>
       <textarea id="importText" placeholder="Commander&#10;1 Atraxa, Praetors' Voice&#10;&#10;Deck&#10;1 Sol Ring&#10;…">${esc(m.paste || "")}</textarea>
-      <div class="row mt6"><button class="btn sec" data-act="mDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.dek,.json,.csv,text/plain,application/json" hidden data-change="mDeckFile"></label></div>
+      <div class="row wrap mt6"><button class="btn sec" data-act="mDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.dek,.json,.csv,text/plain,application/json" hidden data-change="mDeckFile"></label>${x.linkButton(m)}</div>
       ${x.linkBox(m, "mtg", "importText", "mDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · commander: ${names.length ? esc(names.join(" + ")) : `<span class="warn">none found (choose it after importing)</span>`}

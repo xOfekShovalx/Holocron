@@ -383,8 +383,8 @@ export function install(x) {
     return `<h2>Import a deck</h2>
       <p class="muted">Paste a deck list or choose a file: lines like "4xOP01-016" or "4 Nami", as most One Piece deck builders and simulators copy them, or The Collector's own .txt, .csv and .json downloads. The leader is found by its card.</p>
       <textarea id="importText" placeholder="1xOP01-001&#10;4xOP01-016&#10;4xOP01-025">${esc(m.paste || "")}</textarea>
-      <div class="row mt6"><button class="btn sec" data-act="opDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="opDeckFile"></label></div>
+      <div class="row wrap mt6"><button class="btn sec" data-act="opDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="opDeckFile"></label>${x.linkButton(m)}</div>
       ${x.linkBox(m, "onepiece", "importText", "opDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · leader: ${ld ? esc(ld.name) : `<span class="warn">none found (choose it after importing)</span>`}

@@ -975,7 +975,7 @@ const MODALS = {
   },
   importDeck: (m) => `<h2>Import a deck</h2><p class="muted">Paste a deck or choose a file: SWUDB or Karabast deck JSON, or The Collector's own .txt, .csv or .json download. In a text list, leaders and the base are found by card type.</p>
     <textarea id="deckJson" placeholder='{"metadata":{"name":"…"},"leader":{"id":"LOF_003"},…}'>${esc(m.text || "")}</textarea>
-    <label class="btn sec u-if mt8">Choose file<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden data-change="deckFile"></label>
+    <div class="row wrap mt8"><label class="btn sec u-if">Choose file<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden data-change="deckFile"></label>${linkButton(m)}</div>
     ${linkBox(m, "swu", "deckJson", "")}
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="importDeckGo">Import</button></div>`,
   quickAdd: (m) => {
@@ -999,16 +999,29 @@ const MODALS = {
 // ------------------------------------------------------------ import from a link (js/links.js; pages are read by the read-link function)
 
 const GAME_CODE = Object.fromEntries(Object.entries(LINK_GAMES).map(([k, v]) => [v, k]));
-/** The "Or import from a link" part of an import dialog. target is the list box it fills, then the button that reads that list. */
+/** Which part of an import dialog is open: the pasted list ("paste") or the link box ("link"); each has its own button. */
+const pasteOpen = (m) => m.imp === "paste" || !!m.paste;
+const linkOpen = (m) => m.imp === "link" || !!m.link || !!m.linkUrl;
+/** The "Import from a link" button that sits beside "Choose file" (Ofek: every option is a button). */
+function linkButton(m) {
+  return `<button class="btn ${linkOpen(m) ? "" : "sec"}" data-act="importMode" data-mode="link" aria-pressed="${linkOpen(m)}">Import from a link</button>`;
+}
+/** The link box, shown once its button is pressed. target is the list box it fills, then the button that reads that list. */
 function linkBox(m, game, target, then) {
+  if (!linkOpen(m)) return "";
   const l = m.link || {};
-  return `<details class="mt8" ${m.link || m.linkUrl ? "open" : ""}><summary class="muted">Or import from a link</summary>
-      <div class="row"><input type="url" id="linkUrl" class="grow" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(m.linkUrl || "")}">
+  return `<div class="panel mt8"><div class="row"><input type="url" id="linkUrl" class="grow" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…" value="${esc(m.linkUrl || "")}">
         <button class="btn sec" data-act="linkRead" data-game="${game}" data-target="${target}" data-then="${then}" ${l.busy ? "disabled" : ""}>${l.busy ? "Reading…" : "Read the link"}</button></div>
       <p class="small muted">Archidekt, SWUDB and Curiosa decks, a DotGG export link, or any page that lists cards as text. Moxfield and private pages can't be read.${SY.st.session ? "" : " Sign in under Account & sync to use links."}</p>
-      ${l.error ? `<p class="bad">${esc(l.error)}</p>` : l.note ? `<p class="ok small">${esc(l.note)}</p>` : ""}</details>`;
+      ${l.error ? `<p class="bad">${esc(l.error)}</p>` : l.note ? `<p class="ok small">${esc(l.note)}</p>` : ""}</div>`;
 }
 const LINK_ACTIONS = {
+  importMode(el) {
+    const m = S.modal; if (!m) return;
+    const k = el.dataset.mode, open = k === "link" ? linkOpen(m) : pasteOpen(m);
+    if (!open) { m.imp = k; renderModal(); }
+    document.querySelector(k === "link" ? "#linkUrl" : "#importText")?.focus();
+  },
   async linkRead(el) {
     const m = S.modal; if (!m) return;
     const url = ($("#linkUrl")?.value || "").trim(), game = el.dataset.game, target = el.dataset.target, then = el.dataset.then;
@@ -1038,10 +1051,10 @@ function importModal(m, game, fileAct, pasteAct, targetAct, goAct, binders, form
   const matched = r ? Object.values(r.add).reduce((a, n) => a + n, 0) : 0;
   return `<h2>Import collection</h2>
     <p class="muted">Adds ${plural(esc(game), "card")} to a binder. Accepts ${esc(formats)} Your current data is kept as an earlier version first.</p>
-    <label class="btn sec u-if">Choose file (CSV, JSON or TXT)<input type="file" accept=".csv,.json,.txt,text/csv,application/json,text/plain" hidden data-change="${fileAct}"></label>
-    <details class="mt8" ${m.paste ? "open" : ""}><summary class="muted">Or paste a list</summary>
-      <textarea id="importText" placeholder="One card per line">${esc(m.paste || "")}</textarea>
-      <button class="btn sec mt6" data-act="${pasteAct}">Read the list</button></details>
+    <div class="row wrap"><label class="btn sec u-if">Choose file<input type="file" accept=".csv,.json,.txt,text/csv,application/json,text/plain" hidden data-change="${fileAct}"></label>
+      <button class="btn ${pasteOpen(m) ? "" : "sec"}" data-act="importMode" data-mode="paste" aria-pressed="${pasteOpen(m)}">Paste a list</button>${linkButton(m)}</div>
+    ${pasteOpen(m) ? `<div class="mt8"><textarea id="importText" placeholder="One card per line">${esc(m.paste || "")}</textarea>
+      <button class="btn sec mt6" data-act="${pasteAct}">Read the list</button></div>` : ""}
     ${linkBox(m, GAME_CODE[game] || "swu", "importText", pasteAct)}
     ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
     ${r ? `<div class="panel mt8"><b>${r.lines} lines · ${plural(r.cards, "card")}</b><br><span class="ok">${plural(matched, "card")} matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
@@ -1850,30 +1863,30 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
-const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, linkBox, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, linkBox, linkButton, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, linkButton, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, linkButton, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, linkButton, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ Pokémon side
 
-const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, linkButton, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, PK.modals); Object.assign(A, PK.actions); Object.assign(PROMPT, PK.prompts); Object.assign(CONFIRM, PK.confirms);
 Object.assign(INPUT, PK.inputs); Object.assign(CHANGE, PK.changes);
 // ------------------------------------------------------------ start

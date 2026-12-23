@@ -383,8 +383,8 @@ export function install(x) {
     return `<h2>Import a deck</h2>
       <p class="muted">Paste a deck list or choose a file: lines like "3 Apprentice Wizard", with or without Avatar, Spellbook and Atlas headings, as Curiosa and most Sorcery deck sites copy them, or The Collector's own .txt, .csv and .json downloads. The avatar is found by its card.</p>
       <textarea id="importText" placeholder="Avatar (1)&#10;1 Sorcerer&#10;&#10;Spellbook (60)&#10;4 Apprentice Wizard&#10;&#10;Atlas (30)&#10;3 Spire">${esc(m.paste || "")}</textarea>
-      <div class="row mt6"><button class="btn sec" data-act="soDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="soDeckFile"></label></div>
+      <div class="row wrap mt6"><button class="btn sec" data-act="soDeckRead">Read the list</button>
+        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="soDeckFile"></label>${x.linkButton(m)}</div>
       ${x.linkBox(m, "sorcery", "importText", "soDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · avatar: ${av ? esc(av.name) : `<span class="warn">none found (choose it after importing)</span>`}
