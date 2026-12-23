@@ -576,3 +576,8 @@ body.pkm #toast{background:#f2f5fc;color:#0f1a33}
 .pkcost{display:inline-flex;gap:2px;margin-right:6px}
 .pkcost .pen{width:16px;height:16px}
 .pkfoot .pen{margin:0 1px}
+/* import dialogs: File, Paste and Link as three tiles in one row (Ofek's pick) */
+.imptiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.imptile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--pri);font-weight:600;cursor:pointer}
+.imptile>svg.ic{width:22px;height:22px}
+.imptile.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}

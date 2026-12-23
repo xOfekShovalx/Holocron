@@ -411,11 +411,11 @@ export function install(x) {
     const r = m.result, hero = r?.hero && F.db.cardOf(r.hero);
     const count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
     return `<h2>Import a deck</h2>
-      <p class="muted">Paste a deck list or choose a file: Fabrary's text export, lines like "3x Snatch (red)", or The Collector's own .txt, .csv and .json downloads. Put the hero on a "Hero: …" line or as a "1x" line; the format comes from a "Format: …" line or the hero.</p>
-      <textarea id="importText" placeholder="Hero: Dorinthea Ironsong&#10;Format: Classic Constructed&#10;1x Dawnblade&#10;3x Snatch (red)">${esc(m.paste || "")}</textarea>
-      <div class="row wrap mt6"><button class="btn sec" data-act="fDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="fDeckFile"></label>${x.linkButton(m)}</div>
-      ${x.linkBox(m, "fab", "importText", "fDeckRead")}
+      ${x.importTiles(m, "fDeckFile", ".txt,.csv,.json,text/plain,text/csv,application/json", true)}
+      ${x.pasteOpen(m, true) ? `<div class="mt8"><textarea id="importText" placeholder="Hero: Dorinthea Ironsong&#10;Format: Classic Constructed&#10;1x Dawnblade&#10;3x Snatch (red)">${esc(m.paste || "")}</textarea>
+        <p class="small muted mt6">Paste a deck list or choose a file: Fabrary's text export, lines like "3x Snatch (red)", or The Collector's own .txt, .csv and .json downloads. Put the hero on a "Hero: …" line or as a "1x" line; the format comes from a "Format: …" line or the hero.</p>
+        <button class="btn sec mt6" data-act="fDeckRead">Read the list</button></div>` : ""}
+            ${x.linkBox(m, "fab", "importText", "fDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · ${esc(FORMATS[r.format || "cc"].name)} · hero: ${hero ? esc(hero.name) : `<span class="warn">none found (choose it after importing)</span>`}
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>

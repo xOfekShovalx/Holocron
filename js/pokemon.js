@@ -411,11 +411,11 @@ export function install(x) {
   function modalDeckImport(m) {
     const r = m.result, count = r ? Object.values(r.cards).reduce((a, n) => a + n, 0) : 0;
     return `<h2>Import a deck</h2>
-      <p class="muted">Paste a deck list or choose a file: Pokémon TCG Live and Limitless lists ("4 Pikachu ex SSP 57", with the Pokémon:, Trainer: and Energy: lines), set numbers like "2 sv01-063", names alone, or The Collector's own .txt, .csv and .json downloads.</p>
-      <textarea id="importText" placeholder="Pokémon: 4&#10;4 Pikachu ex SSP 57&#10;Trainer: 4&#10;4 Ultra Ball MEG 131">${esc(m.paste || "")}</textarea>
-      <div class="row wrap mt6"><button class="btn sec" data-act="pkDeckRead">Read the list</button>
-        <label class="btn sec u-if">Choose file<input type="file" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden data-change="pkDeckFile"></label>${x.linkButton(m)}</div>
-      ${x.linkBox(m, "pokemon", "importText", "pkDeckRead")}
+      ${x.importTiles(m, "pkDeckFile", ".txt,.csv,.json,text/plain,text/csv,application/json", true)}
+      ${x.pasteOpen(m, true) ? `<div class="mt8"><textarea id="importText" placeholder="Pokémon: 4&#10;4 Pikachu ex SSP 57&#10;Trainer: 4&#10;4 Ultra Ball MEG 131">${esc(m.paste || "")}</textarea>
+        <p class="small muted mt6">Paste a deck list or choose a file: Pokémon TCG Live and Limitless lists ("4 Pikachu ex SSP 57", with the Pokémon:, Trainer: and Energy: lines), set numbers like "2 sv01-063", names alone, or The Collector's own .txt, .csv and .json downloads.</p>
+        <button class="btn sec mt6" data-act="pkDeckRead">Read the list</button></div>` : ""}
+            ${x.linkBox(m, "pokemon", "importText", "pkDeckRead")}
       ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
       ${r ? `<div class="panel mt8"><b>${plural(count, "card")}</b> · format: ${esc(FORMATS[r.format].name)} (you can change it on the deck page)
           ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
