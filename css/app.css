@@ -581,3 +581,6 @@ body.pkm #toast{background:#f2f5fc;color:#0f1a33}
 .imptile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--pri);font-weight:600;cursor:pointer}
 .imptile>svg.ic{width:22px;height:22px}
 .imptile.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+/* import: the new binder's name box, in line with the text of the choice above it */
+.impname{margin:-4px 0 12px 32px}
+.impname p{margin:6px 0}

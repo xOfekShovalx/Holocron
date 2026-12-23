@@ -20,7 +20,7 @@ function fullOf(url) {
   if (url.hostname === "wsrv.nl") return url.searchParams.get("url");
   return null;
 }
-const SHELL = ["./", "index.html", "css/app.css", "js/boot.js", "js/intro.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/pokemon.js", "js/pokemon-logic.js", "js/pokemon-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "js/search.js", "js/graded.js", "js/links.js", "js/back.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "js/boot.js", "js/intro.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/pokemon.js", "js/pokemon-logic.js", "js/pokemon-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/collection.js", "js/search.js", "js/graded.js", "js/links.js", "js/back.js", "js/binder-name.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png", "icons/stars.svg"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, SAVED]);

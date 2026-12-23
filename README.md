@@ -29,6 +29,13 @@ No build step. Serve the folder (`python3 -m http.server`) and open it. Tests: `
 Star Wars: Unlimited and all related names and images are trademarks or copyrights of Lucasfilm Ltd.
 and Fantasy Flight Games. This project is not affiliated with or endorsed by them.
 
+## Naming the binder on import
+
+After a list is read, the import screen has a name box for the new binder (`js/binder-name.js`, the same in all six games). It
+starts with the name inside the list (The Collector's .json, SWUDB's JSON or a "Name: …" first line), then a link's own name,
+then the file's name, then "Imported 23 Dec". A name another binder has gets a number, with a button to add to that binder
+instead. Names are cleaned (control characters and direction marks out), cut to 60 and escaped wherever they're shown.
+
 ## Import from a link
 
 Every game's import dialogs have "Or import from a link". Archidekt, SWUDB and Curiosa deck links and DotGG's permanent export

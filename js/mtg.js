@@ -616,7 +616,8 @@ export function install(x) {
     return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
-  function readImport(text) {
+  function readImport(text, file) {
+    x.nameImport(S.modal, text, file);
     try { S.modal.result = importMtgCollection(text, M.db, parseCsv); S.modal.error = null; }
     catch (e) { S.modal.result = null; S.modal.error = e.message; }
     renderModal();
@@ -876,13 +877,13 @@ export function install(x) {
       const m = S.modal, r = m.result, target = m.target ?? "new";
       let user = M.user, bid;
       if (target === "new" || !user.binders.some((b) => String(b.id) === String(target))) {
-        const b = { id: newId(), name: "Imported collection", trade: false, sort: "COLOR", slots: [] };
+        const b = { id: newId(), name: x.importName(m, user.binders).used, trade: false, sort: "COLOR", slots: [] };
         user = { ...user, binders: [...user.binders, b] }; bid = b.id;
       } else bid = Number(target);
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, M.db);
       closeModal();
       await commit(user, "import collection");
-      toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")}`);
+      toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     mOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.mtarget = Number(el.dataset.id); render(); },
@@ -979,7 +980,7 @@ export function install(x) {
       const f = el.files[0]; el.value = "";
       if (!f) return;
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
-      readImport(await f.text());
+      readImport(await f.text(), f.name);
     },
     mType: (v) => { M.cards.type = v; M.cards.limit = 60; render(); },
     mIn: (v) => { M.cards.in = v; M.cards.limit = 60; render(); },

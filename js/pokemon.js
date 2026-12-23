@@ -536,7 +536,8 @@ export function install(x) {
     for (const s of slots) { const p = P.db.printing(s.id); if (!p) continue; n.set(p.printing.keys[0], (n.get(p.printing.keys[0]) || 0) + s.qty); }
     return [...n].map(([k, q]) => liveLine(P.db, k, q)).filter(Boolean).join("\n") + "\n";
   }
-  function readImport(text) {
+  function readImport(text, file) {
+    x.nameImport(S.modal, text, file);
     try { S.modal.result = importPokemonCollection(text, P.db, parseCsv); S.modal.error = null; }
     catch (e) { S.modal.result = null; S.modal.error = e.message; }
     renderModal();
@@ -600,13 +601,13 @@ export function install(x) {
       const m = S.modal, r = m.result, tgt = m.target ?? "new";
       let user = P.user, bid;
       if (tgt === "new" || !user.binders.some((b) => String(b.id) === String(tgt))) {
-        const b = { id: newId(), name: "Imported collection", trade: false, sort: "TYPE", slots: [] };
+        const b = { id: newId(), name: x.importName(m, user.binders).used, trade: false, sort: "TYPE", slots: [] };
         user = { ...user, binders: [...user.binders, b] }; bid = b.id;
       } else bid = Number(tgt);
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, P.db);
       closeModal();
       await commit(user, "import collection");
-      toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")}`);
+      toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     pkNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "pkCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
     pkOpenBinder: (el) => { S.view = { type: "binder", id: Number(el.dataset.id), page: 0 }; S.prefs.pktarget = Number(el.dataset.id); render(); },
@@ -780,7 +781,7 @@ export function install(x) {
       const f = el.files[0]; el.value = "";
       if (!f) return;
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
-      S.modal.paste = null; readImport(await f.text());
+      S.modal.paste = null; readImport(await f.text(), f.name);
     },
     pkIn: (v) => { P.cards.in = v; P.cards.limit = 60; render(); },
     pkKind: (v) => { P.cards.kind = v; P.cards.limit = 60; render(); },

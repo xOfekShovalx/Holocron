@@ -18,6 +18,7 @@ import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 import { linkPlan, linkText, asCollection, GAME_NAMES as LINK_GAMES } from "./links.js";
 import { backSteps, depth, topLayer } from "./back.js";
+import { importName, nameFromText, nameImport } from "./binder-name.js";
 
 // Clickjacking guard: GitHub Pages can't send a frame-ancestors header, and a meta CSP can't carry it,
 // so when another site loads The Collector inside a frame the app hides itself and offers a link instead.
@@ -1041,20 +1042,23 @@ const IMPORT_DIALOGS = {
   pokemon: { deck: ["pkDeckImport", "importText", "pkDeckRead"], collection: ["pkImport", "importText", "pkImportPaste"] },
 };
 /** Puts the text read from a link into a dialog's list and reads it, as if it had been pasted. */
-function linkFill(m, text, target, then, deckToBinder = false) {
+function linkFill(m, text, target, then, deckToBinder = false, label = "") {
   const t = deckToBinder ? asCollection(text) : text; // a deck's cards into a binder: only its card lines
+  m.linked = { text: t, name: nameFromText(text) || label }; // the new binder starts with the deck's own name
   if (target === "deckJson") m.text = t; else m.paste = t;
   renderModal();
   if (then) document.querySelector(`#modal [data-act="${then}"]`)?.click();
 }
 const LINK_ACTIONS = {
+  /** From the import screen's name note: adds the cards to the binder that already has the name. */
+  impInstead(el) { const m = S.modal; if (!m?.result) return; m.target = el.dataset.id; renderModal(); },
   /** Opens the game's other import dialog with the link already read. */
   linkSwitch() {
     const l = S.modal?.link; if (!l?.other) return;
     const [kind, target, then] = IMPORT_DIALOGS[l.game][l.other];
     const m = S.modal = { kind, imp: "paste", link: { note: `Read the ${l.label}. Check the list below before importing.` } };
     if (kind === "importDeck") m.text = "";
-    linkFill(m, l.text, target, then);
+    linkFill(m, l.text, target, then, false, l.other === "collection" ? l.label : "");
   },
   /** Keeps the link in this dialog anyway: a deck's cards into a binder, or a whole collection as one deck. */
   linkHere() {
@@ -1092,7 +1096,7 @@ const LINK_ACTIONS = {
       // a deck link in collection import, or a collection link in deck import: ask, leaning to the link's own kind (Ofek's pick)
       if (d && plan.kind && plan.kind !== here) { m.link = { other: plan.kind, label: plan.label, text, game, target, then }; renderModal(); return; }
       m.link = { note: `Read the ${plan.label}. Check the list below before importing.` };
-      linkFill(m, text, target, then);
+      linkFill(m, text, target, then, false, plan.kind === "collection" ? plan.label : "");
     } catch (e) {
       if (S.modal !== m) return;
       m.link = { error: e.message || "That link couldn't be read" }; renderModal();
@@ -1100,8 +1104,17 @@ const LINK_ACTIONS = {
   },
 };
 
+/** The note under the new binder's name box. */
+function importNote(m, binders) {
+  const n = importName(m, binders);
+  const q = (s) => `"<bdi>${esc(s)}</bdi>"`;
+  if (!n.clash) return n.empty ? `<p class="small muted">Left empty, it will be called ${q(n.used)}.</p>` : "";
+  return `<p class="small muted">You already have a binder called ${q(n.clash.name)}${n.renamed ? ", so this one gets a number" : ", so this makes a second one"}.</p>
+    <button class="btn sec" data-act="impInstead" data-id="${esc(n.clash.id)}">Add to it instead</button>`;
+}
 function importModal(m, game, fileAct, pasteAct, targetAct, goAct, binders, formats) {
   const r = m.result, target = m.target ?? "new";
+  m.binders = binders; // for the name box's note while typing
   const matched = r ? Object.values(r.add).reduce((a, n) => a + n, 0) : 0;
   return `<h2>Import collection</h2>
     <p class="muted">Adds ${esc(game)} cards to a binder. Your current data is kept as an earlier version first.</p>
@@ -1114,8 +1127,10 @@ function importModal(m, game, fileAct, pasteAct, targetAct, goAct, binders, form
     ${r ? `<div class="panel mt8"><b>${r.lines} lines · ${plural(r.cards, "card")}</b><br><span class="ok">${plural(matched, "card")} matched</span>${r.unmatched.length ? ` · <span class="bad">${r.unmatched.reduce((a, u) => a + u.count, 0)} not found</span>` : ""}
         ${r.unmatched.length ? `<div class="small mt6">Not found (skipped): ${r.unmatched.slice(0, 60).map((u) => `${esc(u.label)}${u.count > 1 ? ` ×${u.count}` : ""}`).join(", ")}${r.unmatched.length > 60 ? ", …" : ""}</div>` : ""}</div>
       <p><b>Add to:</b></p>
-      <label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="new" ${target === "new" ? "checked" : ""}> A new binder "Imported collection"</label>
-      ${binders.map((b) => `<label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="${b.id}" ${String(b.id) === String(target) ? "checked" : ""}> ${esc(b.name)}</label>`).join("")}
+      <label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="new" ${target === "new" ? "checked" : ""}> A new binder called</label>
+      <div class="impname"><input type="text" id="impName" data-input="impName" dir="auto" maxlength="60" autocomplete="off" aria-label="New binder's name" aria-describedby="impNote" value="${esc(importName(m, binders).shown)}">
+        <div id="impNote" aria-live="polite">${importNote(m, binders)}</div></div>
+      ${binders.map((b) => `<label class="switch"><input type="radio" name="impb" data-act="${targetAct}" data-id="${b.id}" ${String(b.id) === String(target) ? "checked" : ""}> <bdi>${esc(b.name)}</bdi></label>`).join("")}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="${goAct}" ${matched ? "" : "disabled"}>Import ${plural(matched, "card")}</button></div>`
     : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
 }
@@ -1212,13 +1227,13 @@ const A = {
     let user = S.user, bid;
     const target = m.target ?? "new";
     if (target === "new" || !user.binders.some((b) => String(b.id) === String(target))) {
-      const b = { id: newId(), name: m.name || "Imported collection", trade: false, sort: "SET", slots: [] };
+      const b = { id: newId(), name: importName(m, user.binders).used, trade: false, sort: "SET", slots: [] };
       user = { ...user, binders: [...user.binders, b] }; bid = b.id;
     } else bid = Number(target);
     for (const [id, n] of Object.entries(r.add)) user = addToBinder(bid, id, n, user);
     closeModal();
     await commit(user, "import collection");
-    toast(`Imported ${plural(sum(r.add), "card")}`);
+    toast(`Imported ${plural(sum(r.add), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
   },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
   about: () => { closeMenu(); S.modal = { kind: "info", title: "About The Collector", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
@@ -1481,6 +1496,13 @@ function download(name, text, type = "application/json") {
 // ------------------------------------------------------------ inputs
 
 const INPUT = {
+  // typing keeps the box as it is (no redraw), picks "A new binder" and updates the note under it
+  impName: (v) => {
+    const m = S.modal; if (!m?.result) return;
+    m.newName = v; m.target = "new";
+    const r = document.querySelector('#modal [name="impb"][data-id="new"]'); if (r) r.checked = true;
+    const note = $("#impNote"), html = importNote(m, m.binders); if (note && note.innerHTML !== html) note.innerHTML = html;
+  },
   cardsQ: (v) => { S.cards.q = v; S.cards.limit = 60; rerenderKeepFocus(); },
   decksQ: (v) => { S.decks.q = v; rerenderKeepFocus(); },
   binderQ: (v) => { S.view.q = v; rerenderKeepFocus(); },
@@ -1517,7 +1539,7 @@ const CHANGE = {
     const f = el.files[0]; el.value = "";
     if (!f) return;
     if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
-    readImport(await f.text());
+    readImport(await f.text(), f.name);
   },
   backupFile: async (_v, el) => {
     const f = el.files[0]; el.value = "";
@@ -1529,7 +1551,8 @@ const CHANGE = {
     } catch (e) { toast(e.message); }
   },
 };
-function readImport(text) {
+function readImport(text, file) {
+  nameImport(S.modal, text, file);
   try { S.modal.result = importSwuCollection(text, S.db); S.modal.error = null; }
   catch (e) { S.modal.result = null; S.modal.error = e.message; }
   renderModal();
@@ -1922,30 +1945,30 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
-const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ Pokémon side
 
-const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, PK.modals); Object.assign(A, PK.actions); Object.assign(PROMPT, PK.prompts); Object.assign(CONFIRM, PK.confirms);
 Object.assign(INPUT, PK.inputs); Object.assign(CHANGE, PK.changes);
 // ------------------------------------------------------------ start
