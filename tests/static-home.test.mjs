@@ -17,7 +17,32 @@ test("the home screen in index.html has every game from HOME_GAMES, with the sam
   }
 });
 
-test("the opening video runs as a plain script before the app", () => {
-  assert.ok(html.indexOf('src="js/intro.js"') > 0 && html.indexOf('src="js/intro.js"') < html.indexOf('src="js/app.js"'));
+const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+const intro = read("js/intro.js"), sw = read("sw.js"), cover = read("css/opening.css");
+
+test("the cover comes first on the page, and the opening runs as a plain script before the app", () => {
+  const at = ['id="intro"', 'src="js/intro.js"', 'id="main"', 'src="js/app.js"'].map((x) => html.indexOf(x));
+  assert.ok(at.every((x) => x > 0) && at.join() === [...at].sort((a, b) => a - b).join(), at.join());
+  assert.ok(html.indexOf('href="css/opening.css"') < html.indexOf("</head>"));
   assert.ok(!app.includes("(function intro()"));
+});
+
+test("the cover starts in the colour of the phone's own start screen, with its picture inside the style sheet", () => {
+  const { background_color } = JSON.parse(read("manifest.webmanifest"));
+  assert.ok(cover.includes(`z-index:1000;background:${background_color}`));
+  assert.match(cover, /url\("data:image\/webp;base64,[A-Za-z0-9+/=]{1000,}"\)/);
+});
+
+test("the opening video is the one the service worker saves", () => {
+  const src = intro.match(/v\.src = "(media\/[^"]+)"/)[1];
+  assert.ok(sw.includes(`const VIDEO = "${src}"`));
+  assert.ok(readFileSync(new URL("../" + src, import.meta.url)).length > 1e5);
+});
+
+test("index.html asks at once for every module the app needs, and the service worker saves them", () => {
+  const need = new Set();
+  const walk = (f) => { if (need.has(f)) return; need.add(f); for (const m of read("js/" + f).matchAll(/(?:from|import)\s+"\.\/([\w-]+\.js)"/g)) walk(m[1]); };
+  walk("app.js");
+  assert.deepEqual([...html.matchAll(/rel="modulepreload" href="js\/([\w-]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
+  for (const f of need) assert.ok(sw.includes(`"js/${f}"`), f);
 });

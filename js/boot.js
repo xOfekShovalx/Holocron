@@ -4,6 +4,8 @@
   function show(msg) {
     var el = document.getElementById("loading");
     if (!el || window.__collectorStarted) return;
+    var cover = document.getElementById("intro"); // the opening cover would hide the message
+    if (cover) cover.remove();
     el.hidden = false;
     el.textContent = "The Collector couldn't start (" + msg + "). Close the tab and open the site again; if it stays like this, a fix is on the way.";
   }

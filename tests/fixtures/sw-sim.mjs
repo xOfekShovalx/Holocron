@@ -41,14 +41,14 @@ export class Site {
 /** One browser: its HTTP cache, its saved copies and its open pages. */
 export class Device {
   constructor(site) {
-    this.site = site; this.http = new Map(); this.stores = new Map(); this.messages = []; this.worker = null;
+    this.site = site; this.http = new Map(); this.stores = new Map(); this.messages = []; this.worker = null; this.looked = [];
     const abs = (r) => new URL(typeof r === "string" ? r : r.url, SCOPE).href;
     const bare = (u) => u.split("?")[0];
     const open = (name) => {
       if (!this.stores.has(name)) this.stores.set(name, new Map());
       const m = this.stores.get(name);
       const c = {
-        match: async (r, o = {}) => { const u = abs(r); for (const [k, v] of m) if (k === u || (o.ignoreSearch && bare(k) === bare(u))) return new Response(v.body, { headers: v.headers }); },
+        match: async (r, o = {}) => { const u = abs(r); this.looked.push([name, o.ignoreSearch ? "every entry" : u]); for (const [k, v] of m) if (k === u || (o.ignoreSearch && bare(k) === bare(u))) return new Response(v.body, { headers: v.headers }); },
         put: async (r, res) => { const body = Buffer.from(await res.arrayBuffer()); m.set(abs(r), { body, headers: [...res.headers] }); },
         delete: async (r) => m.delete(abs(r)), keys: async () => [...m.keys()].map((url) => ({ url })),
         addAll: async (rs) => { const got = await Promise.all(rs.map((r) => this.fetch(r))); if (got.some((r) => !r.ok)) throw new TypeError("addAll"); await Promise.all(rs.map((r, i) => c.put(r, got[i]))); },
@@ -56,7 +56,7 @@ export class Device {
       return c;
     };
     this.caches = { open: async (n) => open(n), keys: async () => [...this.stores.keys()], delete: async (n) => this.stores.delete(n),
-      match: async (r, o) => { for (const n of this.stores.keys()) { const hit = await open(n).match(r, o); if (hit) return hit; } } };
+      match: async (r, o) => { this.looked.push(["every cache", abs(r)]); for (const n of this.stores.keys()) { const hit = await open(n).match(r, o); if (hit) return hit; } } };
   }
   /** fetch() as a page without a worker, or the worker itself, sees it: through the browser's HTTP cache (10 minutes fresh). */
   async fetch(r, init = {}) {
@@ -80,7 +80,7 @@ export class Device {
       clients: { claim: async () => {}, matchAll: async () => [{ postMessage: (m) => this.messages.push(m.path.slice("/Holocron/".length)) }] } };
     class Req { constructor(u, o = {}) { this.url = new URL(u, SCOPE).href; this.method = "GET"; this.cache = o.cache || "default"; this.mode = "cors"; this.headers = new Headers(); } }
     vm.runInNewContext(src, { self, caches: this.caches, fetch: (r, i) => this.fetch(r, i), Request: Req, Response, URL, TextDecoder, Uint8Array, crypto, CompressionStream, DecompressionStream, console,
-      Date: { now: () => site.now }, Math, JSON, Object, Promise, Set, Map, Error });
+      Date: { now: () => site.now }, Math, JSON, Object, Promise, Set, Map, Error, Number, String, setTimeout: (f) => setTimeout(f, 0) });
     const worker = { on, Req, waits: [] };
     const ev = { waitUntil: (p) => worker.waits.push(p) };
     on.install(ev); await this.settle(worker); on.activate(ev); await this.settle(worker);
@@ -94,6 +94,14 @@ export class Device {
     const e = { request: new w.Req(path, { cache }), waitUntil: (p) => w.waits.push(p), respondWith: (p) => { e.answer = p; } };
     w.on.fetch(e);
     return (await e.answer).json();
+  }
+  /** Any file the page asks for, as it arrives (range: the Range header of a video request). Pictures from other sites too. */
+  async ask(url, { range, mode = "no-cors" } = {}) {
+    const w = this.worker, request = new w.Req(url);
+    request.mode = mode; if (range) request.headers.set("range", range);
+    const e = { request, waitUntil: (p) => w.waits.push(p), respondWith: (p) => { e.answer = p; } };
+    w.on.fetch(e);
+    return e.answer ? await e.answer : null;
   }
   /** Opens a game: reads its files, then lets the background checks finish. */
   async open(paths) { const out = await Promise.all(paths.map((p) => this.read(p))); await this.settle(); return out; }

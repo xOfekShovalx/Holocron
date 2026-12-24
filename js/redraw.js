@@ -40,3 +40,27 @@ export function redraw(root, html) {
 export function steady(el) {
   for (const img of el.querySelectorAll("img")) img.decoding = "sync";
 }
+
+/**
+ * Brings the home screen in root up to date from its new HTML (last used game, card counts) and leaves its pictures and logos
+ * alone, so they never go dark. False when the two don't hold the same games and pictures: then it has to be drawn anew.
+ */
+export function patchHome(root, html) {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  const now = [...root.querySelectorAll(".home-tile")], next = [...t.content.querySelectorAll(".home-tile")];
+  const same = (el) => [el.dataset.g, ...[...el.querySelectorAll("img")].map((i) => i.getAttribute("src"))].join("|");
+  if (!now.length || now.length !== next.length || next.some((n, i) => same(n) !== same(now[i]))) return false;
+  const words = (el) => [...el.querySelector(".home-cap").children].filter((x) => !x.classList.contains("home-logo"));
+  const text = (els) => els.map((x) => x.outerHTML).join("");
+  next.forEach((n, i) => {
+    const el = now[i];
+    if (el.className !== n.className) el.className = n.className;
+    if (el.getAttribute("aria-label") !== n.getAttribute("aria-label")) el.setAttribute("aria-label", n.getAttribute("aria-label"));
+    const had = words(el), want = words(n);
+    if (text(had) === text(want)) return;
+    had.forEach((x) => x.remove());
+    el.querySelector(".home-cap").append(...want);
+  });
+  return true;
+}

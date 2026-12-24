@@ -6,7 +6,7 @@ import {
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
-import { redraw, steady } from "./redraw.js";
+import { redraw, steady, patchHome } from "./redraw.js";
 import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
@@ -250,7 +250,8 @@ function render() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
     $("#nav").hidden = true;
     const k = S.home === "tree" ? "tree" : "home", keep = main.dataset.key === k ? main.scrollTop : 0;
-    main.innerHTML = k === "tree" ? viewTree() : viewHome(); main.dataset.key = k; main.scrollTop = keep; freeBar();
+    if (k === "tree") main.innerHTML = viewTree(); else drawHome(main);
+    main.dataset.key = k; main.scrollTop = keep; freeBar();
     renderModal(); renderMenu();
     return;
   }
@@ -290,6 +291,16 @@ function render() {
   renderMenu();
   watchSlowPictures();
 }
+let homePage = null; // the home screen's elements, kept while another page shows, so its pictures are there at once on the way back
+/** Draws the home screen without touching the pictures it already has (index.html carries the first copy of it). */
+function drawHome(main) {
+  const html = viewHome();
+  if (main.dataset.key !== "home") {
+    if (homePage) { steady(homePage); main.replaceChildren(homePage); } else main.innerHTML = html;
+  }
+  if (!patchHome(main, html)) main.innerHTML = html;
+  homePage = main.querySelector(".home-wrap");
+}
 /** The header's game button shows the game's own logo; if the logo file can't load, its name shows instead. */
 function setGameButton(gb, g) {
   gb.classList.remove("nologo");
@@ -320,6 +331,7 @@ async function loadHomeCounts() {
   }
   S.homeCounts = out;
   if (S.home) render();
+  window.dispatchEvent(new Event("collector-home")); // the opening (js/intro.js) may uncover the home screen now
 }
 function viewHome() {
   const n = S.homeCounts || {};
@@ -1156,8 +1168,19 @@ function renderMenu() {
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
   el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
 }
-function openMenu(anchor, items) { S.menu = { anchor, items }; renderMenu(); }
+function openMenu(anchor, items) {
+  if (anchor.dataset.act === "menu") items = [...items.slice(0, -1), openingItem(), ...items.slice(-1)]; // the gear menu, in every game
+  S.menu = { anchor, items }; renderMenu();
+}
 function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
+
+// ------------------------------------------------------------ the opening on or off (kept on this device; js/intro.js reads it before the app starts)
+
+const openingOff = () => { try { return localStorage.getItem("collector-opening") === "off"; } catch { return false; } };
+const openingItem = () => [openingOff() ? "Opening video: off" : "Opening video: on", "openingToggle"];
+const openingNote = () => toast("The opening won't show again. You can turn it back on in any game's gear menu.");
+if (window.__openingOff) openingNote(); // "Don't show again" was tapped before the app had started
+window.addEventListener("collector-opening-off", openingNote);
 
 // ------------------------------------------------------------ actions
 
@@ -1177,6 +1200,12 @@ const A = {
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
   menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : S.game === "pokemon" ? A.pkMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
+  openingToggle: () => {
+    closeMenu();
+    const off = !openingOff();
+    try { if (off) localStorage.setItem("collector-opening", "off"); else localStorage.removeItem("collector-opening"); } catch { toast("This browser blocked storage, so the choice can't be kept"); return; }
+    toast(off ? "The opening video is off on this device" : "The opening video plays the next time you open the app");
+  },
   flipCard: () => { S.modal.back = !S.modal.back; renderModal(); },
   // the sign-in page is a game page, so it has to leave the home page (and All my binders) first; Back returns there
   syncAskGo: () => { closeModal(); A.openSync(); setTimeout(() => $("#syEmail")?.focus(), 50); },
@@ -2166,9 +2195,17 @@ async function refreshSwuDb(path) {
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "data-updated" && typeof e.data.path === "string") dataUpdated(e.data.path); });
   const hadController = !!navigator.serviceWorker.controller;
-  let reloaded = false;
-  // a new site version installs in the background; switch to it right away (only if no dialog is open)
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded && !S.modal) { reloaded = true; location.reload(); } });
+  let newer = false;
+  // a new site version installs in the background and is there the next time the app opens. An app left open switches to it while
+  // nobody is looking: in the background, on the home screen, without the opening. Never in view: that was a jump right after opening.
+  const switchUnseen = () => {
+    if (!newer || document.visibilityState !== "hidden" || S.home !== true || S.modal || S.menu) return;
+    newer = false;
+    try { sessionStorage.setItem("collector-quiet", "1"); } catch { /* the opening plays */ }
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) { newer = true; switchUnseen(); } });
+  document.addEventListener("visibilitychange", switchUnseen);
   navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
 }
 start();

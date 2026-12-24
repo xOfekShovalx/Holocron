@@ -16,8 +16,44 @@
 <link rel="icon" href="icons/icon-192-v2.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-v2.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/opening.css">
+<!-- every module app.js needs, asked for at once instead of one after the other -->
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/logic.js">
+<link rel="modulepreload" href="js/covers.js">
+<link rel="modulepreload" href="js/graded.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/icons.js">
+<link rel="modulepreload" href="js/redraw.js">
+<link rel="modulepreload" href="js/binder-list.js">
+<link rel="modulepreload" href="js/row-drag.js">
+<link rel="modulepreload" href="js/collection.js">
+<link rel="modulepreload" href="js/search.js">
+<link rel="modulepreload" href="js/mtg.js">
+<link rel="modulepreload" href="js/mtg-logic.js">
+<link rel="modulepreload" href="js/mtg-starters.js">
+<link rel="modulepreload" href="js/fab.js">
+<link rel="modulepreload" href="js/fab-logic.js">
+<link rel="modulepreload" href="js/fab-starters.js">
+<link rel="modulepreload" href="js/sorcery.js">
+<link rel="modulepreload" href="js/sorcery-logic.js">
+<link rel="modulepreload" href="js/sorcery-starters.js">
+<link rel="modulepreload" href="js/onepiece.js">
+<link rel="modulepreload" href="js/onepiece-logic.js">
+<link rel="modulepreload" href="js/onepiece-starters.js">
+<link rel="modulepreload" href="js/pokemon.js">
+<link rel="modulepreload" href="js/pokemon-logic.js">
+<link rel="modulepreload" href="js/pokemon-starters.js">
+<link rel="modulepreload" href="js/offline.js">
+<link rel="modulepreload" href="js/sync.js">
+<link rel="modulepreload" href="js/links.js">
+<link rel="modulepreload" href="js/back.js">
+<link rel="modulepreload" href="js/binder-name.js">
 </head>
 <body class="home">
+<!-- what every start opens on; js/intro.js plays the opening here and takes it away -->
+<div class="intro" id="intro"><div class="intro-stage"></div></div>
+<script src="js/intro.js"></script>
 <header id="top">
   <h1><button class="home-link" data-act="home" aria-label="The Collector, choose a game"><img class="wordmark" src="icons/wordmark.png" alt="The Collector" width="213" height="40"></button></h1>
   <button class="gname" id="gname" data-act="gameMenu" data-g="" aria-label="Choose game"><span class="gtext">Star Wars</span> <span class="gdown"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></svg></span></button>
@@ -36,7 +72,6 @@
 <div id="modal"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="js/boot.js"></script>
-<script src="js/intro.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
