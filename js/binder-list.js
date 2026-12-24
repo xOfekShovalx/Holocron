@@ -15,20 +15,15 @@ export function rowTools(b, del, esc) {
 export const listTip = (what, S) => (S.prefs.tipHidden ? "" : `<div class="banner"><span class="grow">Swipe a ${what} to the right to delete it. Drag the dots on the right to move it.</span><button class="icon" data-act="hideTip" aria-label="Hide tip">${ICON.close}</button></div>`);
 
 /**
- * Where a dragged row lands: it passes a neighbour once its edge crosses that neighbour's middle.
- * rows: [{ top, height }] as the list was laid out when the drag began; from: the dragged row; dy: how far it is pulled.
+ * Not used any more. Kept so that a saved app.js from before Dec 24 still starts next to this newer file.
+ * One step of dragging a row: how many places it moves and what is left of the shift.
+ * want: how far (px) the row's top is wanted from its own place; step: the height of one place; before, after: rows above and below it.
  */
-export function dropIndex(rows, from, dy) {
-  const { top, height } = rows[from];
-  let to = from;
-  while (to < rows.length - 1 && top + height + dy > rows[to + 1].top + rows[to + 1].height / 2) to++;
-  while (to > 0 && top + dy < rows[to - 1].top + rows[to - 1].height / 2) to--;
-  return to;
-}
-/** How far the row can be pulled: to the list's ends and a little over, so the page never gets longer. */
-export function pullLimits(rows, from, give = 24) {
-  const last = rows[rows.length - 1];
-  return [rows[0].top - rows[from].top - give, last.top + last.height - rows[from].height - rows[from].top + give];
+export function dragStep(want, step, before, after) {
+  let by = 0;
+  while (want > step / 2 && after > 0) { by++; after--; want -= step; }
+  while (want < -step / 2 && before > 0) { by--; before--; want += step; }
+  return { by, shift: want };
 }
 /** Speed (px per frame) at which the list scrolls while a dragged row is held near the top or bottom edge. */
 export function edgeScroll(y, top, bottom, zone = 80, max = 12) {

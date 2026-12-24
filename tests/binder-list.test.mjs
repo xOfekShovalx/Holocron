@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rowTools, listTip, dropIndex, pullLimits, edgeScroll } from "../js/binder-list.js";
+import { rowTools, listTip, edgeScroll } from "../js/binder-list.js";
+import { dropIndex, pullLimits } from "../js/row-drag.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
