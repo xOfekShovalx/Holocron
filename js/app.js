@@ -6,7 +6,8 @@ import {
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
-import { rowTools, listTip, dragStep, edgeScroll } from "./binder-list.js";
+import { redraw, steady } from "./redraw.js";
+import { rowTools, listTip, dropIndex, pullLimits, edgeScroll } from "./binder-list.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
@@ -79,10 +80,10 @@ const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a
 
 // ------------------------------------------------------------ saving
 
-async function commit(user, snapReason) {
+async function commit(user, snapReason, draw = true) {
   if (snapReason) await store.snapshot(S.user, snapReason);
   S.user = user;
-  render();
+  if (draw) render();
   try { await store.saveUser(user); SY.changed("swu"); } catch (e) { toast("Couldn't save: " + e.message); }
 }
 const resort = (b) => (b.sort === "MANUAL" ? b : { ...b, slots: sortSlots(b.slots, b.sort, S.db) });
@@ -239,6 +240,7 @@ document.addEventListener("error", (e) => {
 let BACK = null; // the Back button's steps, set up at the end of this file
 function render() {
   BACK?.changed();
+  if (dragging) { drawAfter = true; return; } // prices or a sync arriving mid-drag wait until the finger lets go
   const main = $("#main");
   document.body.classList.toggle("home", !!S.home);
   if (S.home) {
@@ -278,7 +280,7 @@ function render() {
     return;
   }
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
-  main.innerHTML = other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]();
+  redraw(main, other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]());
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
   applySizes(main);
@@ -1572,7 +1574,10 @@ document.addEventListener("change", (e) => { const k = e.target.dataset?.change;
 
 // ------------------------------------------------------------ taps, holds and drags
 
-let hold = null, suppressClick = false, dragging = false;
+let hold = null, suppressClick = false, drawAfter = false;
+var dragging = false; // var: render() asks for it from the first draw on
+let stopDrag = null; // ends the drag under way
+function dragDone() { dragging = false; stopDrag = null; if (drawAfter) { drawAfter = false; render(); } }
 // while a card is being dragged the finger must not scroll the page (touch-action lets swipes on cards scroll)
 document.addEventListener("touchmove", (e) => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
 document.addEventListener("click", (e) => {
@@ -1734,6 +1739,7 @@ function prefetchOtherSide(m) {
 
 // press and hold (500 ms) runs data-hold; the dots on binders and decks, and binder pockets, drag
 document.addEventListener("pointerdown", (e) => {
+  if (dragging && e.isPrimary) stopDrag?.(); // a first finger down means the last one is gone, whatever the browser told us
   // a tap anywhere but on a swiped binder or deck closes it again
   for (const r of document.querySelectorAll(".swipe-row.open")) if (!r.contains(e.target)) r.classList.remove("open");
   if (side() && !e.target.closest(".pocket, [data-drag], [data-hold], .swipe-row")) return; // the other games: binder pockets, and the rows of the binder and deck lists
@@ -1787,11 +1793,11 @@ function startBinderDrag(e, pocket) {
   };
   const end = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
-    dragging = false;
     ghost.remove(); pocket.classList.remove("dragging"); over?.classList.remove("drop");
     setTimeout(() => (suppressClick = false), 50); // the drag's own release may not produce a click; don't eat the next tap
     const pg = $("#pager"); if (pg) pg.style.overflowX = "";
-    if (!over) return;
+    dragDone();
+    if (!over?.isConnected) return;
     const to = Number(over.dataset.cell);
     if (to === from) return;
     // pocket index -> card index (empty pockets don't count)
@@ -1800,6 +1806,7 @@ function startBinderDrag(e, pocket) {
     ctx.apply(idx(from), idx(to));
   };
   move(e);
+  stopDrag = end;
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 
@@ -1835,31 +1842,35 @@ function startRowSwipe(e, row) {
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 
-/** Dragging a binder or deck by its dots moves it in its list; held near the top or bottom of the screen, the list scrolls along. */
+/**
+ * Dragging a binder or deck by its dots moves it in its list; held near the top or bottom of the screen, the list scrolls along.
+ * While it moves the other rows only slide aside; the page itself changes once, when the row is let go, and is not redrawn.
+ */
 function startRowDrag(e, handle) {
+  if (dragging) return;
   e.preventDefault();
   const item = handle.closest(".list-item"), list = item.parentElement, main = $("#main"), pid = e.pointerId;
   const kind = item.classList.contains("binder-item") ? "binders" : "decks";
-  // the list of the game on screen, and how to save its new order
-  const ctx = side()?.listDragCtx?.(kind) || { rows: S.user[kind], save: (rows) => commit({ ...S.user, [kind]: rows }) };
-  const ids = () => [...list.children].map((r) => Number(r.dataset.id));
-  const was = ids().join();
+  // the list of the game on screen, and how to save its new order (asked for again at the end: a sync may have come in)
+  const ctx = () => side()?.listDragCtx?.(kind) || { rows: S.user[kind], save: (rows) => commit({ ...S.user, [kind]: rows }, null, false) };
+  const els = [...list.children], from = els.indexOf(item);
+  const rows = els.map((r) => ({ top: r.offsetTop, height: r.offsetHeight }));
+  const step = item.offsetHeight + (parseFloat(getComputedStyle(item).marginTop) || 10);
+  const [least, most] = pullLimits(rows, from);
+  dragging = true;
   item.classList.remove("open");
   item.classList.add("lifted");
-  const step = item.offsetHeight + (parseFloat(getComputedStyle(item).marginTop) || 10);
   const grab = e.clientY - item.getBoundingClientRect().top;
-  let y = e.clientY, shift = 0, frame = 0;
-  // where the finger wants the row, from where the row really is: right also after the list scrolled or the title bar hid
+  let y = e.clientY, shift = 0, to = from, frame = 0;
+  const slide = (el, d) => { el.style.transform = d ? `translateY(${d}px)` : ""; };
+  // where the finger wants the row, from where the row really is: right also after the list scrolled or the title bar moved
   const place = () => {
-    const i = [...list.children].indexOf(item);
-    const d = dragStep(y - grab - (item.getBoundingClientRect().top - shift), step, i, list.children.length - 1 - i);
-    // the rows it passes move, never the held row itself: taking that out of the page would let go of the finger
-    for (let n = d.by; n > 0; n--) list.insertBefore(item.nextElementSibling, item);
-    for (let n = d.by; n < 0; n++) item.after(item.previousElementSibling);
-    // at either end of the list the row gives a little and stops: pulled further it would make the page longer and scroll on forever
-    const at = i + d.by, last = list.children.length - 1;
-    shift = Math.max(at === 0 ? -24 : -Infinity, Math.min(at === last ? 24 : Infinity, d.shift));
-    item.style.transform = `translateY(${shift}px)`;
+    shift = Math.max(least, Math.min(most, y - grab - (item.getBoundingClientRect().top - shift)));
+    slide(item, shift);
+    const at = dropIndex(rows, from, shift);
+    if (at === to) return;
+    to = at;
+    els.forEach((el, i) => { if (i !== from) slide(el, i > from && i <= to ? -step : i < from && i >= to ? step : 0); });
   };
   const scroll = () => {
     const r = main.getBoundingClientRect(), v = edgeScroll(y, r.top, r.bottom), at = main.scrollTop;
@@ -1872,14 +1883,25 @@ function startRowDrag(e, handle) {
     if (ev.pointerId !== pid) return;
     removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end);
     cancelAnimationFrame(frame);
-    item.classList.remove("lifted"); item.style.transform = "";
     suppressClick = true; setTimeout(() => (suppressClick = false), 50);
-    const order = ids();
-    if (order.join() === was) return;
-    const pos = new Map(order.map((x, i) => [x, i]));
-    ctx.save([...ctx.rows].sort((a, b) => pos.get(a.id) - pos.get(b.id)));
+    // in one go: every row takes its new place where it is already seen, and the held one settles into its own
+    list.classList.add("settling");
+    const seen = item.getBoundingClientRect().top;
+    if (to !== from) { steady(item); if (to > from) els[to].after(item); else els[to].before(item); }
+    els.forEach((el) => slide(el, 0));
+    slide(item, seen - item.getBoundingClientRect().top);
+    void list.offsetHeight;
+    list.classList.remove("settling");
+    item.classList.remove("lifted");
+    slide(item, 0);
+    if (to !== from) {
+      const at = new Map([...list.children].map((r, i) => [Number(r.dataset.id), i])), c = ctx(), pos = (x) => at.get(x.id) ?? Infinity;
+      c.save([...c.rows].sort((a, b) => (pos(a) === pos(b) ? 0 : pos(a) - pos(b))));
+    }
+    dragDone();
   };
   frame = requestAnimationFrame(scroll);
+  stopDrag = () => end({ pointerId: pid });
   addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
 

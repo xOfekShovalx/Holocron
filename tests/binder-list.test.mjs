@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rowTools, listTip, dragStep, edgeScroll } from "../js/binder-list.js";
+import { rowTools, listTip, dropIndex, pullLimits, edgeScroll } from "../js/binder-list.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -19,13 +19,17 @@ test("the tip names the list and stays away once closed", () => {
   assert.equal(listTip("deck", { prefs: { tipHidden: true } }), "");
 });
 
-test("a dragged row moves one place per half step passed, and stops at the ends", () => {
-  assert.deepEqual(dragStep(40, 100, 1, 1), { by: 0, shift: 40 });
-  assert.deepEqual(dragStep(60, 100, 1, 1), { by: 1, shift: -40 });
-  assert.deepEqual(dragStep(-60, 100, 1, 1), { by: -1, shift: 40 });
-  assert.deepEqual(dragStep(270, 100, 0, 5), { by: 3, shift: -30 });
-  assert.deepEqual(dragStep(500, 100, 2, 1), { by: 1, shift: 400 });
-  assert.deepEqual(dragStep(-500, 100, 0, 3), { by: 0, shift: -500 });
+test("a dragged row passes a neighbour at its middle, rows of any height, and stops at the ends", () => {
+  const rows = [100, 100, 160, 100].reduce((a, height) => [...a, { top: a.length ? a.at(-1).top + a.at(-1).height + 10 : 0, height }], []);
+  assert.equal(dropIndex(rows, 0, 40), 0);
+  assert.equal(dropIndex(rows, 0, 70), 1);
+  assert.equal(dropIndex(rows, 0, 180), 1);
+  assert.equal(dropIndex(rows, 0, 210), 2);
+  assert.equal(dropIndex(rows, 0, 5000), 3);
+  assert.equal(dropIndex(rows, 3, -40), 3);
+  assert.equal(dropIndex(rows, 3, -100), 2);
+  assert.equal(dropIndex(rows, 3, -5000), 0);
+  assert.deepEqual(pullLimits(rows, 1), [-134, 304]);
 });
 
 test("the list scrolls only near its edges, faster closer to them", () => {

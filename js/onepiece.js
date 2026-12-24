@@ -68,10 +68,10 @@ export function install(x) {
       return fresh();
     }
   }
-  async function commit(user, reason) {
+  async function commit(user, reason, draw = true) {
     if (reason) await store.snapshotText(encodeOnePiece(O.user), reason, GAME);
     O.user = user;
-    render();
+    if (draw) render();
     try { await store.saveText(KEY, encodeOnePiece(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Data that arrived from another device (sync). */
@@ -798,7 +798,7 @@ export function install(x) {
     return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, O.db),
       apply: (from, to) => commit({ ...O.user, binders: O.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
-  const listDragCtx = (kind) => ({ rows: O.user[kind], save: (rows) => commit({ ...O.user, [kind]: rows }) });
+  const listDragCtx = (kind) => ({ rows: O.user[kind], save: (rows) => commit({ ...O.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;

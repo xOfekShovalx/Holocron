@@ -36,6 +36,9 @@ In every game a row swipes right to show Delete and moves by its dots (`js/binde
 New cards go to the last binder picked, or else to the first one that isn't a trade binder. All my binders shows the same
 covers without swipe or dots.
 
+While a row is dragged the others only slide aside, and the drop moves one row without redrawing the page. Any other redraw goes
+through `js/redraw.js`, which carries the loaded pictures over, so nothing turns dark and fades in again.
+
 ## Naming the binder on import
 
 After a list is read, the import screen has a name box for the new binder (`js/binder-name.js`, the same in all six games). It

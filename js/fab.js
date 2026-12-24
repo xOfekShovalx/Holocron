@@ -65,10 +65,10 @@ export function install(x) {
       return fresh();
     }
   }
-  async function commit(user, reason) {
+  async function commit(user, reason, draw = true) {
     if (reason) await store.snapshotText(encodeFab(F.user), reason, GAME);
     F.user = user;
-    render();
+    if (draw) render();
     try { await store.saveText(KEY, encodeFab(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Data that arrived from another device (sync). */
@@ -837,7 +837,7 @@ export function install(x) {
   }
 
   /** The binders or decks and how to save a new order, for dragging rows of a list. */
-  const listDragCtx = (kind) => ({ rows: F.user[kind], save: (rows) => commit({ ...F.user, [kind]: rows }) });
+  const listDragCtx = (kind) => ({ rows: F.user[kind], save: (rows) => commit({ ...F.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;

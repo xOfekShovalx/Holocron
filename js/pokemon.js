@@ -76,10 +76,10 @@ export function install(x) {
       return fresh();
     }
   }
-  async function commit(user, reason) {
+  async function commit(user, reason, draw = true) {
     if (reason) await store.snapshotText(encodePokemon(P.user), reason, GAME);
     P.user = user;
-    render();
+    if (draw) render();
     try { await store.saveText(KEY, encodePokemon(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
   }
   /** Newer card data arrived in the background (the saved copy opened first): swap it in. */
@@ -811,7 +811,7 @@ export function install(x) {
     return { slots: b.slots, cells: layoutSlots(b.slots, b.sort, P.db),
       apply: (from, to) => commit({ ...P.user, binders: P.user.binders.map((y) => (y.id === b.id ? { ...y, sort: "MANUAL", slots: moveSlot(y.slots, from, to) } : y)) }) };
   }
-  const listDragCtx = (kind) => ({ rows: P.user[kind], save: (rows) => commit({ ...P.user, [kind]: rows }) });
+  const listDragCtx = (kind) => ({ rows: P.user[kind], save: (rows) => commit({ ...P.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
   /** What the Collection page needs from this game: every version, pictures, prices and the action that opens a card. */
   let printsMemo = null;
