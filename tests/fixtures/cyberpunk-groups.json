@@ -1,0 +1,1752 @@
+[
+ {
+  "group": {
+   "groupId": 24855,
+   "name": "Welcome to Night City - Retail",
+   "abbreviation": null,
+   "publishedOn": "2026-11-06T00:00:00"
+  },
+  "products": [
+   {
+    "productId": 714496,
+    "name": "Welcome to Night City Booster Pack - Retail",
+    "imageCount": 1,
+    "extendedData": []
+   },
+   {
+    "productId": 715005,
+    "name": "(Don't Fear) The Reaper",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "098"
+     },
+     {
+      "name": "Description",
+      "value": "Spend all rival Units. Then, defeat a spent Unit."
+     },
+     {
+      "name": "Color",
+      "value": "Green"
+     },
+     {
+      "name": "CardType",
+      "value": "Program"
+     },
+     {
+      "name": "Tags",
+      "value": "Samurai"
+     },
+     {
+      "name": "Cost",
+      "value": "7"
+     },
+     {
+      "name": "RAM",
+      "value": "x3"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 715006,
+    "name": "6th Street Recruits",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "006"
+     },
+     {
+      "name": "Description",
+      "value": "When a friendly Unit steals a d6, increase a Gig by up to 6."
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "6th Street;Ganger"
+     },
+     {
+      "name": "Cost",
+      "value": "4"
+     },
+     {
+      "name": "Power",
+      "value": "6"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 715007,
+    "name": "Adam Smasher - Ender of Legends (Epic)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "001"
+     },
+     {
+      "name": "Description",
+      "value": "[GO SOLO] <em>(Pay this Legend&#39;s cost to play it as a ready Unit.)</em><br>[PLAY] Defeat a rival Unit."
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "9"
+     },
+     {
+      "name": "Power",
+      "value": "9"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 715008,
+    "name": "Adam Smasher - Metal Over Meat (Epic)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "041"
+     },
+     {
+      "name": "Description",
+      "value": "[PLAY] Defeat all other Units."
+     },
+     {
+      "name": "Color",
+      "value": "Yellow"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "9"
+     },
+     {
+      "name": "Power",
+      "value": "15"
+     },
+     {
+      "name": "RAM",
+      "value": "x6"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 900001,
+    "name": "Adam Smasher - Ender of Legends",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "IR"
+     },
+     {
+      "name": "Number",
+      "value": "141"
+     },
+     {
+      "name": "Description",
+      "value": ""
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "9"
+     },
+     {
+      "name": "Power",
+      "value": "9"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 900002,
+    "name": "V - Streetkid (a)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "005a"
+     },
+     {
+      "name": "Description",
+      "value": "Text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 900003,
+    "name": "V - Streetkid (b)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "005b"
+     },
+     {
+      "name": "Description",
+      "value": "Text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 900004,
+    "name": "Floor It",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "132"
+     },
+     {
+      "name": "Description",
+      "value": "[Quick] Give a rival Unit -1 power this turn. Draw 1."
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Program"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc;Quickhack"
+     },
+     {
+      "name": "Cost",
+      "value": "1"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 900005,
+    "name": "El Sombreron - La Venganza Lenta",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "009"
+     },
+     {
+      "name": "Description",
+      "value": "Text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "Ganger"
+     },
+     {
+      "name": "Cost",
+      "value": "5"
+     },
+     {
+      "name": "Power",
+      "value": "4+"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 900006,
+    "name": "Judy Alvarez - Braindance Maestro (Epic)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "108"
+     },
+     {
+      "name": "Description",
+      "value": "Text"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Mox"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 900007,
+    "name": "Mantis Blades",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "UC"
+     },
+     {
+      "name": "Number",
+      "value": "025"
+     },
+     {
+      "name": "Description",
+      "value": "Equip to a friendly Unit."
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Gear"
+     },
+     {
+      "name": "Tags",
+      "value": "Cyberware"
+     },
+     {
+      "name": "Cost",
+      "value": "2"
+     },
+     {
+      "name": "Power",
+      "value": "+2"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 900008,
+    "name": "Psycho Squad",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "124"
+     },
+     {
+      "name": "Description",
+      "value": "Text"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "MaxTac"
+     },
+     {
+      "name": "Cost",
+      "value": "2"
+     },
+     {
+      "name": "Power",
+      "value": "3"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   }
+  ],
+  "prices": [
+   {
+    "productId": 714496,
+    "marketPrice": 5.0,
+    "midPrice": 5.0,
+    "lowPrice": 5.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 715005,
+    "marketPrice": 1.5,
+    "midPrice": 1.5,
+    "lowPrice": 1.5,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 715006,
+    "marketPrice": 0.05,
+    "midPrice": 0.05,
+    "lowPrice": 0.05,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 715007,
+    "marketPrice": 12.0,
+    "midPrice": 12.0,
+    "lowPrice": 12.0,
+    "subTypeName": "Foil"
+   },
+   {
+    "productId": 715008,
+    "marketPrice": 20.0,
+    "midPrice": 20.0,
+    "lowPrice": 20.0,
+    "subTypeName": "Foil"
+   },
+   {
+    "productId": 900001,
+    "marketPrice": 300.0,
+    "midPrice": 300.0,
+    "lowPrice": 300.0,
+    "subTypeName": "Foil"
+   },
+   {
+    "productId": 900004,
+    "marketPrice": 0.1,
+    "midPrice": 0.1,
+    "lowPrice": 0.1,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 900006,
+    "marketPrice": 9.0,
+    "midPrice": 9.0,
+    "lowPrice": 9.0,
+    "subTypeName": "Foil"
+   }
+  ]
+ },
+ {
+  "group": {
+   "groupId": 24845,
+   "name": "Welcome to Night City - Beta",
+   "abbreviation": null,
+   "publishedOn": "2026-09-10T00:00:00"
+  },
+  "products": [
+   {
+    "productId": 910001,
+    "name": "(Don't Fear) The Reaper",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "B098"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Green"
+     },
+     {
+      "name": "CardType",
+      "value": "Program"
+     },
+     {
+      "name": "Tags",
+      "value": "Samurai"
+     },
+     {
+      "name": "Cost",
+      "value": "7"
+     },
+     {
+      "name": "RAM",
+      "value": "x3"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910002,
+    "name": "6th Street Recruits",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "B006"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "6th Street;Ganger"
+     },
+     {
+      "name": "Cost",
+      "value": "4"
+     },
+     {
+      "name": "Power",
+      "value": "6"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 910003,
+    "name": "Adam Smasher - Ender of Legends",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "B001"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "9"
+     },
+     {
+      "name": "Power",
+      "value": "9"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910004,
+    "name": "Adam Smasher - Metal Over Meat",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "B041"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Yellow"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "9"
+     },
+     {
+      "name": "Power",
+      "value": "15"
+     },
+     {
+      "name": "RAM",
+      "value": "x6"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 910005,
+    "name": "Adam Smasher - Ender of Legends",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "IR"
+     },
+     {
+      "name": "Number",
+      "value": "B141"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "9"
+     },
+     {
+      "name": "Power",
+      "value": "9"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910006,
+    "name": "V - Streetkid (a)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "B005a"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910007,
+    "name": "V - Streetkid (b)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "B005b"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910008,
+    "name": "Floor It",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "B132"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Program"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc;Quickhack"
+     },
+     {
+      "name": "Cost",
+      "value": "1"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910009,
+    "name": "El Sombreron - La Venganza Lenta",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "R"
+     },
+     {
+      "name": "Number",
+      "value": "B009"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "Ganger"
+     },
+     {
+      "name": "Cost",
+      "value": "5"
+     },
+     {
+      "name": "Power",
+      "value": "4+"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 910010,
+    "name": "Judy Alvarez - Braindance Maestro",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "B108"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Mox"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910011,
+    "name": "Mantis Blades",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "UC"
+     },
+     {
+      "name": "Number",
+      "value": "B025"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Gear"
+     },
+     {
+      "name": "Tags",
+      "value": "Cyberware"
+     },
+     {
+      "name": "Cost",
+      "value": "2"
+     },
+     {
+      "name": "Power",
+      "value": "+2"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 910012,
+    "name": "Psycho Squad",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "B124"
+     },
+     {
+      "name": "Description",
+      "value": "Beta text"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "MaxTac"
+     },
+     {
+      "name": "Cost",
+      "value": "2"
+     },
+     {
+      "name": "Power",
+      "value": "3"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   }
+  ],
+  "prices": [
+   {
+    "productId": 910001,
+    "marketPrice": 2.0,
+    "midPrice": 2.0,
+    "lowPrice": 2.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910002,
+    "marketPrice": 3.0,
+    "midPrice": 3.0,
+    "lowPrice": 3.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910003,
+    "marketPrice": 4.0,
+    "midPrice": 4.0,
+    "lowPrice": 4.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910004,
+    "marketPrice": 5.0,
+    "midPrice": 5.0,
+    "lowPrice": 5.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910005,
+    "marketPrice": 6.0,
+    "midPrice": 6.0,
+    "lowPrice": 6.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910006,
+    "marketPrice": 7.0,
+    "midPrice": 7.0,
+    "lowPrice": 7.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910007,
+    "marketPrice": 8.0,
+    "midPrice": 8.0,
+    "lowPrice": 8.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910008,
+    "marketPrice": 9.0,
+    "midPrice": 9.0,
+    "lowPrice": 9.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910009,
+    "marketPrice": 10.0,
+    "midPrice": 10.0,
+    "lowPrice": 10.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910010,
+    "marketPrice": 11.0,
+    "midPrice": 11.0,
+    "lowPrice": 11.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910011,
+    "marketPrice": 12.0,
+    "midPrice": 12.0,
+    "lowPrice": 12.0,
+    "subTypeName": "Normal"
+   },
+   {
+    "productId": 910012,
+    "marketPrice": 13.0,
+    "midPrice": 13.0,
+    "lowPrice": 13.0,
+    "subTypeName": "Normal"
+   }
+  ]
+ },
+ {
+  "group": {
+   "groupId": 24859,
+   "name": "The Heist - Retail Starter Deck",
+   "abbreviation": null,
+   "publishedOn": "2026-11-06T00:00:00"
+  },
+  "products": [
+   {
+    "productId": 920001,
+    "name": "Viktor Vektor - Sit Down and Relax",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "001"
+     },
+     {
+      "name": "Description",
+      "value": "[CALL] Search the top 5 cards of your deck."
+     },
+     {
+      "name": "Color",
+      "value": "Yellow"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Ripperdoc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 920002,
+    "name": "Floor It",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "019"
+     },
+     {
+      "name": "Description",
+      "value": "x"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Program"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc;Quickhack"
+     },
+     {
+      "name": "Cost",
+      "value": "1"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 920003,
+    "name": "Psycho Squad",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "C"
+     },
+     {
+      "name": "Number",
+      "value": "016"
+     },
+     {
+      "name": "Description",
+      "value": "x"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Unit"
+     },
+     {
+      "name": "Tags",
+      "value": "MaxTac"
+     },
+     {
+      "name": "Cost",
+      "value": "2"
+     },
+     {
+      "name": "Power",
+      "value": "3"
+     },
+     {
+      "name": "RAM",
+      "value": "x1"
+     },
+     {
+      "name": "Eddies",
+      "value": "FALSE"
+     }
+    ]
+   },
+   {
+    "productId": 920004,
+    "name": "V - Corporate Exile",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "E"
+     },
+     {
+      "name": "Number",
+      "value": "012"
+     },
+     {
+      "name": "Description",
+      "value": "[GO SOLO]"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Corpo;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "5"
+     },
+     {
+      "name": "Power",
+      "value": "8"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   }
+  ],
+  "prices": [
+   {
+    "productId": 920002,
+    "marketPrice": 0.2,
+    "midPrice": 0.2,
+    "lowPrice": 0.2,
+    "subTypeName": "Normal"
+   }
+  ]
+ },
+ {
+  "group": {
+   "groupId": 24857,
+   "name": "Box Toppers - Retail",
+   "abbreviation": null,
+   "publishedOn": "2026-11-06T00:00:00"
+  },
+  "products": [
+   {
+    "productId": 715194,
+    "name": "V - Corporate Exile",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "NR"
+     },
+     {
+      "name": "Number",
+      "value": "006"
+     },
+     {
+      "name": "Description",
+      "value": "[GO SOLO]"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Corpo;Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "5"
+     },
+     {
+      "name": "Power",
+      "value": "8"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "true"
+     }
+    ]
+   },
+   {
+    "productId": 715197,
+    "name": "Goro Takemura - Hands Unclean",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "NR"
+     },
+     {
+      "name": "Number",
+      "value": "003"
+     },
+     {
+      "name": "Description",
+      "value": "[GO SOLO]<br>[BLOCKER]]"
+     },
+     {
+      "name": "Color",
+      "value": "Green"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Arasaka;Corpo"
+     },
+     {
+      "name": "Cost",
+      "value": "5"
+     },
+     {
+      "name": "Power",
+      "value": "7"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "true"
+     }
+    ]
+   }
+  ],
+  "prices": [
+   {
+    "productId": 715194,
+    "marketPrice": 30.0,
+    "midPrice": 30.0,
+    "lowPrice": 30.0,
+    "subTypeName": "Foil"
+   }
+  ]
+ },
+ {
+  "group": {
+   "groupId": 24883,
+   "name": "Edgerunner Open Season 1",
+   "abbreviation": null,
+   "publishedOn": "2026-09-04T00:00:00"
+  },
+  "products": [
+   {
+    "productId": 930001,
+    "name": "V - StreetKid",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "NR"
+     },
+     {
+      "name": "Number",
+      "value": "013"
+     },
+     {
+      "name": "Description",
+      "value": "x"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 930002,
+    "name": "V - StreetKid (Champion)",
+    "imageCount": 1,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "NR"
+     },
+     {
+      "name": "Number",
+      "value": "025"
+     },
+     {
+      "name": "Description",
+      "value": "x"
+     },
+     {
+      "name": "Color",
+      "value": "Red"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Merc"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   },
+   {
+    "productId": 930003,
+    "name": "Judy Alvarez - Braindance Maestro (Open Regional)",
+    "imageCount": 0,
+    "extendedData": [
+     {
+      "name": "Rarity",
+      "value": "NR"
+     },
+     {
+      "name": "Number",
+      "value": "019"
+     },
+     {
+      "name": "Description",
+      "value": "x"
+     },
+     {
+      "name": "Color",
+      "value": "Blue"
+     },
+     {
+      "name": "CardType",
+      "value": "Legend"
+     },
+     {
+      "name": "Tags",
+      "value": "Mox"
+     },
+     {
+      "name": "Cost",
+      "value": "0"
+     },
+     {
+      "name": "Power",
+      "value": "0"
+     },
+     {
+      "name": "RAM",
+      "value": "x2"
+     },
+     {
+      "name": "Eddies",
+      "value": "TRUE"
+     }
+    ]
+   }
+  ],
+  "prices": []
+ }
+]

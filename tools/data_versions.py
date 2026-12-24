@@ -15,7 +15,7 @@ import json
 import os
 import sys
 
-FOLDERS = ("data", "mtg", "fab", "sorcery", "onepiece", "pokemon")
+FOLDERS = ("data", "mtg", "fab", "sorcery", "onepiece", "pokemon", "cyberpunk")
 
 
 def versions(site):

@@ -1,6 +1,6 @@
 // Offline support.
 // - The app itself (shell) is cached per version and replaced when a new version is published.
-// - Card data (data/, mtg/, fab/, sorcery/, onepiece/ and pokemon/) opens from the saved copy at once and is refreshed in the background
+// - Card data (data/, mtg/, fab/, sorcery/, onepiece/, pokemon/ and cyberpunk/) opens from the saved copy at once and is refreshed in the background
 //   (Ofek's choice, for slow train hotspots); when a newer copy arrives the open pages are told, and they swap it in. The first
 //   visit, with nothing saved, waits for the network. It lives in its own cache that survives app updates.
 //   Only files whose content changed are downloaded again: each deploy lists a fingerprint per file (data-versions.json, made by
@@ -23,7 +23,7 @@ function fullOf(url) {
   if (url.hostname === "wsrv.nl") return url.searchParams.get("url");
   return null;
 }
-const SHELL = ["./", "index.html", "css/app.css", "css/opening.css", "js/boot.js", "js/intro.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/pokemon.js", "js/pokemon-logic.js", "js/pokemon-starters.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/icons.js", "js/collection.js", "js/search.js", "js/graded.js", "js/links.js", "js/back.js", "js/binder-name.js", "js/binder-list.js", "js/redraw.js", "js/row-drag.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "css/app.css", "css/opening.css", "js/boot.js", "js/intro.js", "js/app.js", "js/logic.js", "js/store.js", "js/mtg.js", "js/mtg-logic.js", "js/fab.js", "js/fab-logic.js", "js/fab-starters.js", "js/sorcery.js", "js/sorcery-logic.js", "js/sorcery-starters.js", "js/onepiece.js", "js/onepiece-logic.js", "js/onepiece-starters.js", "js/pokemon.js", "js/pokemon-logic.js", "js/pokemon-starters.js", "js/cyberpunk.js", "js/cyberpunk-logic.js", "js/mtg-starters.js", "js/sync.js", "js/offline.js", "js/covers.js", "js/icons.js", "js/collection.js", "js/search.js", "js/graded.js", "js/links.js", "js/back.js", "js/binder-name.js", "js/binder-list.js", "js/redraw.js", "js/row-drag.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/wordmark.png", "icons/stars.svg"];
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 // What the start needs besides the app itself. The video keeps its name for as long as it stays the same.
@@ -198,7 +198,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return; // other sites (sync) go straight to the network
   if (url.pathname.endsWith(".mp4")) { e.respondWith(video(e, url0(url))); return; }
   if (e.request.headers.has("range")) return;
-  const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/") || url.pathname.includes("/onepiece/") || url.pathname.includes("/pokemon/");
+  const isData = url.pathname.includes("/data/") || url.pathname.includes("/mtg/") || url.pathname.includes("/fab/") || url.pathname.includes("/sorcery/") || url.pathname.includes("/onepiece/") || url.pathname.includes("/pokemon/") || url.pathname.includes("/cyberpunk/");
   if (isData && e.request.cache !== "no-store") {
     // saved copy first (this game's data from the last visit), checked for a newer one in the background
     const key = url0(url);

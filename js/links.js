@@ -3,7 +3,7 @@
 // The pages are fetched by the read-link function on Supabase (browsers can't read other sites directly).
 // Everything that comes back is treated as text for the existing importers: nothing from a page is ever run or shown as HTML.
 
-export const GAME_NAMES = { swu: "Star Wars: Unlimited", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece", pokemon: "Pokémon" };
+export const GAME_NAMES = { swu: "Star Wars: Unlimited", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece", pokemon: "Pokémon", cyberpunk: "Cyberpunk" };
 const DOTGG_GAMES = { starwars: "swu", magic: "mtg", fabtcg: "fab", sorcery: "sorcery", onepiece: "onepiece", pokemon: "pokemon" };
 
 /** What to fetch for a pasted link. Throws an Error with a message for the user when the link can't be used. */

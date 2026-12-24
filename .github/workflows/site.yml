@@ -79,6 +79,8 @@ jobs:
              && python3 -I tools/build_pokemon.py /tmp/tcgdex-en.json; then echo "Pokémon data built"
           else echo "::warning::Pokémon data build failed"; mkdir -p pokemon; fi
           rm -rf /tmp/tcgdex /tmp/tcgdex-en.json
+      - name: Build the Cyberpunk card data (TCGplayer via tcgcsv.com, Cardmarket prices)
+        run: python3 -I tools/build_cyberpunk.py || { echo "::warning::Cyberpunk data build failed"; mkdir -p cyberpunk; }
       - name: Fetch the Magic, Sorcery, One Piece and Pokémon logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile
         # shows the game's written name
@@ -141,7 +143,7 @@ jobs:
       - name: Collect the site files
         run: |
           mkdir _site
-          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece pokemon icons logos media mana aspects symbols opattr _site/
+          cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece pokemon cyberpunk icons logos media mana aspects symbols opattr _site/
           # a new cache name per deploy, so phones and iPads switch to the new version right away
           sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
           # a fingerprint per card data file, so the app downloads only files that changed; without the list it asks file by file

@@ -1,0 +1,277 @@
+import { withCover } from "./covers.js";
+import { slotOut, slotIn, fitGraded } from "./graded.js";
+import { fieldHit } from "./search.js";
+import { tcgTag } from "./logic.js";
+// The Collector, Cyberpunk TCG side: card data, owned cards, binder sorting and layout, collection import.
+// No DOM here, so it runs under node for tests.
+
+export const COLOURS = { R: "Red", Y: "Yellow", G: "Green", B: "Blue" };
+export const COLOUR_ORDER = ["R", "Y", "G", "B"]; // the order the sets number their cards in
+export const TYPES = ["Legend", "Unit", "Gear", "Program"];
+export const RARITY_ORDER = ["C", "UC", "R", "E", "S", "IR", "NR"];
+export const RARITY_NAMES = { C: "Common", UC: "Uncommon", R: "Rare", E: "Epic", S: "Secret", IR: "Iconic Rare", NR: "Nova Rare" };
+export const SORT_MODES = { COLOUR: "Colour (each on new pages)", NUMBER: "Card number", SET: "Set", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+/** Binder groups, in page order: one per colour. */
+export const GROUPS = ["Red", "Yellow", "Green", "Blue", "Other"];
+/** The retail main set: its printing is a card's default picture. */
+const MAIN = "WNC";
+
+/** A name without case, accents and punctuation, so "V: Streetkid", "V - StreetKid" and "v streetkid" are the same card. */
+export const plainName = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Search text without accents ("Judy Álvarez" finds Judy Alvarez). */
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export class CyberpunkDb {
+  constructor(json, prices = null) {
+    this.base = json.img || "";
+    this.sets = json.sets.map(([code, name, date]) => ({ code, name, date }));
+    this.set = new Map(this.sets.map((s, i) => [s.code, { ...s, order: this.sets.length - i }]));
+    this.prices = prices?.p || {}; // Cardmarket trend (euros)
+    this.usd = prices?.u || {}; // TCGplayer market price per printing (dollars)
+    this.priceDate = prices?.createdAt || "";
+    this.keyCard = new Map();
+    const foils = new Set((json.foil || []).map(String)); // printings TCGplayer sells only as foil
+    const types = new Set(), rarities = new Set();
+    this.cards = json.cards.map((a, i) => {
+      const [name, type, colour, cost, power, ram, sell, tags, text, rarity, rows] = a;
+      const prints = rows.map(([key, set, version, prarity, pic, number, tname]) => ({ key: String(key), set, version: version || "", rarity: prarity || "", pic: !!pic, number: String(number || ""), tname: tname || "", foil: foils.has(String(key)) }));
+      const c = {
+        i, name, base: name.split(" - ")[0], type: type || "", colours: colour || "", cost, power, ram, sell: !!sell,
+        tags: tags ? tags.split("/") : [], text: text || "", rarity: rarity || "", prints, legend: type === "Legend",
+        lname: fold(name), ltype: fold(`${type || ""} ${(tags || "").replace(/\//g, " ")}`), ltext: fold(text),
+      };
+      for (const p of prints) { p.card = c; this.keyCard.set(p.key, p); rarities.add(p.rarity); }
+      if (type) types.add(type);
+      const best = [...prints].sort((x, y) => this.score(y) - this.score(x))[0];
+      c.def = best?.key; c.number = best?.number || ""; c.set = best?.set || "";
+      c.lnum = prints.map((p) => `${p.set} ${p.number} ${p.set}-${p.number}`).join(" ").toLowerCase();
+      return c;
+    });
+    this.types = [...TYPES.filter((t) => types.has(t)), ...[...types].filter((t) => !TYPES.includes(t)).sort()];
+    this.rarities = [...RARITY_ORDER.filter((r) => rarities.has(r)), ...[...rarities].filter((r) => r && !RARITY_ORDER.includes(r)).sort()];
+  }
+  /** Higher is a better default picture: has a picture, regular printing, the retail main set, not a promo, newest set (Retail before Beta). */
+  score(p) {
+    return (p.pic ? 32 : 0) + (p.version ? 0 : 16) + (p.set === MAIN ? 8 : 0) + (p.rarity === "NR" ? 0 : 4) + (this.set.get(p.set)?.order || 0) / 1000;
+  }
+  /** TCGplayer's picture server: a small one for grids and binders, the large one for the card page. */
+  img(p, big = false) { return p?.pic ? `${this.base}${p.key}_${big ? "in_1000x1000" : "200w"}.jpg` : null; }
+  printing(key) { return this.keyCard.get(String(key)) || null; }
+  cardOf(key) { return this.printing(key)?.card || null; }
+  /** [eur, usd] for one copy: Cardmarket trend, TCGplayer market price per printing. */
+  price(key) { return [this.prices[key] ?? null, this.usd[key] ?? null]; }
+  printingKeys(c) {
+    return [...c.prints].sort((a, b) => (a.version !== "") - (b.version !== "") || (this.set.get(a.set)?.order || 0) - (this.set.get(b.set)?.order || 0) || a.number.localeCompare(b.number) || a.key.localeCompare(b.key)).map((p) => p.key);
+  }
+}
+
+export const group = (c) => COLOURS[c?.colours] || "Other";
+/** Colour marks: every card has one colour, so several picked colours show the cards of any of them. */
+export const colourHit = (c, picked) => !picked.length || picked.includes(c.colours);
+export function cardMatches(c, f, owned, db) {
+  if (f.cols?.length && !colourHit(c, f.cols)) return false;
+  if (f.type && c.type !== f.type) return false;
+  if (f.rarity && !c.prints.some((p) => p.rarity === f.rarity)) return false;
+  if (f.set && !c.prints.some((p) => p.set === f.set)) return false;
+  if (f.owned && !owned.get(c.i)) return false;
+  const q = fold(f.q).trim();
+  if (q && !fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext], other: [c.lnum] })) return false;
+  return true;
+}
+
+const COST = (c) => (c?.legend ? -1 : c?.cost ?? 99);
+/** A printed number that sorts well: "005a" -> "0005a", "B001" -> "0001". */
+const numKey = (p) => { const m = /(\d+)([a-z]?)/i.exec(p?.number || ""); return m ? m[1].padStart(4, "0") + m[2] : "9999"; };
+export function sortSlots(slots, mode, db) {
+  if (mode === "MANUAL") return slots;
+  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? db.price(s.id)[1] ?? -1 }; };
+  const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || numKey(a.p).localeCompare(numKey(b.p)) || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
+  const cmp = {
+    // each colour's Legends open its pages, the way Star Wars leaders and bases open an aspect's pages
+    COLOUR: (a, b) => a.g - b.g || COST(a.c) - COST(b.c) || together(a, b),
+    NUMBER: (a, b) => numKey(a.p).localeCompare(numKey(b.p)) || a.so - b.so || together(a, b),
+    SET: (a, b) => a.so - b.so || numKey(a.p).localeCompare(numKey(b.p)) || together(a, b),
+    NAME: together,
+    VALUE: (a, b) => b.v - a.v || together(a, b),
+  }[mode] || ((a, b) => a.s.pos - b.s.pos);
+  return slots.map(info).sort(cmp).map((x, i) => ({ ...x.s, pos: i }));
+}
+export function layoutSlots(slots, mode, db) {
+  const ordered = [...slots].sort((a, b) => a.pos - b.pos);
+  if (mode !== "COLOUR") return ordered;
+  const out = [];
+  let last = null;
+  for (const s of ordered) {
+    const g = group(db.cardOf(s.id));
+    if (last !== null && g !== last) while (out.length % 9) out.push(null);
+    out.push(s); last = g;
+  }
+  return out;
+}
+export function ownedMap(user) {
+  const o = {};
+  for (const b of user.binders) for (const s of b.slots) o[s.id] = (o[s.id] || 0) + s.qty;
+  return o;
+}
+export function ownedByCard(user, db) {
+  const o = new Map();
+  for (const b of user.binders) for (const s of b.slots) { const c = db.cardOf(s.id); if (c) o.set(c.i, (o.get(c.i) || 0) + s.qty); }
+  return o;
+}
+export function addToBinder(user, binderId, id, delta, db) {
+  return {
+    ...user, binders: user.binders.map((b) => {
+      if (b.id !== binderId) return b;
+      const ex = b.slots.find((s) => s.id === id);
+      let slots = b.slots;
+      if (!ex && delta > 0) slots = [...slots, { id, qty: Math.min(999, delta), pos: Math.max(-1, ...slots.map((s) => s.pos)) + 1 }];
+      else if (ex && ex.qty + delta <= 0) slots = slots.filter((s) => s.id !== id);
+      else if (ex) slots = slots.map((s) => (s.id === id ? fitGraded({ ...s, qty: Math.min(999, s.qty + delta) }) : s));
+      return { ...b, slots: sortSlots(slots, b.sort, db) };
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- saved data
+// {"format":"collector-cyberpunk","version":1,"binders":[{id,name,trade,sort,slots}],"decks":[{id,name,format,legends,cards,side}]}
+const clip = (s, n) => String(s ?? "").slice(0, n);
+const okKey = (k) => typeof k === "string" && k.length > 0 && k.length < 100;
+export function encodeCyberpunk(u) {
+  return JSON.stringify({
+    format: "collector-cyberpunk", version: 1,
+    binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
+    decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, legends: d.legends, cards: d.cards, side: d.side })),
+  });
+}
+const counts = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, n]) => k.length < 100 && Number(n) > 0).slice(0, 400).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)]));
+export function decodeCyberpunk(text) {
+  const o = JSON.parse(text);
+  if (o?.format !== "collector-cyberpunk" || !Array.isArray(o.binders)) throw new Error("Not Cyberpunk data from The Collector");
+  if (o.version > 1) throw new Error("This data is from a newer version of The Collector");
+  return {
+    binders: o.binders.map((b, i) => withCover({
+      id: Number(b.id) || i + 1, name: clip(b.name, 60) || "Binder", trade: !!b.trade, sort: SORT_MODES[b.sort] ? b.sort : "COLOUR",
+      slots: (b.slots || []).filter((s) => okKey(s?.id)).map((s, j) => slotIn({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j }, s)),
+    }, b)),
+    decks: (Array.isArray(o.decks) ? o.decks : []).filter((d) => d && typeof d === "object").slice(0, 500).map((d, i) => ({
+      id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: typeof d.format === "string" ? clip(d.format, 20) : "constructed",
+      legends: (Array.isArray(d.legends) ? d.legends : []).filter(okKey).slice(0, 10), cards: counts(d.cards), side: counts(d.side),
+    })),
+  };
+}
+export function checkCyberpunk(u, db) {
+  if (u.binders.length > 500) throw new Error("The backup has too many binders");
+  if (u.binders.reduce((a, b) => a + b.slots.length, 0) > 200000) throw new Error("The backup has too many cards");
+  const ids = u.binders.flatMap((b) => b.slots.map((s) => s.id));
+  return { binders: u.binders.length, cards: u.binders.reduce((a, b) => a + b.slots.reduce((x, s) => x + s.qty, 0), 0), decks: (u.decks || []).length, unknown: ids.filter((i) => !db.cardOf(i)).length };
+}
+
+// ---------------------------------------------------------------- import (collection lists)
+/** Set names as other lists write them: "Welcome to Night City", "MS01", "The Heist". Without "Beta" the Retail set is meant. */
+const SET_WORDS = { WNC: ["ms01", "ms01 - wnc", "wnc"], WNCB: ["ms01b", "wncb"], HEI: ["sd01-hei", "sd01"], EBP: ["sd02-ebp", "sd02"] };
+const setPlain = (s) => fold(s).replace(/\b(retail|starter|deck|edition|set)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+export function findSet(db, text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t) return "";
+  for (const s of db.sets) if (s.code.toLowerCase() === t || s.name.toLowerCase() === t || SET_WORDS[s.code]?.includes(t)) return s.code;
+  const p = setPlain(t);
+  return (p && db.sets.find((s) => setPlain(s.name) === p)?.code) || "";
+}
+function index(db) {
+  if (db._idx) return db._idx;
+  const names = new Map(), nums = new Map(), bases = new Map();
+  for (const c of db.cards) {
+    names.set(plainName(c.name), c);
+    // "V" or "Jackie Welles" alone can't name one card when several share it
+    bases.set(plainName(c.base), bases.has(plainName(c.base)) ? null : c);
+    for (const p of c.prints) nums.set(`${p.set}|${p.number.toLowerCase()}`, p);
+  }
+  return (db._idx = { names, nums, bases });
+}
+/** The printing a set and a printed number name ("WNC", "98" or "098"; "WNCB", "β098" or "B098"). */
+export function findPrint(db, set, number) {
+  let n = String(number || "").trim().toLowerCase().replace(/^#/, "").replace(/\/.*$/, "").replace(/^β/, "b");
+  if (!set || !n) return null;
+  const { nums } = index(db), m = /^([a-z]?)(\d+)([a-z]?)$/.exec(n);
+  if (m) n = m[1] + m[2].padStart(3, "0") + m[3];
+  return nums.get(`${set}|${n}`) || (set === "WNC" && n[0] === "b" ? nums.get(`WNCB|${n}`) : null) || nums.get(`${set}|b${n}`) || null;
+}
+/** The card a name names, with or without its subtitle ("Floor It", "Adam Smasher: Ender of Legends"). */
+export function findCard(db, name) {
+  const ix = index(db), n = plainName(name);
+  return (n && (ix.names.get(n) || ix.bases.get(n))) || null;
+}
+/** The printing for an import row: its own key when the file has one, else set and number, else the named set and version, else the default. */
+function printFor(db, c, set, version, key, number) {
+  const p = key && db.printing(key);
+  if (p && p.card === c) return p.key;
+  const code = findSet(db, set), v = String(version || "").trim().toLowerCase(), byNum = findPrint(db, code, number);
+  if (byNum?.card === c) return byNum.key;
+  const plainV = !v || /^(regular|normal|foil|non-?foil|standard|base|retail|beta)$/.test(v);
+  const hit = c.prints.filter((x) => (!code || x.set === code) && (plainV ? !x.version : x.version.toLowerCase() === v)).sort((a, b) => db.score(b) - db.score(a))[0];
+  return hit?.key || c.def;
+}
+const VERSION_WORDS = /\((iconic(?: rare)?|alternate art|art b|brawl champ|champion|finalist|open regional|serialized|top 4|showdown champ|[^()]*foil[^()]*)\)\s*$/i;
+/** "3 Floor It", "3x Floor It", "1 Adam Smasher: Ender of Legends (Iconic) [WNC]" -> {n, c, version, set, label}. */
+function parseLine(line, db) {
+  const m = /^(\d+)\s*x?\s+(.+)$/i.exec(line) || /^(\d+)x(.+)$/i.exec(line) || [null, "1", line];
+  let [rest, tag] = tcgTag(m[2].trim()), version = "", number = "";
+  const vm = VERSION_WORDS.exec(rest);
+  if (vm) { version = vm[1]; rest = rest.slice(0, vm.index).trim(); }
+  let c = findCard(db, rest);
+  // "WNC-098", "WNC 098 Floor It": a set and number instead of, or before, the name
+  const nm = !c && /^([A-Za-z0-9]+)[- ]([Bbβ]?\d{1,3}[ab]?)(?:\s+(.*))?$/.exec(rest), p = nm && findPrint(db, findSet(db, nm[1]), nm[2]);
+  if (p) { c = p.card; tag = p.set; number = p.number; }
+  return { n: Math.max(1, Math.min(999, parseInt(m[1], 10))), c, version, number, set: tag || "", label: m[2] };
+}
+export function importCyberpunkCollection(text, db, parseCsv) {
+  const out = { add: {}, unmatched: [], lines: 0, cards: 0 };
+  const t = String(text || "").trim();
+  if (!t) throw new Error("The list is empty");
+  const take = (n, c, label, set, version, key, number) => { out.lines++; out.cards += n; if (c) { const k = printFor(db, c, set, version, key, number); out.add[k] = (out.add[k] || 0) + n; } else out.unmatched.push({ label, count: n }); };
+  const cardFor = (name, set, number) => findCard(db, name) || findPrint(db, findSet(db, set), number)?.card || null;
+  if (t[0] === "[" || t[0] === "{") {
+    let o; try { o = JSON.parse(t); } catch { throw new Error("That JSON couldn't be read"); }
+    const list = Array.isArray(o) ? o : Array.isArray(o.cards) ? o.cards : null;
+    if (!list) throw new Error("This JSON has no cards in a format The Collector knows");
+    for (const r of list) {
+      if (!r || typeof r !== "object") continue;
+      const key = typeof r.id === "string" || typeof r.id === "number" ? String(r.id) : null, byKey = key && db.printing(key);
+      const name = String(r.name ?? byKey?.card.name ?? "").trim();
+      take(Math.max(1, Math.min(999, parseInt(r.quantity ?? r.qty ?? r.count, 10) || 1)), byKey?.card || cardFor(name, r.set, r.number), name || key || "?", r.set, r.version ?? r.finish, key, r.number);
+    }
+    return out;
+  }
+  const first = t.split(/\r?\n/)[0].toLowerCase();
+  if (/[,;\t]/.test(first) && /(name|quantity|qty|count|number)/.test(first)) {
+    const rows = parseCsv(t), head = rows[0].map((h) => h.trim().toLowerCase());
+    const col = (...ns) => head.findIndex((h) => ns.includes(h));
+    const ci = { n: col("quantity", "qty", "count", "amount", "owned"), name: col("name", "card name", "card"), sub: col("subtitle", "title"), num: col("number", "card number", "collector number", "code"), set: col("set", "set name", "edition", "set code", "expansion"), ver: col("version", "variant", "finish"), key: col("id", "product id", "tcgplayer id") };
+    if (ci.name < 0 && ci.num < 0) throw new Error("The file needs a name or card number column");
+    for (const r of rows.slice(1)) {
+      const g = (i) => (i >= 0 ? (r[i] || "").trim() : "");
+      const name = [g(ci.name), g(ci.sub)].filter(Boolean).join(" - "), number = g(ci.num);
+      if (!name && !number) continue;
+      const n = parseInt(r[ci.n], 10);
+      if (ci.n >= 0 && n === 0) continue; // a checklist's rows of cards not owned
+      take(Math.max(1, Math.min(999, n || 1)), cardFor(name, g(ci.set), number), name || number, g(ci.set), g(ci.ver), g(ci.key), number);
+    }
+    return out;
+  }
+  for (const raw of t.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || (/^[A-Za-z !]+\s*(\(\d+\))?:?$/.test(line) && !findCard(db, line))) continue; // section headers
+    const x = parseLine(line, db);
+    take(x.n, x.c, x.label, x.set, x.version, null, x.number);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- colour marks
+
+/** A Cyberpunk card shows its RAM as a small chip in its colour. This draws that chip as the colour mark: a square with
+ * one cut corner and three pins a side (drawn here; the publisher has no icon files). */
+export function ramChip(colour) {
+  const k = COLOURS[colour] ? colour : "N";
+  return `<svg class="cchip" viewBox="0 0 22 22" aria-hidden="true" focusable="false"><path class="cpin" d="M1 6.5h3M1 11h3M1 15.5h3M18 6.5h3M18 11h3M18 15.5h3"/><path class="ch${k}" d="M4 3.5h10.5L18 7v11.5H4z"/></svg>`;
+}
