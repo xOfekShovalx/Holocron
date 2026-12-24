@@ -3,6 +3,8 @@
 // - Card data (data/, mtg/, fab/, sorcery/, onepiece/ and pokemon/) opens from the saved copy at once and is refreshed in the background
 //   (Ofek's choice, for slow train hotspots); when a newer copy arrives the open pages are told, and they swap it in. The first
 //   visit, with nothing saved, waits for the network. It lives in its own cache that survives app updates.
+//   Only files whose content changed are downloaded again: each deploy lists a fingerprint per file (data-versions.json, made by
+//   tools/data_versions.py), because GitHub Pages gives every file a new ETag on every deploy, changed or not.
 // - Card pictures (SWU-DB, Scryfall, Flesh and Blood's picture server, official site) are kept once seen and shown from the saved copy, so
 //   binders and decks still have their pictures without a connection. Up to MAX_IMAGES, oldest dropped first.
 const VERSION = "holocron-v1";
@@ -29,7 +31,9 @@ self.addEventListener("install", (e) => {
   e.waitUntil(Promise.all([
     // cache: "reload" skips the browser's own copy, so a new version never stores files from the one before
     caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))),
-    caches.open(DATA_CACHE).then((c) => c.addAll(DATA)),
+    // the first visit saves the Star Wars data for offline use; after that the saved copy stays, and refreshData keeps it current.
+    // A failure here doesn't hold back the new app version: the data is saved the next time it loads.
+    ...DATA.map((u) => firstSave(new URL(u, self.registration.scope).href).catch(() => {})),
   ]).then(() => self.skipWaiting()));
 });
 
@@ -38,27 +42,77 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// Card data is kept gzip-compressed (about a third of the size) and unpacked when it's used. x-tag keeps the server's ETag (or
-// Last-Modified), so the background check can ask "changed since?" and usually get a tiny 304 answer.
+// Card data is kept gzip-compressed (about a third of the size) and unpacked when it's used. x-hash is the fingerprint of the
+// file's content; x-tag keeps the server's ETag (or Last-Modified), used only when the site has no fingerprint list.
 const tagOf = (r) => r.headers.get("etag") || r.headers.get("last-modified") || "";
-function packed(r) {
-  const tag = tagOf(r);
-  if (typeof CompressionStream === "undefined") return new Response(r.body, { headers: { "content-type": "application/json", "x-tag": tag } });
-  return new Response(r.body.pipeThrough(new CompressionStream("gzip")), { headers: { "content-type": "application/json", "x-gz": "1", "x-tag": tag } });
+async function hashOf(body) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
+  return [...d.slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+function packed(body, tag, hash) {
+  const headers = { "content-type": "application/json", "x-tag": tag, "x-hash": hash };
+  if (typeof CompressionStream === "undefined") return new Response(body, { headers });
+  return new Response(new Response(body).body.pipeThrough(new CompressionStream("gzip")), { headers: { ...headers, "x-gz": "1" } });
+}
+/** Saves one downloaded card data file. A download that was cut off fails here and leaves the saved copy as it was. */
+async function saveData(key, r) {
+  const body = await r.arrayBuffer();
+  await (await caches.open(DATA_CACHE)).put(key, packed(body, tagOf(r), await hashOf(body)));
+}
+async function firstSave(key) {
+  if (await (await caches.open(DATA_CACHE)).match(key)) return;
+  const r = await fetch(key);
+  if (r.ok) await saveData(key, r);
+}
+
+// The site's fingerprint list, asked for once a minute at most (usually a tiny 304 answer). null: the site has none, or it can't
+// be read. Fails when there's no connection.
+let list = null, listAt = 0, asking = null;
+function versions() {
+  if (listAt && Date.now() - listAt < 60e3) return Promise.resolve(list);
+  return (asking ||= (async () => {
+    const r = await fetch(new URL("data-versions.json", self.registration.scope).href, { cache: "no-cache" });
+    if (!r.ok && r.status !== 404) throw new Error(`data-versions.json: HTTP ${r.status}`);
+    const text = r.ok ? await r.text() : "";
+    let files = null;
+    try { files = JSON.parse(text).files; } catch { /* no list */ }
+    list = files && typeof files === "object" ? files : null; listAt = Date.now();
+    return list;
+  })().finally(() => { asking = null; }));
+}
+
 const refreshing = new Map();
-/** Fetches a newer copy of one card data file in the background; if it changed, saves it and tells the open pages. */
-function refreshData(url, tag) {
-  if (refreshing.has(url)) return refreshing.get(url);
+/** Checks one saved card data file in the background; if the site's copy is different, saves that and tells the open pages. */
+function refreshData(key) {
+  if (refreshing.has(key)) return refreshing.get(key);
   const p = (async () => {
-    const ask = !tag ? {} : /^(W\/)?"/.test(tag) ? { "if-none-match": tag } : { "if-modified-since": tag };
-    const r = await fetch(url, { cache: "no-store", headers: ask });
-    if (r.status === 304 || !r.ok) return;
-    if (tag && tagOf(r) === tag) return;
-    await (await caches.open(DATA_CACHE)).put(url, packed(r));
-    for (const w of await self.clients.matchAll({ type: "window" })) w.postMessage({ type: "data-updated", path: new URL(url).pathname });
-  })().catch(() => { /* offline or slow: keep the saved copy */ }).finally(() => refreshing.delete(url));
-  refreshing.set(url, p);
+    const files = await versions(), want = files?.[key.slice(self.registration.scope.length)];
+    const c = await caches.open(DATA_CACHE), hit = (await c.match(key)) || (await caches.match(key));
+    if (!hit) return;
+    const tag = hit.headers.get("x-tag") || "";
+    let have = hit.headers.get("x-hash") || "", r;
+    if (files) {
+      if (typeof want !== "string" || want === have) return; // a file the site doesn't have right now keeps its saved copy
+      if (!have) { // saved by an earlier app version: fingerprint it here instead of downloading it again
+        const body = await unpacked(hit).arrayBuffer();
+        have = await hashOf(body);
+        if (have === want) { await c.put(key, packed(body, tag, have)); return; }
+      }
+      r = await fetch(`${key}?v=${want}`, { cache: "no-store" }); // ?v= so no server on the way answers with an older copy
+    } else {
+      const ask = !tag ? {} : /^(W\/)?"/.test(tag) ? { "if-none-match": tag } : { "if-modified-since": tag };
+      r = await fetch(key, { cache: "no-store", headers: ask });
+      if (r.status === 304 || (tag && tagOf(r) === tag)) return;
+    }
+    if (!r.ok) return;
+    const body = await r.arrayBuffer(), got = await hashOf(body);
+    if (got === have) return;
+    // not the listed content (a deploy just happened, or a damaged download): kept only if it's whole
+    if (got !== want) JSON.parse(new TextDecoder().decode(body));
+    await c.put(key, packed(body, tagOf(r), got));
+    for (const w of await self.clients.matchAll({ type: "window" })) w.postMessage({ type: "data-updated", path: new URL(key).pathname });
+  })().catch(() => { /* offline or slow: keep the saved copy */ }).finally(() => refreshing.delete(key));
+  refreshing.set(key, p);
   return p;
 }
 function unpacked(hit) {
@@ -111,16 +165,14 @@ self.addEventListener("fetch", (e) => {
     const key = url0(url);
     e.respondWith((async () => {
       const hit = (await (await caches.open(DATA_CACHE)).match(key)) || (await caches.match(e.request, { ignoreSearch: true }));
-      if (hit) { e.waitUntil(refreshData(key, hit.headers.get("x-tag") || "")); return unpacked(hit); }
+      if (hit) { e.waitUntil(refreshData(key)); return unpacked(hit); }
       const r = await fetch(e.request);
-      if (r.ok) { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(key, packed(copy))).catch(() => {}); }
+      if (r.ok) e.waitUntil(saveData(key, r.clone()).catch(() => {}));
       return r;
     })());
   } else if (isData) {
-    e.respondWith(fetch(e.request).then((r) => {
-      if (r.ok && e.request.cache !== "no-store") { const copy = r.clone(); caches.open(DATA_CACHE).then((c) => c.put(e.request, packed(copy))).catch(() => {}); }
-      return r;
-    }).catch(async () => unpacked(await caches.match(e.request, { ignoreSearch: true }))));
+    // "Save for offline" downloads its own copy
+    e.respondWith(fetch(e.request).catch(async () => unpacked(await caches.match(e.request, { ignoreSearch: true }))));
   } else {
     // app files: cache first, refresh in the background
     e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => {

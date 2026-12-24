@@ -82,3 +82,10 @@ from the picture folder the game's makers share. Prices are Cardmarket trend pri
 an atlas of at least 30 sites, with up to 4 copies of an Ordinary card, 3 Exceptional, 2 Elite and 1 Unique.
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited.
+
+## Card data downloads
+
+The app opens from the card data saved on the device and downloads a file again only when its content changed. Each deploy lists a
+fingerprint per card data file in `data-versions.json` (`tools/data_versions.py`); `sw.js` compares it with the saved copies.
+GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. Without the list, files are asked for one by one.
+`tests/sw-data.test.mjs` runs the real `sw.js` against a stand-in site and counts the downloads. `sizes` in the list is only for reading.

@@ -241,6 +241,14 @@ def add_official(cards: list, sets: list, previous: list) -> int:
     return added
 
 
+def previous_products() -> list | None:
+    try:
+        with open(os.path.join(ROOT, "cm_products.json"), encoding="utf-8") as f:
+            return json.load(f)["products"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def main() -> int:
     with open(os.path.join(ROOT, "cards.json"), encoding="utf-8") as f:
         known = json.load(f)["sets"]
@@ -283,7 +291,9 @@ def main() -> int:
     print(f"Cardmarket: {len(plist)} products, {len(glist)} prices")
 
     write_atomic("cards.json", {"sets": sets, "cards": cards})
-    write_atomic("cm_products.json", {"createdAt": products.get("createdAt", ""), "products": plist})
+    # Cardmarket stamps a new time on its product list every day; the same list keeps its file, so phones don't download it again
+    if plist != previous_products():
+        write_atomic("cm_products.json", {"createdAt": products.get("createdAt", ""), "products": plist})
     write_atomic("cm_prices.json", {"createdAt": prices.get("createdAt", ""), "p": glist})
     return 0
 
