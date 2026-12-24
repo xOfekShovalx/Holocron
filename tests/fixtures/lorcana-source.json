@@ -1,0 +1,794 @@
+{
+ "metadata": {
+  "formatVersion": "2.3.4",
+  "generatedOn": "2026-12-05T10:00:00",
+  "language": "en"
+ },
+ "sets": {
+  "1": {
+   "name": "The First Chapter",
+   "releaseDate": "2023-09-01",
+   "prereleaseDate": null,
+   "type": "expansion",
+   "number": 1,
+   "hasAllCards": true
+  },
+  "3": {
+   "name": "Into the Inklands",
+   "releaseDate": "2024-03-08",
+   "prereleaseDate": null,
+   "type": "expansion",
+   "number": 1,
+   "hasAllCards": true
+  },
+  "6": {
+   "name": "Azurite Sea",
+   "releaseDate": "2024-11-15",
+   "prereleaseDate": null,
+   "type": "expansion",
+   "number": 1,
+   "hasAllCards": true
+  },
+  "Q1": {
+   "name": "Illumineer's Quest: Deep Trouble",
+   "releaseDate": "2024-05-17",
+   "prereleaseDate": null,
+   "type": "quest",
+   "number": 1,
+   "hasAllCards": true
+  },
+  "9": {
+   "name": "Fabled",
+   "releaseDate": "2025-09-05",
+   "prereleaseDate": null,
+   "type": "expansion",
+   "number": 1,
+   "hasAllCards": true
+  },
+  "14": {
+   "name": "Hyperia City",
+   "releaseDate": "2026-11-13",
+   "prereleaseDate": null,
+   "type": "expansion",
+   "number": 1,
+   "hasAllCards": true
+  }
+ },
+ "cards": [
+  {
+   "id": 23,
+   "setCode": "1",
+   "number": 23,
+   "name": "Stitch",
+   "fullName": "Stitch - Rock Star",
+   "type": "Character",
+   "color": "Amber",
+   "cost": 6,
+   "inkwell": true,
+   "rarity": "Super Rare",
+   "fullText": "Shift 4 (You may pay 4 ⬡ to play this on top of one of your characters\nnamed Stitch.)|ADORING FANS Whenever you play a character with cost 2 or less, you may exert them to draw a card.",
+   "fullTextSections": [
+    "Shift 4 (You may pay 4 ⬡ to play this on top of one of your characters\nnamed Stitch.)",
+    "ADORING FANS Whenever you play a character with cost 2 or less, you may exert them to draw a card."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 492708,
+    "cardmarketId": 800023
+   },
+   "version": "Rock Star",
+   "strength": 3,
+   "willpower": 5,
+   "lore": 3,
+   "subtypes": [
+    "Floodborn",
+    "Hero",
+    "Alien"
+   ]
+  },
+  {
+   "id": 42,
+   "setCode": "1",
+   "number": 42,
+   "name": "Elsa",
+   "fullName": "Elsa - Spirit of Winter",
+   "type": "Character",
+   "color": "Amethyst",
+   "cost": 8,
+   "inkwell": false,
+   "rarity": "Legendary",
+   "fullText": "Shift 6|DEEP FREEZE When you play this character, exert up to 2 chosen characters.\nThey can't ready at the start of their next turn.",
+   "fullTextSections": [
+    "Shift 6",
+    "DEEP FREEZE When you play this character, exert up to 2 chosen characters. They can't ready at the start of their next turn."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900042,
+    "cardmarketId": 800042
+   },
+   "version": "Spirit of Winter",
+   "enchantedId": 207,
+   "strength": 4,
+   "willpower": 6,
+   "lore": 3,
+   "subtypes": [
+    "Floodborn",
+    "Hero",
+    "Queen",
+    "Sorcerer"
+   ]
+  },
+  {
+   "id": 207,
+   "setCode": "1",
+   "number": 207,
+   "name": "Elsa",
+   "fullName": "Elsa - Spirit of Winter",
+   "type": "Character",
+   "color": "Amethyst",
+   "cost": 8,
+   "inkwell": false,
+   "rarity": "Enchanted",
+   "fullText": "Shift 6|DEEP FREEZE When you play this character, exert up to 2 chosen characters.\nThey can't ready at the start of their next turn.",
+   "fullTextSections": [
+    "Shift 6",
+    "DEEP FREEZE When you play this character, exert up to 2 chosen characters. They can't ready at the start of their next turn."
+   ],
+   "foilTypes": [
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900207,
+    "cardmarketId": 800207
+   },
+   "version": "Spirit of Winter",
+   "baseId": 42,
+   "strength": 4,
+   "willpower": 6,
+   "lore": 3,
+   "subtypes": [
+    "Floodborn",
+    "Hero",
+    "Queen",
+    "Sorcerer"
+   ]
+  },
+  {
+   "id": 32,
+   "setCode": "1",
+   "number": 32,
+   "name": "Dinglehopper",
+   "fullName": "Dinglehopper",
+   "type": "Item",
+   "color": "Amber",
+   "cost": 1,
+   "inkwell": true,
+   "rarity": "Common",
+   "fullText": "STRAIGHTEN HAIR ⟳ — Remove up to 1 damage from chosen character.",
+   "fullTextSections": [
+    "STRAIGHTEN HAIR ⟳ — Remove up to 1 damage from chosen character."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900032,
+    "cardmarketId": 800032
+   }
+  },
+  {
+   "id": 195,
+   "setCode": "1",
+   "number": 195,
+   "name": "A Whole New World",
+   "fullName": "A Whole New World",
+   "type": "Action",
+   "color": "Steel",
+   "cost": 5,
+   "inkwell": false,
+   "rarity": "Super Rare",
+   "fullText": "(A character with cost 5 or more can ⟳ to sing this song for free.)|Each player discards their hand and draws 7 cards.",
+   "fullTextSections": [
+    "(A character with cost 5 or more can ⟳ to sing this song for free.)",
+    "Each player discards their hand and draws 7 cards."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900195,
+    "cardmarketId": 800195
+   },
+   "subtypes": [
+    "Song"
+   ]
+  },
+  {
+   "id": 115,
+   "setCode": "1",
+   "number": 115,
+   "name": "Mickey Mouse",
+   "fullName": "Mickey Mouse - Brave Little Tailor",
+   "type": "Character",
+   "color": "Ruby",
+   "cost": 8,
+   "inkwell": true,
+   "rarity": "Legendary",
+   "fullText": "Evasive (Only characters with Evasive can challenge this character.)",
+   "fullTextSections": [
+    "Evasive (Only characters with Evasive can challenge this character.)"
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900115,
+    "cardmarketId": 800115
+   },
+   "version": "Brave Little Tailor",
+   "strength": 5,
+   "willpower": 5,
+   "lore": 4,
+   "subtypes": [
+    "Dreamborn",
+    "Hero"
+   ]
+  },
+  {
+   "id": 674,
+   "setCode": "1",
+   "number": 1,
+   "name": "Mickey Mouse",
+   "fullName": "Mickey Mouse - Brave Little Tailor",
+   "type": "Character",
+   "color": "Ruby",
+   "cost": 8,
+   "inkwell": true,
+   "rarity": "Special",
+   "fullText": "Evasive (Only characters with Evasive can challenge this character.)",
+   "fullTextSections": [
+    "Evasive (Only characters with Evasive can challenge this character.)"
+   ],
+   "foilTypes": [
+    "Cold"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2023-09-01",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900674,
+    "cardmarketId": 800674
+   },
+   "version": "Brave Little Tailor",
+   "promoGrouping": "P1",
+   "baseId": 115,
+   "strength": 5,
+   "willpower": 5,
+   "lore": 4,
+   "subtypes": [
+    "Dreamborn",
+    "Hero"
+   ]
+  },
+  {
+   "id": 436,
+   "setCode": "3",
+   "number": 4,
+   "name": "Dalmatian Puppy",
+   "fullName": "Dalmatian Puppy - Tail Wagger",
+   "type": "Character",
+   "color": "Amber",
+   "cost": 2,
+   "inkwell": true,
+   "rarity": "Common",
+   "fullText": "WHERE DID THEY ALL COME FROM? You may have up to 99 copies of Dalmatian Puppy - Tail Wagger in your deck.",
+   "fullTextSections": [
+    "WHERE DID THEY ALL COME FROM? You may have up to 99 copies of Dalmatian Puppy - Tail Wagger in your deck."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2024-03-08",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900436,
+    "cardmarketId": 800436
+   },
+   "version": "Tail Wagger",
+   "variant": "a",
+   "maxCopiesInDeck": 99,
+   "strength": 2,
+   "willpower": 2,
+   "lore": 1,
+   "subtypes": [
+    "Storyborn",
+    "Puppy"
+   ]
+  },
+  {
+   "id": 437,
+   "setCode": "3",
+   "number": 4,
+   "name": "Dalmatian Puppy",
+   "fullName": "Dalmatian Puppy - Tail Wagger",
+   "type": "Character",
+   "color": "Amber",
+   "cost": 2,
+   "inkwell": true,
+   "rarity": "Common",
+   "fullText": "WHERE DID THEY ALL COME FROM? You may have up to 99 copies of Dalmatian Puppy - Tail Wagger in your deck.",
+   "fullTextSections": [
+    "WHERE DID THEY ALL COME FROM? You may have up to 99 copies of Dalmatian Puppy - Tail Wagger in your deck."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2024-03-08",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900437,
+    "cardmarketId": 800437
+   },
+   "version": "Tail Wagger",
+   "variant": "b",
+   "maxCopiesInDeck": 99,
+   "strength": 2,
+   "willpower": 2,
+   "lore": 1,
+   "subtypes": [
+    "Storyborn",
+    "Puppy"
+   ]
+  },
+  {
+   "id": 565,
+   "setCode": "3",
+   "number": 34,
+   "name": "Never Land",
+   "fullName": "Never Land - Mermaid Lagoon",
+   "type": "Location",
+   "color": "Amber",
+   "cost": 1,
+   "inkwell": true,
+   "rarity": "Common",
+   "fullText": "",
+   "fullTextSections": [],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2024-03-08",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900565,
+    "cardmarketId": 800565
+   },
+   "version": "Mermaid Lagoon",
+   "moveCost": 1,
+   "willpower": 4,
+   "lore": 1,
+   "subtypes": [
+    "Never Land"
+   ]
+  },
+  {
+   "id": 480,
+   "setCode": "3",
+   "number": 48,
+   "name": "Hiram Flaversham",
+   "fullName": "Hiram Flaversham - Toymaker",
+   "type": "Character",
+   "color": "Amethyst",
+   "cost": 4,
+   "inkwell": false,
+   "rarity": "Rare",
+   "fullText": "ARTIFICER When you play this character and whenever he quests, you may banish one of your items to draw 2 cards.",
+   "fullTextSections": [
+    "ARTIFICER When you play this character and whenever he quests, you may banish one of your items to draw 2 cards."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2024-03-08",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-02-04",
+     "bannedSinceDate": "2025-02-04"
+    },
+    "Infinity": {
+     "allowed": false,
+     "allowedUntilDate": "2025-02-04",
+     "bannedSinceDate": "2025-02-04"
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 900480,
+    "cardmarketId": 800480
+   },
+   "version": "Toymaker",
+   "strength": 1,
+   "willpower": 6,
+   "lore": 1,
+   "subtypes": [
+    "Storyborn",
+    "Ally",
+    "Inventor"
+   ]
+  },
+  {
+   "id": 1366,
+   "setCode": "6",
+   "number": 189,
+   "name": "Microbots",
+   "fullName": "Microbots",
+   "type": "Item",
+   "color": "Steel",
+   "cost": 1,
+   "inkwell": true,
+   "rarity": "Common",
+   "fullText": "LIMITLESS APPLICATIONS You may have any number of cards named Microbots in your deck.",
+   "fullTextSections": [
+    "LIMITLESS APPLICATIONS You may have any number of cards named Microbots in your deck."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2024-11-15",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false,
+     "allowedUntilDate": "2025-09-05"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 901366,
+    "cardmarketId": 801366
+   },
+   "maxCopiesInDeck": null
+  },
+  {
+   "id": 900,
+   "setCode": "Q1",
+   "number": 1,
+   "name": "Ursula",
+   "fullName": "Ursula - Quest Sorceress",
+   "type": "Character",
+   "color": "",
+   "cost": 9,
+   "inkwell": false,
+   "rarity": "Special",
+   "fullText": "A quest card.",
+   "fullTextSections": [
+    "A quest card."
+   ],
+   "foilTypes": [
+    "None"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": null,
+   "allowedInFormats": {
+    "Core": {
+     "allowed": false
+    },
+    "Infinity": {
+     "allowed": false
+    }
+   },
+   "externalLinks": {},
+   "version": "Quest Sorceress",
+   "strength": 4,
+   "willpower": 30,
+   "lore": 2,
+   "subtypes": [
+    "Villain"
+   ]
+  },
+  {
+   "id": 1700,
+   "setCode": "9",
+   "number": 20,
+   "name": "Stitch",
+   "fullName": "Stitch - Rock Star",
+   "type": "Character",
+   "color": "Amber",
+   "cost": 6,
+   "inkwell": true,
+   "rarity": "Super Rare",
+   "fullText": "Shift 4 (You may pay 4 ⬡ to play this on top of one of your characters named Stitch.)|ADORING FANS Whenever you play a character with cost 2 or less, you may exert them to draw a card.",
+   "fullTextSections": [
+    "Shift 4 (You may pay 4 ⬡ to play this on top of one of your characters named Stitch.)",
+    "ADORING FANS Whenever you play a character with cost 2 or less, you may exert them to draw a card."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2025-09-05",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": true,
+     "allowedUntilDate": "2027-09-01"
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 901700,
+    "cardmarketId": 801700
+   },
+   "version": "Rock Star",
+   "reprintOfId": 23,
+   "strength": 3,
+   "willpower": 5,
+   "lore": 3,
+   "subtypes": [
+    "Floodborn",
+    "Hero",
+    "Alien"
+   ]
+  },
+  {
+   "id": 3070,
+   "setCode": "14",
+   "number": 61,
+   "name": "Mickey Mouse & Minnie Mouse",
+   "fullName": "Mickey Mouse & Minnie Mouse - Adventuring Duo",
+   "type": "Character",
+   "color": "Amethyst-Steel",
+   "cost": 4,
+   "inkwell": true,
+   "rarity": "Rare",
+   "fullText": "TOGETHER When you play this character, gain 1 lore.",
+   "fullTextSections": [
+    "TOGETHER When you play this character, gain 1 lore."
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2026-11-13",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": true
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 903070,
+    "cardmarketId": 803070
+   },
+   "version": "Adventuring Duo",
+   "colors": [
+    "Amethyst",
+    "Steel"
+   ],
+   "names": [
+    "Mickey Mouse",
+    "Minnie Mouse"
+   ],
+   "strength": 3,
+   "willpower": 4,
+   "lore": 2,
+   "subtypes": [
+    "Storyborn",
+    "Hero"
+   ]
+  },
+  {
+   "id": 3209,
+   "setCode": "14",
+   "number": 225,
+   "name": "Mickey Mouse & Minnie Mouse",
+   "fullName": "Mickey Mouse & Minnie Mouse - Adventuring Duo",
+   "type": "Character",
+   "color": "Amethyst-Steel",
+   "cost": 4,
+   "inkwell": true,
+   "rarity": "Epic",
+   "fullText": "TOGETHER When you play this character, gain 1 lore.",
+   "fullTextSections": [
+    "TOGETHER When you play this character, gain 1 lore."
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2026-11-13",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": true
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 903209,
+    "cardmarketId": 803209
+   },
+   "version": "Adventuring Duo",
+   "colors": [
+    "Amethyst",
+    "Steel"
+   ],
+   "names": [
+    "Mickey Mouse",
+    "Minnie Mouse"
+   ],
+   "baseId": 3070,
+   "strength": 3,
+   "willpower": 4,
+   "lore": 2,
+   "subtypes": [
+    "Storyborn",
+    "Hero"
+   ]
+  },
+  {
+   "id": 3100,
+   "setCode": "14",
+   "number": 90,
+   "name": "Te Kā",
+   "fullName": "Te Kā - The Burning One",
+   "type": "Character",
+   "color": "Ruby",
+   "cost": 6,
+   "inkwell": true,
+   "rarity": "Uncommon",
+   "fullText": "Reckless (This character can't quest and must challenge each turn if able.)",
+   "fullTextSections": [
+    "Reckless (This character can't quest and must challenge each turn if able.)"
+   ],
+   "foilTypes": [
+    "None",
+    "Silver"
+   ],
+   "story": "",
+   "allowedInTournamentsFromDate": "2026-11-13",
+   "allowedInFormats": {
+    "Core": {
+     "allowed": true
+    },
+    "Infinity": {
+     "allowed": true
+    }
+   },
+   "externalLinks": {
+    "tcgPlayerId": 903100,
+    "cardmarketId": 803100
+   },
+   "version": "The Burning One",
+   "strength": 5,
+   "willpower": 6,
+   "lore": 0,
+   "subtypes": [
+    "Storyborn",
+    "Villain",
+    "Deity"
+   ]
+  }
+ ]
+}

@@ -18,6 +18,7 @@ import { install as installSorcery } from "./sorcery.js";
 import { install as installOnePiece } from "./onepiece.js";
 import { install as installPokemon } from "./pokemon.js";
 import { install as installCyberpunk } from "./cyberpunk.js";
+import { install as installLorcana } from "./lorcana.js";
 import { install as installOffline } from "./offline.js";
 import { install as installSync } from "./sync.js";
 import { linkPlan, linkText, asCollection, GAME_NAMES as LINK_GAMES } from "./links.js";
@@ -57,12 +58,12 @@ const isMtg = () => S.game === "mtg";
 /** Picking another game clears every game's search and filters, so nothing from before carries over. */
 function resetFilters() {
   S.cards = newSwuCards(); S.decks = newSwuDecks();
-  for (const g of [M, FB, SO, OP, PK, CY]) g?.resetFilters?.();
+  for (const g of [M, FB, SO, OP, PK, CY, LO]) g?.resetFilters?.();
 }
 /** The other games' modules (Star Wars is built into this file). */
-const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : S.game === "pokemon" ? PK : S.game === "cyberpunk" ? CY : null);
-const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece", pokemon: "Pokémon", cyberpunk: "Cyberpunk" };
-const GAME_FULL = { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm", onepiece: "One Piece Card Game", pokemon: "Pokémon Trading Card Game", cyberpunk: "Cyberpunk TCG" };
+const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : S.game === "pokemon" ? PK : S.game === "cyberpunk" ? CY : S.game === "lorcana" ? LO : null);
+const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece", pokemon: "Pokémon", cyberpunk: "Cyberpunk", lorcana: "Lorcana" };
+const GAME_FULL = { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm", onepiece: "One Piece Card Game", pokemon: "Pokémon Trading Card Game", cyberpunk: "Cyberpunk TCG", lorcana: "Disney Lorcana TCG" };
 /** The welcome screen: one tile per game, with a well-known card picture and the game's official logo (logos/, Ofek's
  * choice; the written name shows until a logo has loaded, and if it can't). */
 const HOME_GAMES = [
@@ -73,11 +74,12 @@ const HOME_GAMES = [
   { g: "onepiece", name: "One Piece", sub: "Card Game", key: "onepiece-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/453505_in_1000x1000.jpg", alt: "Trafalgar Law" },
   { g: "pokemon", name: "Pokémon", sub: "Trading Card Game", key: "pokemon-user", pic: "https://assets.tcgdex.net/en/base/base1/4/high.webp", alt: "Charizard" },
   { g: "cyberpunk", name: "Cyberpunk", sub: "Trading Card Game", key: "cyberpunk-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/715055_in_1000x1000.jpg", alt: "Johnny Silverhand" },
+  { g: "lorcana", name: "Lorcana", sub: "Trading Card Game", key: "lorcana-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/492708_in_1000x1000.jpg", alt: "Stitch - Rock Star" },
 ];
 const HOME_ON = true;
 /** Each game's logo file in logos/ (One Piece's comes from Bandai as a WebP picture). */
 const logoSrc = (g) => `logos/${g}.${g === "onepiece" ? "webp" : "png"}`;
-const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420", pokemon: "#0f1a33", cyberpunk: "#0d0d10" };
+const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420", pokemon: "#0f1a33", cyberpunk: "#0d0d10", lorcana: "#160b2e" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
 
@@ -148,7 +150,7 @@ const priceTag = (eur, usd, approx = false) => {
   return (S.prefs.priceSrc === "tcg" ? u ?? e : e ?? u) ?? "–";
 };
 // ------------------------------------------------------------ binder value history (kept on this device, one entry a day)
-S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {}, onepiece: {}, pokemon: {}, cyberpunk: {} };
+S.hist = { swu: {}, mtg: {}, fab: {}, sorcery: {}, onepiece: {}, pokemon: {}, cyberpunk: {}, lorcana: {} };
 const today = () => new Date().toLocaleDateString("en-CA");
 function recordValue(game, id, eur, usd) {
   const h = (S.hist[game] ||= {}), list = (h[id] ||= []), d = today(), e = Math.round(eur * 100) / 100, u = Math.round(usd * 100) / 100;
@@ -251,7 +253,7 @@ function render() {
   document.body.classList.toggle("home", !!S.home);
   if (S.home) {
     const tg = S.home === "tree" ? S.tree?.g : null; // inside a game's main binder: that game's colours, as on its Binders tab
-    for (const [c, gg] of [["mtg", "mtg"], ["fnb", "fab"], ["sor", "sorcery"], ["opc", "onepiece"], ["pkm", "pokemon"], ["cyb", "cyberpunk"]]) document.body.classList.toggle(c, tg === gg);
+    for (const [c, gg] of [["mtg", "mtg"], ["fnb", "fab"], ["sor", "sorcery"], ["opc", "onepiece"], ["pkm", "pokemon"], ["cyb", "cyberpunk"], ["lor", "lorcana"]]) document.body.classList.toggle(c, tg === gg);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
     $("#nav").hidden = true;
     const k = S.home === "tree" ? "tree" : "home", keep = main.dataset.key === k ? main.scrollTop : 0;
@@ -267,9 +269,10 @@ function render() {
   document.body.classList.toggle("opc", g === "onepiece");
   document.body.classList.toggle("pkm", g === "pokemon");
   document.body.classList.toggle("cyb", g === "cyberpunk");
+  document.body.classList.toggle("lor", g === "lorcana");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS[g]);
   const gb = $("#gname"); if (gb && gb.dataset.g !== g) { gb.dataset.g = g; setGameButton(gb, g); }
-  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : g === "onepiece" ? !S.o.db : g === "pokemon" ? !S.pk.db : g === "cyberpunk" ? !S.cy.db : S.needsSetup || !S.db;
+  $("#nav").hidden = g === "mtg" ? !S.m.db : g === "fab" ? !S.f.db : g === "sorcery" ? !S.r.db : g === "onepiece" ? !S.o.db : g === "pokemon" ? !S.pk.db : g === "cyberpunk" ? !S.cy.db : g === "lorcana" ? !S.lc.db : S.needsSetup || !S.db;
   document.querySelectorAll("#nav button").forEach((b) => {
     b.classList.toggle("on", b.dataset.tab === S.tab && !S.view);
     b.hidden = !!other?.tabs && !other.tabs.includes(b.dataset.tab);
@@ -355,7 +358,7 @@ function viewHome() {
 // ------------------------------------------------------------ All my binders: every game, then its binders, then their cards
 
 /** Each game's module (Star Wars lives in this file). */
-const MODS = () => ({ mtg: M, fab: FB, sorcery: SO, onepiece: OP, pokemon: PK, cyberpunk: CY });
+const MODS = () => ({ mtg: M, fab: FB, sorcery: SO, onepiece: OP, pokemon: PK, cyberpunk: CY, lorcana: LO });
 /** A game's card data and binders in the Collection page's shape, or null while they load (loading starts here). */
 function treeGame(g) {
   if (g === "swu") return S.db ? swuCollection() : null;
@@ -1207,7 +1210,7 @@ const A = {
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
   closeModal,
-  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : S.game === "pokemon" ? A.pkMenu(el) : S.game === "cyberpunk" ? A.cpMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
+  menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : S.game === "pokemon" ? A.pkMenu(el) : S.game === "cyberpunk" ? A.cpMenu(el) : S.game === "lorcana" ? A.lcMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
   openingToggle: () => {
     closeMenu();
     const off = !openingOff();
@@ -1478,7 +1481,7 @@ MODALS.treePick = () => `<h2>Which game do you play?</h2>
 MODALS.syncAsk = () => SY.st.ended ? `<h2>Sign in again to keep syncing</h2>
   <p>Your sign-in on this device has ended, so changes made here aren't syncing. Your cards are still on this device, and they sync as soon as you sign in again.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in again</button></div>` : `<h2>Sign in to sync</h2>
-  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece, Pokémon and Cyberpunk collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
+  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece, Pokémon, Cyberpunk and Lorcana collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
@@ -1994,7 +1997,7 @@ function viewSync() {
   const st = SY.st, s = st.session;
   const head = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Account &amp; sync</h2></div>`;
   const msg = S.syncMsg ? `<p class="warn">${esc(S.syncMsg)}</p>` : "";
-  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece, Pokémon and Cyberpunk collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
+  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece, Pokémon, Cyberpunk and Lorcana collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
       <input type="email" id="syEmail" placeholder="Email" autocomplete="username">
       <input type="password" id="syPw" placeholder="Password (at least 8 characters)" autocomplete="current-password" class="mt6">
       ${msg}<div class="row mt8"><button class="btn" data-act="syncIn" data-mode="in">Sign in</button><button class="btn sec" data-act="syncIn" data-mode="up">Create account</button></div></div>
@@ -2009,7 +2012,7 @@ function viewSync() {
   }
   return head + `<div class="panel" id="syncView"><p>Signed in as <b>${esc(s.user.email)}</b>. Sync is on.</p>
       <p class="muted">${st.busy ? "Syncing…" : st.error ? `<span class="bad">Last sync failed: ${esc(st.error)}</span>` : st.last ? `Last synced ${esc(store.fmtTime(st.last))}` : "Not synced yet"}</p>
-      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"} · One Piece: ${st.state.onepiece?.dirty ? "changes waiting" : "up to date"} · Pokémon: ${st.state.pokemon?.dirty ? "changes waiting" : "up to date"} · Cyberpunk: ${st.state.cyberpunk?.dirty ? "changes waiting" : "up to date"}</p>
+      <p class="small">Star Wars: ${st.state.swu.dirty ? "changes waiting" : "up to date"} · Magic: ${st.state.mtg.dirty ? "changes waiting" : "up to date"} · Flesh and Blood: ${st.state.fab?.dirty ? "changes waiting" : "up to date"} · Sorcery: ${st.state.sorcery?.dirty ? "changes waiting" : "up to date"} · One Piece: ${st.state.onepiece?.dirty ? "changes waiting" : "up to date"} · Pokémon: ${st.state.pokemon?.dirty ? "changes waiting" : "up to date"} · Cyberpunk: ${st.state.cyberpunk?.dirty ? "changes waiting" : "up to date"} · Lorcana: ${st.state.lorcana?.dirty ? "changes waiting" : "up to date"}</p>
       ${msg}<div class="row mt8"><button class="btn" data-act="syncNow">Sync now</button><button class="txt" data-act="syncOut">Sign out</button></div></div>
     <p class="small">Changes sync a few seconds after you make them, and when you open the app. If two devices change the same binder or deck while apart, the one syncing last keeps its version, and the other is kept under Backup &amp; restore → Earlier versions.</p>`;
 }
@@ -2023,6 +2026,7 @@ const SY = installSync({
     else if (game === "onepiece") OP.reload(text);
     else if (game === "pokemon") PK.reload(text);
     else if (game === "cyberpunk") CY.reload(text);
+    else if (game === "lorcana") LO.reload(text);
     else M.reload(text);
   },
   // the server ended this device's sign-in: offer to sign in again (cards stay on the device meanwhile)
@@ -2065,6 +2069,11 @@ Object.assign(INPUT, PK.inputs); Object.assign(CHANGE, PK.changes);
 const CY = installCyberpunk({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, CY.modals); Object.assign(A, CY.actions); Object.assign(PROMPT, CY.prompts); Object.assign(CONFIRM, CY.confirms);
 Object.assign(INPUT, CY.inputs); Object.assign(CHANGE, CY.changes);
+// ------------------------------------------------------------ Lorcana side
+
+const LO = installLorcana({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+Object.assign(MODALS, LO.modals); Object.assign(A, LO.actions); Object.assign(PROMPT, LO.prompts); Object.assign(CONFIRM, LO.confirms);
+Object.assign(INPUT, LO.inputs); Object.assign(CHANGE, LO.changes);
 // ------------------------------------------------------------ start
 
 /** Card data. A dropped connection (a train hotspot) is tried again up to three more times, a little later each time, before it
@@ -2087,7 +2096,7 @@ async function start() {
   // the site opens on the welcome screen: one tile per game, the last one used marked
   // (for now only with ?home in the address, as a preview, until Ofek has seen it)
   S.home = HOME_ON;
-  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon" || g === "cyberpunk") S.game = g; } catch { /* optional */ }
+  try { const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon" || g === "cyberpunk" || g === "lorcana") S.game = g; } catch { /* optional */ }
   render();
   loadHomeCounts();
   try {
@@ -2108,7 +2117,7 @@ async function start() {
     S.prefs.priceSrc = (await store.getPref("priceSrc")) ?? ((await store.getPref("prices")) === false ? "off" : "cm");
     S.prefs.prices = S.prefs.priceSrc !== "off";
     if (S.db) S.db.priceSrc = S.prefs.priceSrc;
-    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {}, pokemon: (await store.getPref("hist:pokemon")) || {}, cyberpunk: (await store.getPref("hist:cyberpunk")) || {} };
+    S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {}, pokemon: (await store.getPref("hist:pokemon")) || {}, cyberpunk: (await store.getPref("hist:cyberpunk")) || {}, lorcana: (await store.getPref("hist:lorcana")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
@@ -2120,7 +2129,7 @@ async function start() {
     S.prefs.cyVisual = !!(await store.getPref("cyVisual"));
     S.prefs.treeView = (await store.getPref("treeView")) || "binders";
     store.setPref("litePics", null).catch(() => {}); // lighter pictures no longer carry over to the next visit
-    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon" || g === "cyberpunk") S.game = g;
+    const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon" || g === "cyberpunk" || g === "lorcana") S.game = g;
   } catch { /* preferences are optional */ }
   if (loaded.user) {
     // re-apply each binder's sort, so a changed sort rule takes effect on saved binders
@@ -2178,7 +2187,7 @@ async function applyDataUpdates(tries = 0) {
   let changed = false;
   const games = new Set(); // one swap per game, except Magic's per-set files
   for (const p of paths) {
-    const g = /\/mtg\/sets\//.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece|pokemon|cyberpunk)\//) || [])[1];
+    const g = /\/mtg\/sets\//.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece|pokemon|cyberpunk|lorcana)\//) || [])[1];
     if (!g || games.has(g)) continue;
     games.add(g);
     try {
@@ -2190,6 +2199,7 @@ async function applyDataUpdates(tries = 0) {
       else if (p.includes("/onepiece/")) done = await OP.refreshDb(p);
       else if (p.includes("/pokemon/")) done = await PK.refreshDb(p);
       else if (p.includes("/cyberpunk/")) done = await CY.refreshDb();
+      else if (p.includes("/lorcana/")) done = await LO.refreshDb();
       else continue;
       if (done) changed = true; else again.push(p);
     } catch { /* keep what's showing */ }
