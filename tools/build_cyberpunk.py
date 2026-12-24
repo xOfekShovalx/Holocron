@@ -39,6 +39,8 @@ COLOURS = {"Red": "R", "Yellow": "Y", "Green": "G", "Blue": "B"}
 # short set codes for the sets TCGplayer gives none (its group numbers); others use TCGplayer's own code
 CODES = {24855: "WNC", 24845: "WNCB", 24859: "HEI", 24847: "HEIB", 24858: "EBP", 24846: "EBPB", 24857: "BOX", 24848: "BOXB",
          24860: "PROMO", 24927: "JDG", 24928: "PRE", 24880: "PREB", 24884: "NCB1", 24881: "ALPHA", 24883: "EOR1", 24982: "EBB"}
+# TCGplayer spells a card differently in one set: plain name there -> plain name of the card
+SAME_CARD = {"tetratonicrippler": "tetratronicrippler"}
 MAIN = "WNC"  # the retail main set: its spelling, text and picture are the regular ones
 # TCGplayer adds the rarity in brackets to regular printings that also have an Iconic one: "Panam Palmer - ... (Secret)"
 # and shortens the Iconic ones by rarity: (ILegend) on Legends, (ISecret) on Secret cards, (IO) on the others
@@ -64,6 +66,12 @@ def plain(s):
     """A name without case, accents and punctuation: "V - StreetKid", "V: Streetkid" -> "vstreetkid"."""
     s = unicodedata.normalize("NFD", s or "")
     return re.sub(r"[^a-z0-9]", "", "".join(c for c in s if not unicodedata.combining(c)).lower())
+
+
+def card_id(name):
+    """What makes two printings the same card: the plain full name, with TCGplayer's own misspellings put right."""
+    n = plain(name)
+    return SAME_CARD.get(n, n)
 
 
 def stat(v):
@@ -130,7 +138,7 @@ def build(groups):
             if not (ctype or number):
                 continue  # sealed products (boxes, packs, decks) carry no card details
             name, version = split_name(p.get("name"))
-            ident = plain(name)
+            ident = card_id(name)
             if not ident:
                 continue
             c = by.get(ident)
@@ -209,7 +217,7 @@ def tcg_foils(groups_prices):
 def cm_name(name):
     """A Cardmarket product name -> (plain card name, version number or 0): "Floor It (V.2)" -> ("floorit", 2)."""
     v = re.search(r"\(V\.(\d+)\)", name or "")
-    return plain(split_name(re.sub(r"\s*\(V\.\d+\)", "", name or ""))[0]), int(v.group(1)) if v else 0
+    return card_id(split_name(re.sub(r"\s*\(V\.\d+\)", "", name or ""))[0]), int(v.group(1)) if v else 0
 
 
 def cm_prices(sets, cards, products, guide):
@@ -226,7 +234,7 @@ def cm_prices(sets, cards, products, guide):
     mine = {}
     for c in cards:
         for r in c[10]:
-            mine.setdefault(r[1], {}).setdefault(plain(c[0]), []).append(r)
+            mine.setdefault(r[1], {}).setdefault(card_id(c[0]), []).append(r)
     like = lambda a, b: len(a & b) / max(1, len(a | b))
     families = []
     for code in sorted(mine, key=lambda k: (dates.get(k, ""), k)):
@@ -265,7 +273,7 @@ def cm_prices(sets, cards, products, guide):
 
 
 def build_cm(sets, cards):
-    names = {plain(c[0]) for c in cards}
+    names = {card_id(c[0]) for c in cards}
     best = None
     for g in CM_GAMES:
         try:

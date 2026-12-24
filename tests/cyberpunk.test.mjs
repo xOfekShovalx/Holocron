@@ -8,8 +8,10 @@ import { execFileSync } from "node:child_process";
 import {
   CyberpunkDb, group, colourHit, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodeCyberpunk, decodeCyberpunk, checkCyberpunk,
   importCyberpunkCollection, findCard, findPrint, findSet, ramChip, RARITY_NAMES,
+  sameLegend, ramLimits, fitsRam, copiesIn, deckCounts, deckIssues, deckNeeds, deckText, importCyberpunkDeck, legalProblem,
 } from "../js/cyberpunk-logic.js";
-import { parseCsv } from "../js/logic.js";
+import { CYBERPUNK_STARTERS } from "../js/cyberpunk-starters.js";
+import { parseCsv, deckRows, listFile } from "../js/logic.js";
 import { install } from "../js/cyberpunk.js";
 
 const db = new CyberpunkDb(JSON.parse(readFileSync(new URL("./fixtures/cyberpunk-cards.json", import.meta.url))), { createdAt: "2026-12-24", p: { 715007: 9.5 }, u: { 715007: 12, 910003: 40 } });
@@ -119,7 +121,138 @@ print(json.dumps([both, n, one, m]))`;
 test("the module starts, and has the same shape as the other games'", () => {
   const S = { prefs: {}, game: "cyberpunk", tab: "cards" };
   const m = install(new Proxy({ S, esc: String, store: {} }, { get: (t, k) => (k in t ? t[k] : () => "") }));
-  assert.deepEqual(m.tabs, ["cards", "binders"]);
+  assert.deepEqual(m.tabs, ["cards", "binders", "decks", "shop"]);
   for (const k of ["resetFilters", "grading", "binderList", "collection", "reload", "refreshDb", "retry", "dragCtx", "listDragCtx", "main", "load"]) assert.equal(typeof m[k], "function", k);
   assert.ok(S.cy);
+});
+
+// ---------------------------------------------------------------- decks
+// The cards of the two starter decks and a few around them, as the site's data has them (December 24, 2026); ids made up.
+const DECK_CARDS = `V - Corporate Exile|Legend|B|5|2|HEI WNC
+V - Streetkid|Legend|R|5|2|WNC
+Jackie Welles - Pour One Out For Me|Legend|B||2|HEI
+Viktor Vektor - Sit Down and Relax|Legend|Y||2|HEI
+Goro Takemura - Hands Unclean|Legend|G|5|2|EBP
+Saburo Arasaka - Stubborn Patriarch|Legend|G||2|EBP
+Yorinobu Arasaka - Embracing Destruction|Legend|R||2|EBP
+Pilar & Rebecca - Test Duo|Legend|R||2|WNC
+Rebecca - Having A Moment|Legend|R|||PROMO
+Secondhand Bombus|Unit|Y|2|2|WNC HEI
+Dexter DeShawn - One Last Chance|Unit|Y|3|2|HEI
+Offduty Malfini|Unit|Y|4|2|WNC HEI
+T-Bug - Amateur Philosopher|Unit|Y|4|2|WNC HEI
+Heywood Ripperdoc|Unit|Y|6|1|WNC HEI
+Kiroshi Optics|Gear|Y|1|1|WNC HEI
+Mandibular Upgrade|Gear|Y|1|2|WNC HEI
+Zetatech Faceplate|Gear|Y|2|2|WNC HEI
+Afterparty at Lizzie's|Program|Y|1|1|WNC HEI
+Evelyn Parker - Scheming Siren|Unit|B|2|3|WNC HEI
+Delamain Cab|Unit|B|4|2|WNC HEI
+Psycho Squad|Unit|B|4|1|WNC HEI
+MT0D12 Flathead|Unit|B|5|3|HEI
+Tetratronic Rippler|Gear|B|1|2|WNC HEI
+Dying Night - V's Pistol|Gear|B|2|2|WNC HEI
+Floor It|Program|B|1|1|WNC HEI
+Reboot Optics|Program|B|2|2|WNC HEI
+Judy Alvarez - Nothing to Doubt|Unit|B|6|5|WNC
+Ruthless Lowlife|Unit|R|2|1|WNC EBP
+Swordwise Huscle|Unit|R|3|2|WNC EBP
+Chrome Fang|Unit|R|5|1|WNC EBP
+Minotaur|Unit|R|7|2|EBP
+Mantis Blades|Gear|R|1|1|WNC EBP
+Arasaka Emergency Radioport|Gear|R|2|2|WNC EBP
+Satori - Sword of Saburo|Gear|R|2|1|WNC EBP
+Industrial Assembly|Program|R|1|1|WNC EBP
+Over the Edge|Program|R|3|2|WNC EBP
+Shattered Memories|Program|R|4|2|WNC EBP
+Corpo Security|Unit|G|2|1|WNC EBP
+Emergency Atlus|Unit|G|3|1|WNC EBP
+Field Operator|Unit|G|3|2|WNC EBP
+Goro Takemura - Losing His Way|Unit|G|5|2|EBP
+MaxTac AV|Unit|G|5|2|WNC EBP
+Sandevistan|Gear|G|3|3|WNC EBP
+Corporate Surveillance|Program|G|2|1|WNC EBP
+Wired Reaver|Unit|Y|4|3|EBB`.split("\n");
+const num = (v) => (v === "" ? null : Number(v));
+let nextId = 1000;
+const ddb = new CyberpunkDb({
+  img: "", foil: [], sets: [["EBB", "Edgerunners: Burn Bright", "2027-06-30"], ["WNC", "Welcome to Night City - Retail", "2026-11-06"], ["EBP", "Embracing Power - Retail Starter Deck", "2026-11-06"], ["HEI", "The Heist - Retail Starter Deck", "2026-11-06"], ["PROMO", "Set 1 Promos", "2026-11-06"]],
+  cards: DECK_CARDS.map((l) => { const [name, type, col, cost, ram, sets] = l.split("|"); return [name, type, col, num(cost), 1, num(ram), 1, "", "", "C", sets.split(" ").map((s) => [String(nextId++), s, "", "C", 1, String(nextId % 900)])]; }),
+});
+const DAY = "2026-12-24", dc = (name) => ddb.cards.find((c) => c.name === name), dk = (name) => dc(name).def;
+const deckOf = (r) => ({ id: 1, name: "x", format: "constructed", legends: r.legends, cards: r.cards, side: r.side });
+
+test("decks: both starter decks read in full, follow the rules, and can use their own set's printings", () => {
+  for (const st of CYBERPUNK_STARTERS) {
+    const r = importCyberpunkDeck(st.list, ddb, parseCsv), d = deckOf(r);
+    assert.deepEqual(r.unmatched, [], st.name);
+    assert.deepEqual(r.legends.map((k) => `1 ${ddb.cardOf(k).name}`), st.list.split("\n").slice(1, 4)); // in the list's own order
+    assert.equal(deckCounts(d, ddb).total, 40);
+    assert.deepEqual(deckIssues(d, ddb, DAY), [], st.name);
+    const own = importCyberpunkDeck(st.list.split("\n").map((l) => (/^\d/.test(l) ? `${l} [${st.set}]` : l)).join("\n"), ddb, parseCsv);
+    assert.ok([...own.legends, ...Object.keys(own.cards)].every((k) => ddb.printing(k).set === st.set), st.name);
+    assert.equal(deckCounts(deckOf(own), ddb).total, 40);
+  }
+});
+
+test("decks: RAM limits, Legend names, copies, size and sideboard are checked", () => {
+  const heist = deckOf(importCyberpunkDeck(CYBERPUNK_STARTERS[0].list, ddb));
+  assert.deepEqual(ramLimits(heist, ddb), { B: 4, Y: 2 });
+  assert.ok(fitsRam(dc("MT0D12 Flathead"), { B: 4 }) && !fitsRam(dc("Judy Alvarez - Nothing to Doubt"), { B: 4 }) && !fitsRam(dc("Minotaur"), { B: 4 }));
+  const has = (d, re, day = DAY) => assert.ok(deckIssues(d, ddb, day).some((i) => re.test(i)), `${re} not in ${JSON.stringify(deckIssues(d, ddb, day))}`);
+  has({ ...heist, cards: { ...heist.cards, [dk("Judy Alvarez - Nothing to Doubt")]: 1 } }, /Judy Alvarez.* needs 5 Blue RAM; your Legends give 4/);
+  has({ ...heist, cards: { ...heist.cards, [dk("Minotaur")]: 1 } }, /Minotaur needs 2 Red RAM; your Legends give 0/);
+  // two cards of one character, and a joined name, can't be together
+  assert.ok(sameLegend(dc("V - Streetkid"), dc("V - Corporate Exile")) && sameLegend(dc("Pilar & Rebecca - Test Duo"), dc("Rebecca - Having A Moment")));
+  assert.ok(!sameLegend(dc("V - Streetkid"), dc("Viktor Vektor - Sit Down and Relax")));
+  has({ ...heist, legends: [dk("V - Streetkid"), dk("V - Corporate Exile"), heist.legends[2]] }, /share a name/);
+  has({ ...heist, legends: heist.legends.slice(0, 2) }, /2 of 3 Legends chosen/);
+  has({ ...heist, legends: [] }, /No Legends chosen yet/);
+  has({ ...heist, cards: { ...heist.cards, [dk("V - Streetkid")]: 1 } }, /is a Legend; it goes with the 3 Legends/);
+  // three copies count deck and sideboard, and every printing, together
+  const fl = Object.keys(heist.cards).find((k) => ddb.cardOf(k).name === "Floor It"), other = dc("Floor It").prints.find((p) => p.key !== fl).key;
+  const over = { ...heist, side: { [other]: 1 } };
+  assert.equal(copiesIn(over, dc("Floor It"), ddb), 4);
+  has(over, /Floor It: 4 copies, at most 3 in the deck and sideboard together/);
+  has(over, /sideboard has 1 card; it needs exactly 7, or none/);
+  has({ ...heist, cards: { [fl]: 3 } }, /The deck has 3 cards; it needs 40 to 50/);
+  assert.deepEqual(deckIssues({ ...heist, side: { [dk("Delamain Cab")]: 0 } }, ddb, DAY), []);
+  // a set that isn't out yet, and the promo without rules text
+  has({ ...heist, cards: { ...heist.cards, [dk("Wired Reaver")]: 1 } }, /Wired Reaver isn't released yet/);
+  assert.equal(legalProblem(dc("Wired Reaver"), ddb, "2027-07-01"), "");
+  assert.match(legalProblem(dc("Rebecca - Having A Moment"), ddb, DAY), /promo without rules text/);
+  const need = deckNeeds(over, ddb, new Map([[dc("Floor It").i, 1]])).find((y) => y.c.name === "Floor It");
+  assert.deepEqual([need.n, need.owned, need.missing], [4, 1, 3]);
+});
+
+test("decks: the copied list, the downloads and other sites' lists read back the same", () => {
+  const d = { ...deckOf(importCyberpunkDeck(CYBERPUNK_STARTERS[0].list, ddb)), name: "Heist test", side: { [dk("Psycho Squad")]: 1, [dk("Dying Night - V's Pistol")]: 1 } };
+  const back = (t) => { const r = importCyberpunkDeck(t, ddb, parseCsv); assert.deepEqual(r.unmatched, []); return r; };
+  const same = (r, printings = true) => {
+    const n = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [printings ? k : ddb.cardOf(k).name, v]).sort());
+    assert.deepEqual([[...r.legends].sort(), n(r.cards), n(r.side)], [[...d.legends].sort(), n(d.cards), n(d.side)]);
+  };
+  const text = deckText(d, ddb);
+  assert.match(text, /^Legends\n1 V - Corporate Exile\n[\s\S]*\n\nMain deck\n[\s\S]*\n\nSideboard\n/);
+  same(back(text));
+  const row = (id, qty, section) => { const p = ddb.printing(id); return { qty, name: p.card.name, tcgName: "", set: ddb.set.get(p.set).name, number: p.number, finish: "Regular", price: null, section }; };
+  const rows = deckRows([["Legends", Object.fromEntries(d.legends.map((k) => [k, 1]))], ["Deck", d.cards], ["Sideboard", d.side]], row);
+  for (const f of ["json", "csv"]) { const r = back(listFile(f, d.name, { game: "Cyberpunk TCG", type: "deck", name: d.name, format: "Constructed" }, rows)[1]); same(r, false); if (f === "json") assert.equal(r.name, "Heist test"); }
+  const r = back("Name: My deck\nLegends (3)\n1x V: Corporate Exile\nUnits (2)\n2x Evelyn Parker: Scheming Siren\nSideboard (1)\n1 Floor It");
+  assert.deepEqual([r.name, r.legends.length, deckCounts(deckOf(r), ddb).total, Object.values(r.side)], ["My deck", 1, 2, [1]]);
+  assert.throws(() => importCyberpunkDeck("  ", ddb), /empty/);
+  // saved data keeps decks as they are
+  const u = { binders: [], decks: [d] };
+  assert.deepEqual(decodeCyberpunk(encodeCyberpunk(u)).decks[0], d);
+});
+
+test("the build script: a card TCGplayer misspells in one set stays one card", () => {
+  const code = `
+import importlib.util, json, sys
+s = importlib.util.spec_from_file_location("b", sys.argv[1]); b = importlib.util.module_from_spec(s); s.loader.exec_module(b)
+p = lambda i, n: {"productId": i, "name": n, "imageCount": 1, "extendedData": [{"name": "Number", "value": "1"}, {"name": "Card Type", "value": "Gear"}, {"name": "Color", "value": "Blue"}]}
+sets, cards = b.build([({"groupId": 24859, "name": "Heist", "publishedOn": "2026-11-06"}, [p(1, "Tetratonic Rippler")]), ({"groupId": 24855, "name": "Main", "publishedOn": "2026-11-06"}, [p(2, "Tetratronic Rippler")])])
+print(json.dumps([[c[0], len(c[10])] for c in cards]))`;
+  const out = execFileSync("python3", ["-I", "-c", code, new URL("../tools/build_cyberpunk.py", import.meta.url).pathname], { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(out.trim().split("\n").pop()), [["Tetratronic Rippler", 2]]);
 });

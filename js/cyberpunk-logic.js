@@ -1,7 +1,7 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
-import { tcgTag } from "./logic.js";
+import { tcgTag, ourList, ourGroups } from "./logic.js";
 // The Collector, Cyberpunk TCG side: card data, owned cards, binder sorting and layout, collection import.
 // No DOM here, so it runs under node for tests.
 
@@ -201,9 +201,9 @@ export function findCard(db, name) {
   const ix = index(db), n = plainName(name);
   return (n && (ix.names.get(n) || ix.bases.get(n))) || null;
 }
-/** The printing for an import row: its own key when the file has one, else set and number, else the named set and version, else the default. */
 /** TCGplayer's own words for Iconic printings. */
 const ICONIC = /^(iconic rare|ilegend|isecret|io)$/;
+/** The printing for an import row: its own key when the file has one, else set and number, else the named set and version, else the default. */
 function printFor(db, c, set, version, key, number) {
   const p = key && db.printing(key);
   if (p && p.card === c) return p.key;
@@ -227,10 +227,10 @@ function parseLine(line, db) {
   return { n: Math.max(1, Math.min(999, parseInt(m[1], 10))), c, version, number, set: tag || "", label: m[2] };
 }
 export function importCyberpunkCollection(text, db, parseCsv) {
-  const out = { add: {}, unmatched: [], lines: 0, cards: 0 };
+  const out = { add: {}, order: [], unmatched: [], lines: 0, cards: 0 }; // order: the printings as the list names them
   const t = String(text || "").trim();
   if (!t) throw new Error("The list is empty");
-  const take = (n, c, label, set, version, key, number) => { out.lines++; out.cards += n; if (c) { const k = printFor(db, c, set, version, key, number); out.add[k] = (out.add[k] || 0) + n; } else out.unmatched.push({ label, count: n }); };
+  const take = (n, c, label, set, version, key, number) => { out.lines++; out.cards += n; if (c) { const k = printFor(db, c, set, version, key, number); if (!out.add[k]) out.order.push(k); out.add[k] = (out.add[k] || 0) + n; } else out.unmatched.push({ label, count: n }); };
   const cardFor = (name, set, number) => findCard(db, name) || findPrint(db, findSet(db, set), number)?.card || null;
   if (t[0] === "[" || t[0] === "{") {
     let o; try { o = JSON.parse(t); } catch { throw new Error("That JSON couldn't be read"); }
@@ -266,6 +266,124 @@ export function importCyberpunkCollection(text, db, parseCsv) {
     const x = parseLine(line, db);
     take(x.n, x.c, x.label, x.set, x.version, null, x.number);
   }
+  return out;
+}
+
+// ---------------------------------------------------------------- decks
+// Comprehensive Rules (October 29, 2026) and Tournament Rules (October 28 and November 25, 2026), as summarised on
+// ripperdeck.gg/rules, read December 24, 2026: exactly 3 Legends, no two sharing a name (subtitles don't count, and a name
+// joined with "&" is each of its names); a main deck of 40 to 50 other cards; at most 3 copies of a card (name and
+// subtitle, any printing), sideboard included; every card's RAM within the sum of the Legends' RAM in its colour; no
+// sideboard or one of exactly 7 cards without Legends. No expansion card is banned (December 2026).
+export const LEGENDS = 3, DECK_MIN = 40, DECK_MAX = 50, COPIES = 3, SIDE = 7;
+export const FORMAT_NAME = "Constructed";
+const sum = (o) => Object.values(o || {}).reduce((a, n) => a + n, 0);
+/** The names a Legend counts as: "V - Streetkid" -> ["v"], "Pilar & Rebecca - ..." -> ["pilarrebecca", "pilar", "rebecca"]. */
+export function legendNames(c) {
+  const parts = c.base.split(/\s+&\s+/).map(plainName);
+  return [...new Set([plainName(c.base), ...parts])];
+}
+export const sameLegend = (a, b) => legendNames(a).some((n) => legendNames(b).includes(n));
+/** The Legends of a deck as cards (unknown printings left out). */
+export const legendsOf = (d, db) => (d?.legends || []).map((k) => db.cardOf(k)).filter(Boolean);
+/** RAM limit per colour: {R: 4, Y: 2, ...}, the sum of the Legends' RAM in it. */
+export function ramLimits(d, db) {
+  const out = {};
+  for (const c of legendsOf(d, db)) if (c.colours && Number(c.ram) > 0) out[c.colours] = (out[c.colours] || 0) + Number(c.ram);
+  return out;
+}
+/** Can this card go in a deck with these RAM limits? A card with no RAM value in the data isn't refused. */
+export const fitsRam = (c, limits) => c.ram == null || Number(c.ram) <= (limits[c.colours] || 0);
+/** Why a card can't be played in tournaments on that day ("YYYY-MM-DD"), or "". Reprints make a card legal again. */
+export function legalProblem(c, db, day) {
+  const playable = c.prints.filter((p) => !/^N\d/i.test(p.number)); // staff cards carry an N before their number
+  if (!playable.length) return `${c.name} is a staff card, not legal in tournaments`;
+  if (playable.every((p) => p.set === "ALPHA" && !/^[αa]?0?(29|30|31)$/i.test(p.number))) return `${c.name} is an Alpha Kit card, not legal in tournaments`;
+  if (plainName(c.name) === "rebeccahavingamoment" && playable.every((p) => p.set === "PROMO")) return `${c.name} is a promo without rules text, not legal in tournaments until it is printed in a set`;
+  const out = playable.some((p) => { const d = db.set.get(p.set)?.date; return !d || d <= day; });
+  return out ? "" : `${c.name} isn't released yet`;
+}
+/** Copies of each card in the main deck and sideboard together (any printing counts). */
+function perCard(d, db) {
+  const per = new Map();
+  for (const m of [d.cards, d.side]) for (const [k, n] of Object.entries(m || {})) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
+  return per;
+}
+export const copiesIn = (d, c, db) => perCard(d, db).get(c) || 0;
+export function deckCounts(d, db) {
+  const by = { Unit: 0, Gear: 0, Program: 0, Other: 0 };
+  let total = 0, sell = 0;
+  for (const [k, n] of Object.entries(d.cards)) { const c = db.cardOf(k); if (!c || c.legend) continue; total += n; if (c.sell) sell += n; by[by[c.type] != null ? c.type : "Other"] += n; }
+  return { total, sell, side: sum(d.side), legends: legendsOf(d, db).length, ...by };
+}
+export const sizeOk = (n) => n >= DECK_MIN && n <= DECK_MAX;
+export function deckIssues(d, db, day = new Date().toISOString().slice(0, 10)) {
+  const out = [], legends = legendsOf(d, db), per = perCard(d, db), { total, side } = deckCounts(d, db);
+  if (legends.length !== LEGENDS) out.push(legends.length ? `${legends.length} of ${LEGENDS} Legends chosen` : "No Legends chosen yet");
+  for (const c of legends) if (!c.legend) out.push(`${c.name} isn't a Legend`);
+  legends.forEach((a, i) => legends.slice(i + 1).forEach((b) => { if (sameLegend(a, b)) out.push(`${a.name} and ${b.name} share a name; the 3 Legends need different names`); }));
+  const limits = ramLimits(d, db);
+  for (const [c, n] of per) {
+    if (c.legend) { out.push(`${c.name} is a Legend; it goes with the 3 Legends, not in the deck or sideboard`); continue; }
+    if (n > COPIES) out.push(`${c.name}: ${n} copies, at most ${COPIES}${side ? " in the deck and sideboard together" : ""}`);
+    if (legends.length === LEGENDS && !fitsRam(c, limits)) out.push(`${c.name} needs ${c.ram} ${COLOURS[c.colours] || ""} RAM; your Legends give ${limits[c.colours] || 0}`);
+  }
+  if (!sizeOk(total)) out.push(`The deck has ${total} card${total === 1 ? "" : "s"}; it needs ${DECK_MIN} to ${DECK_MAX}`);
+  if (side && side !== SIDE) out.push(`The sideboard has ${side} card${side === 1 ? "" : "s"}; it needs exactly ${SIDE}, or none`);
+  for (const c of new Set([...legends, ...per.keys()])) { const p = legalProblem(c, db, day); if (p) out.push(p); }
+  return out;
+}
+export function deckNeeds(d, db, own) {
+  const by = new Map();
+  for (const [k, n] of [...d.legends.map((k) => [k, 1]), ...Object.entries(d.cards), ...Object.entries(d.side || {})]) {
+    const c = db.cardOf(k); if (!c) continue;
+    const y = by.get(c.i) || { c, key: k, n: 0 }; y.n += n; by.set(c.i, y);
+  }
+  return [...by.values()].map((y) => { const o = own.get(y.c.i) || 0; return { ...y, owned: o, missing: Math.max(0, y.n - o) }; });
+}
+const listOrder = (a, b) => COST(a) - COST(b) || a.name.localeCompare(b.name);
+/** "Legends / 1 V - Streetkid / Main deck / 3 Floor It / Sideboard / ...", which this and other deck builders read back. */
+export function deckText(d, db) {
+  const part = (m) => { const per = new Map(); for (const [k, n] of Object.entries(m || {})) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); } return [...per].sort((a, b) => listOrder(a[0], b[0])).map(([c, n]) => `${n} ${c.name}`); };
+  const out = ["Legends", ...legendsOf(d, db).map((c) => `1 ${c.name}`), "", "Main deck", ...part(d.cards)];
+  const side = part(d.side);
+  if (side.length) out.push("", "Sideboard", ...side);
+  return out.join("\n");
+}
+/** Reads "3 Floor It" and "3x V: Streetkid" lines with or without Legends / Main deck / Sideboard headings, and The
+ * Collector's own downloads. Legends are found by their card type. */
+export function importCyberpunkDeck(text, db, parseCsv = null) {
+  const out = { legends: [], name: null, cards: {}, side: {}, unmatched: [] };
+  const t = String(text || "").trim();
+  if (!t) throw new Error("The list is empty");
+  const csv = parseCsv || (() => { throw new Error("No CSV reader"); });
+  const take = (body, side) => {
+    if (!body.trim()) return;
+    const r = importCyberpunkCollection(body, db, csv);
+    out.unmatched.push(...r.unmatched);
+    for (const k of r.order) {
+      const n = r.add[k], c = db.cardOf(k), to = side ? out.side : out.cards;
+      if (c?.legend) { for (let i = 0; i < n && i < 3; i++) if (!out.legends.includes(k)) out.legends.push(k); continue; }
+      to[k] = Math.min(99, (to[k] || 0) + n);
+    }
+  };
+  const ours = ourList(t);
+  if (ours) {
+    out.name = ours.meta.name ? ours.meta.name.slice(0, 60) : null;
+    for (const [section, body] of ourGroups(ours.rows)) take(body, /^sideboard$/i.test(section));
+    return out;
+  }
+  if (t[0] === "{" || t[0] === "[" || /^[^\n]*[,;\t][^\n]*(quantity|qty|count|number|name)/i.test(t) || /^(quantity|qty|count|number|name)[,;\t]/i.test(t)) { take(t, false); return out; }
+  const main = [], side = [];
+  let inSide = false;
+  for (const raw of t.split(/\r?\n/)) {
+    const l = raw.trim().replace(/^\/\/\s*/, "").replace(/^#+\s*/, "");
+    if (/^(name|deck name)\s*:/i.test(l)) { out.name = l.split(":").slice(1).join(":").trim().slice(0, 60) || null; continue; }
+    if (/^side\s?(board|deck)?\s*(\(\d+\)|:?\s*\d+)?\s*:?$/i.test(l)) { inSide = true; continue; }
+    if (/^(legends?|main\s?(deck|board)?|deck|units?|gears?|programs?)\s*(\(\d+\))?\s*:?$/i.test(l)) { inSide = false; continue; }
+    if (l) (inSide ? side : main).push(l);
+  }
+  take(main.join("\n"), false); take(side.join("\n"), true);
   return out;
 }
 

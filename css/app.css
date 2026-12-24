@@ -602,6 +602,12 @@ body.cyb .pocket{border-color:#45444c}
 body.cyb .fab{background:#f7e600;color:#141400}
 body.cyb .ftag,body.cyb .mqty,body.cyb .pbadge{background:#0d0d10e0}
 body.cyb #toast{background:#f6f5ee;color:#0d0d10}
+/* a Cyberpunk deck: its 3 Legends side by side, the RAM they give, and ticks in the Legend picker */
+.cylegs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:420px}
+.cyslot{aspect-ratio:5/7;border:1.5px dashed var(--line);border-radius:10px;background:none;color:var(--dim);font:inherit}
+.cyram{display:inline-flex;align-items:center;gap:4px;margin-right:12px;font-weight:600}
+.cypicked .rel{outline:3px solid var(--pri);outline-offset:1px;border-radius:10px}
+.cytick{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;background:var(--pri);color:var(--pri-ink);display:grid;place-items:center;font-weight:700}
 /* the RAM chip as colour mark */
 .cchip{display:inline-block;width:12px;height:12px;vertical-align:-1.5px}
 .cchip .cpin{fill:none;stroke:#c9c7ba;stroke-width:1.6}
