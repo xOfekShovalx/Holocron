@@ -247,7 +247,7 @@ function render() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", GAME_COLOURS.swu);
     $("#nav").hidden = true;
     const k = S.home === "tree" ? "tree" : "home", keep = main.dataset.key === k ? main.scrollTop : 0;
-    main.innerHTML = k === "tree" ? viewTree() : viewHome(); main.dataset.key = k; main.scrollTop = keep;
+    main.innerHTML = k === "tree" ? viewTree() : viewHome(); main.dataset.key = k; main.scrollTop = keep; freeBar();
     renderModal(); renderMenu();
     return;
   }
@@ -282,6 +282,7 @@ function render() {
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
   applySizes(main);
+  freeBar(); // a page that got shorter (a deleted binder) may have nothing left to scroll
   renderModal();
   renderMenu();
   watchSlowPictures();
@@ -1855,7 +1856,9 @@ function startRowDrag(e, handle) {
     // the rows it passes move, never the held row itself: taking that out of the page would let go of the finger
     for (let n = d.by; n > 0; n--) list.insertBefore(item.nextElementSibling, item);
     for (let n = d.by; n < 0; n++) item.after(item.previousElementSibling);
-    shift = d.shift;
+    // at either end of the list the row gives a little and stops: pulled further it would make the page longer and scroll on forever
+    const at = i + d.by, last = list.children.length - 1;
+    shift = Math.max(at === 0 ? -24 : -Infinity, Math.min(at === last ? 24 : Infinity, d.shift));
     item.style.transform = `translateY(${shift}px)`;
   };
   const scroll = () => {
@@ -1901,17 +1904,22 @@ function showBar(on) {
   if (!on) setTopHeight();
   document.body.classList.toggle("hidebar", !on);
   barLock = Date.now() + 300; // the list resizes as the bar moves, which scrolls it a little; ignore that
+  if (!on) setTimeout(freeBar, 320);
 }
+/** Hiding the title bar gives the list its height, so a page a little longer than the screen would have nothing left to scroll,
+ *  and no scroll could bring the bar back. So it hides only where enough is left to scroll, and it returns once the list is at the top. */
+const barCanHide = () => { const m = $("#main"); return m.scrollHeight - m.clientHeight > $("#top").offsetHeight + 60; };
+function freeBar() { if (document.body.classList.contains("hidebar") && $("#main").scrollTop < 40) { showBar(true); barLastY = $("#main").scrollTop; } }
 $("#main").addEventListener("scroll", () => {
   const y = $("#main").scrollTop, d = y - barLastY;
   if (Date.now() < barLock) { barLastY = y; return; }
   if (y < 40) { showBar(true); barLastY = y; return; }
   if (Math.abs(d) < 8) return;
   const typing = document.activeElement?.matches?.("input, select, textarea");
-  if (d < 0) showBar(true); else if (!typing && !dragging) showBar(false);
+  if (d < 0) showBar(true); else if (!typing && !dragging && barCanHide()) showBar(false);
   barLastY = y;
 }, { passive: true });
-addEventListener("resize", setTopHeight);
+addEventListener("resize", () => { setTopHeight(); freeBar(); });
 
 // binder page dots follow the scroll position
 document.addEventListener("scroll", (e) => {
