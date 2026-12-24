@@ -8,8 +8,8 @@ import { tcgTag } from "./logic.js";
 export const COLOURS = { R: "Red", Y: "Yellow", G: "Green", B: "Blue" };
 export const COLOUR_ORDER = ["R", "Y", "G", "B"]; // the order the sets number their cards in
 export const TYPES = ["Legend", "Unit", "Gear", "Program"];
-export const RARITY_ORDER = ["C", "UC", "R", "E", "S", "IR", "NR"];
-export const RARITY_NAMES = { C: "Common", UC: "Uncommon", R: "Rare", E: "Epic", S: "Secret", IR: "Iconic Rare", NR: "Nova Rare" };
+export const RARITY_ORDER = ["C", "UC", "R", "E", "S", "IR", "IO", "IL", "IS", "NR"];
+export const RARITY_NAMES = { C: "Common", UC: "Uncommon", R: "Rare", E: "Epic", S: "Secret", IR: "Iconic Rare", IO: "Iconic", IL: "Iconic Legend", IS: "Iconic Secret", NR: "Nova Rare" };
 export const SORT_MODES = { COLOUR: "Colour (each on new pages)", NUMBER: "Card number", SET: "Set", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
 /** Binder groups, in page order: one per colour. */
 export const GROUPS = ["Red", "Yellow", "Green", "Blue", "Other"];
@@ -202,16 +202,18 @@ export function findCard(db, name) {
   return (n && (ix.names.get(n) || ix.bases.get(n))) || null;
 }
 /** The printing for an import row: its own key when the file has one, else set and number, else the named set and version, else the default. */
+/** TCGplayer's own words for Iconic printings. */
+const ICONIC = /^(iconic rare|ilegend|isecret|io)$/;
 function printFor(db, c, set, version, key, number) {
   const p = key && db.printing(key);
   if (p && p.card === c) return p.key;
-  const code = findSet(db, set), v = String(version || "").trim().toLowerCase(), byNum = findPrint(db, code, number);
+  const code = findSet(db, set), v = String(version || "").trim().toLowerCase().replace(ICONIC, "iconic"), byNum = findPrint(db, code, number);
   if (byNum?.card === c) return byNum.key;
   const plainV = !v || /^(regular|normal|foil|non-?foil|standard|base|retail|beta)$/.test(v);
   const hit = c.prints.filter((x) => (!code || x.set === code) && (plainV ? !x.version : x.version.toLowerCase() === v)).sort((a, b) => db.score(b) - db.score(a))[0];
   return hit?.key || c.def;
 }
-const VERSION_WORDS = /\((iconic(?: rare)?|alternate art|art b|brawl champ|champion|finalist|open regional|serialized|top 4|showdown champ|[^()]*foil[^()]*)\)\s*$/i;
+const VERSION_WORDS = /\((iconic(?: rare)?|ilegend|isecret|io|alternate art|art b|brawl champ|champion|finalist|open regional|serialized|top 4|showdown champ|[^()]*foil[^()]*)\)\s*$/i;
 /** "3 Floor It", "3x Floor It", "1 Adam Smasher: Ender of Legends (Iconic) [WNC]" -> {n, c, version, set, label}. */
 function parseLine(line, db) {
   const m = /^(\d+)\s*x?\s+(.+)$/i.exec(line) || /^(\d+)x(.+)$/i.exec(line) || [null, "1", line];

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
   CyberpunkDb, group, colourHit, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodeCyberpunk, decodeCyberpunk, checkCyberpunk,
-  importCyberpunkCollection, findCard, findPrint, findSet, ramChip,
+  importCyberpunkCollection, findCard, findPrint, findSet, ramChip, RARITY_NAMES,
 } from "../js/cyberpunk-logic.js";
 import { parseCsv } from "../js/logic.js";
 import { install } from "../js/cyberpunk.js";
@@ -22,7 +22,8 @@ test("card data: one card across all its sets, with the retail main set's printi
   assert.ok(a.legend && a.sell);
   assert.equal(a.ram, 2);
   assert.deepEqual(a.tags, ["Arasaka", "Merc"]);
-  assert.equal(db.printing("900001").version, "Iconic");
+  assert.equal(db.printing("900001").version, "Iconic"); // TCGplayer writes "(ILegend)"
+  assert.ok(db.rarities.every((r) => RARITY_NAMES[r]), "every rarity has a name");
   assert.ok(db.printing("715007").foil && !db.printing("910003").foil);
   assert.equal(db.img(db.printing("715007")), "https://tcgplayer-cdn.tcgplayer.com/product/715007_200w.jpg");
   assert.deepEqual(db.price("715007"), [9.5, 12]);
@@ -82,6 +83,7 @@ test("sets and numbers", () => {
 });
 
 test("collection import: text, CSV, JSON", () => {
+  assert.deepEqual(importCyberpunkCollection("1 Adam Smasher - Ender of Legends (ILegend) [WNC]", db, parseCsv).add, { 900001: 1 });
   const t = importCyberpunkCollection("Legends (1)\n1 Adam Smasher: Ender of Legends (Iconic) [WNC]\n3x Floor It\n2 WNCB-098\n1 Psycho Squad [HEI]\n4 Nobody", db, parseCsv);
   assert.deepEqual(t.add, { 900001: 1, 900004: 3, 910001: 2, 920003: 1 });
   assert.deepEqual(t.unmatched, [{ label: "Nobody", count: 4 }]);
@@ -103,7 +105,7 @@ def products(code, first, exp):
             if r[1] == code: out.append({"idProduct": first + len(out), "idExpansion": exp, "name": c[0].replace("Alvarez", "Álvarez") + (" (V.2)" if r[2] else "")})
     return out
 beta, retail = products("WNCB", 100, 1), products("WNC", 500, 2)
-guide = {"priceGuides": [{"idProduct": p["idProduct"], "trend": p["idProduct"] / 10} for p in beta + retail]}
+guide = {"priceGuides": [{"idProduct": p["idProduct"], "trend": 0 if p["idProduct"] % 2 else p["idProduct"] / 10, "trend-foil": p["idProduct"] / 10 if p["idProduct"] % 2 else 0} for p in beta + retail]}  # odd ones are sold only as foil
 both, n = b.cm_prices(sets, cards, retail + beta, guide)
 one, m = b.cm_prices(sets, cards, beta, guide)
 print(json.dumps([both, n, one, m]))`;

@@ -41,6 +41,8 @@ CODES = {24855: "WNC", 24845: "WNCB", 24859: "HEI", 24847: "HEIB", 24858: "EBP",
          24860: "PROMO", 24927: "JDG", 24928: "PRE", 24880: "PREB", 24884: "NCB1", 24881: "ALPHA", 24883: "EOR1", 24982: "EBB"}
 MAIN = "WNC"  # the retail main set: its spelling, text and picture are the regular ones
 # TCGplayer adds the rarity in brackets to regular printings that also have an Iconic one: "Panam Palmer - ... (Secret)"
+# and shortens the Iconic ones by rarity: (ILegend) on Legends, (ISecret) on Secret cards, (IO) on the others
+ICONIC = {"iconic", "iconic rare", "ilegend", "isecret", "io"}
 RARITY_WORDS = {"common", "uncommon", "rare", "epic", "secret", "secret rare"}
 # Cardmarket's game number for Cyberpunk isn't published; it is found by matching names. It joined late, so the newest
 # numbers come first, and the big catalogues are skipped.
@@ -97,7 +99,7 @@ def split_name(raw):
             break
         found.insert(0, m.group(1).strip())
         name = name[:m.start()].strip()
-    keep = [f"Art {f.upper()}" if re.fullmatch(r"[b-z]", f, re.I) else f for f in found
+    keep = [f"Art {f.upper()}" if re.fullmatch(r"[b-z]", f, re.I) else "Iconic" if f.lower() in ICONIC else f for f in found
             if f and f.lower() not in RARITY_WORDS and not re.fullmatch(r"a|\d{1,3}[a-z]?", f, re.I)]
     return name, " · ".join(keep)
 
@@ -215,7 +217,8 @@ def cm_prices(sets, cards, products, guide):
     Beta and a Retail edition with very different prices. So an expansion is matched to a set by the cards in it, and
     sets holding the same cards are told apart by age: the earlier set has the lower product numbers. When the counts
     don't fit, those sets get no euro price (the app then shows the dollar one) rather than a wrong one."""
-    trend = {q.get("idProduct"): q.get("trend") for q in guide.get("priceGuides") or []}
+    # a printing sold only as foil has 0 as its regular trend and its price in the foil one
+    trend = {q.get("idProduct"): q.get("trend") or q.get("trend-foil") for q in guide.get("priceGuides") or []}
     exps = {}
     for p in products:
         exps.setdefault(p.get("idExpansion"), []).append((p.get("idProduct") or 0, *cm_name(p.get("name"))))

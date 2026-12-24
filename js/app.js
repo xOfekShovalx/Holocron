@@ -1477,7 +1477,7 @@ MODALS.treePick = () => `<h2>Which game do you play?</h2>
 MODALS.syncAsk = () => SY.st.ended ? `<h2>Sign in again to keep syncing</h2>
   <p>Your sign-in on this device has ended, so changes made here aren't syncing. Your cards are still on this device, and they sync as soon as you sign in again.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in again</button></div>` : `<h2>Sign in to sync</h2>
-  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece and Pokémon collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
+  <p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece, Pokémon and Cyberpunk collections the same on all your devices. Your cards are encrypted on your device before upload.</p>
   <div class="actions"><button class="btn sec" data-act="syncAskLater">Not now</button><button class="btn" data-act="syncAskGo">Sign in / Create account</button></div>
   <p class="center mt8"><button class="txt small" data-act="syncAskNever">Use without an account</button></p>`;
 const CONFIRM = {
@@ -1993,7 +1993,7 @@ function viewSync() {
   const st = SY.st, s = st.session;
   const head = `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button><h2 class="m0">Account &amp; sync</h2></div>`;
   const msg = S.syncMsg ? `<p class="warn">${esc(S.syncMsg)}</p>` : "";
-  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece and Pokémon collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
+  if (!s) return head + `<div class="panel" id="syncView"><p>Sign in to keep your Star Wars, Magic, Flesh and Blood, Sorcery, One Piece, Pokémon and Cyberpunk collections in sync between your devices (for example iPad and phone). Each person uses their own account.</p>
       <input type="email" id="syEmail" placeholder="Email" autocomplete="username">
       <input type="password" id="syPw" placeholder="Password (at least 8 characters)" autocomplete="current-password" class="mt6">
       ${msg}<div class="row mt8"><button class="btn" data-act="syncIn" data-mode="in">Sign in</button><button class="btn sec" data-act="syncIn" data-mode="up">Create account</button></div></div>
