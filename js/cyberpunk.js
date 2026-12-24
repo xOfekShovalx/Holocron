@@ -329,7 +329,7 @@ export function install(x) {
     const cmax = Math.max(1, ...curve);
     const cards = (r, s) => (vis
       ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="cpOpenDeckCard" data-k="${esc(k)}"${s}><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
-      : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="cpOpenDeckCard" data-k="${esc(k)}"${s}>${esc(c.name)}${dots(c)} <span class="set">${[c.cost != null ? `cost ${c.cost}` : "", c.ram != null ? `RAM ${c.ram}` : ""].filter(Boolean).join(" · ")}</span>${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+      : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="cpOpenDeckCard" data-k="${esc(k)}"${s}>${esc(c.name)}${dots(c)}<br><span class="set">${[c.cost != null ? `cost ${c.cost}` : "", c.ram != null ? `RAM ${c.ram}` : ""].filter(Boolean).join(" · ")}</span>${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
           ${S.prefs.prices ? `<span class="rprice">${one(k)}</span>` : ""}
           <button class="icon" data-act="cpDeckCount" data-k="${esc(k)}" data-d="-1"${s} aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="cpDeckCount" data-k="${esc(k)}" data-d="1"${s} aria-label="One more">${ICON.plus}</button></div>`; }).join(""));
     const slots = Array.from({ length: Math.max(LEGENDS, d.legends.length) }, (_, i) => d.legends[i]);
@@ -337,7 +337,7 @@ export function install(x) {
         <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="cpDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
       <div class="cylegs mt8">${slots.map((k) => (k ? `<div class="rel" data-act="cpOpenDeckCard" data-k="${esc(k)}">${slotImg(k)}${badge(k)}</div>` : `<button class="cyslot" data-act="cpPickLegends">+ Legend</button>`)).join("")}</div>
       <div class="row wrap mt6"><span class="muted">${esc(FORMAT_NAME)}</span><span class="grow">${COLOUR_ORDER.filter((k) => limits[k]).map((k) => `<span class="cyram">${ramChip(k)} RAM ${limits[k]}</span>`).join("")}</span><button class="txt" data-act="cpPickLegends">${d.legends.length ? "Change Legends" : "Choose Legends"}</button></div>
-      <div class="row wrap mt8"><b class="${sizeOk(cnt.total) ? "ok" : "warn"}">Deck ${cnt.total}/${DECK_MIN}-${DECK_MAX}</b><span class="muted">Sideboard ${cnt.side}/${SIDE}</span></div>
+      <div class="row wrap mt8"><b class="${sizeOk(cnt.total) ? "ok" : "warn"}">Deck ${plural(cnt.total, "card")}</b><span class="muted">of ${DECK_MIN} to ${DECK_MAX}</span><span class="grow"></span><span class="muted">Sideboard ${cnt.side} of ${SIDE}</span></div>
       <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="cpShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="cpAddDeckToBinder">+ Add to collection</button></div>
       <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(FORMAT_NAME)} rules.</p>`}
@@ -370,7 +370,7 @@ export function install(x) {
       ${legend ? "" : `<div class="chips mt6">${[["", "All"], ...TYPE_GROUPS].map(([t, n]) => `<button class="chip ${(m.type || "") === t ? "on" : ""}" data-act="cpPickType" data-t="${t}">${n}</button>`).join("")}</div>`}
       <div class="${legend ? "grid mt8" : "mt8"}">${list.map((c) => legend
         ? `<div class="tile ${has(c) ? "cypicked" : ""}" data-act="cpPickGo" data-c="${c.i}" aria-pressed="${!!has(c)}"><div class="rel">${cardImg(c)}${has(c) ? `<span class="cytick" aria-hidden="true">✓</span>` : ""}</div><div class="nm">${esc(c.name)}${dots(c)}${c.ram != null ? ` · RAM ${c.ram}` : ""}</div></div>`
-        : `<div class="drow" data-act="cpPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)} <span class="set">${esc([c.type, c.cost != null ? "cost " + c.cost : "", c.ram != null ? "RAM " + c.ram : "", c.sell ? "€$" : ""].filter(Boolean).join(" · "))}</span></span>${d && copiesIn(d, c, C.db) ? `<b>${copiesIn(d, c, C.db)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+        : `<div class="drow" data-act="cpPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)}<br><span class="set">${esc([c.type, c.cost != null ? "cost " + c.cost : "", c.ram != null ? "RAM " + c.ram : "", c.sell ? "€$" : ""].filter(Boolean).join(" · "))}</span></span>${d && copiesIn(d, c, C.db) ? `<b>${copiesIn(d, c, C.db)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
       <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
   }
 
@@ -657,7 +657,7 @@ export function install(x) {
       const part = m.side ? "side" : "cards", into = Object.keys(d[part]).find((y) => C.db.cardOf(y) === c) || k; // add to the printing the deck already uses
       await editDeck(id, (y) => ({ ...y, [part]: { ...y[part], [into]: (y[part][into] || 0) + 1 } }));
       const n = deckCounts(C.user.decks.find((y) => y.id === id), C.db);
-      toast(`Added ${c.name} · ${m.side ? `sideboard ${n.side}/${SIDE}` : `deck ${n.total}/${DECK_MIN}-${DECK_MAX}`}`);
+      toast(`Added ${c.name} · ${m.side ? `sideboard ${n.side} of ${SIDE}` : `deck ${plural(n.total, "card")}`}`);
       renderModal(); $("#cpPickQ")?.focus();
     },
     cpDeckCount: (el) => {
