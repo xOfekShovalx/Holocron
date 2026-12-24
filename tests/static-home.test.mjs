@@ -52,3 +52,12 @@ test("only a new page fades in: a redraw of the same page takes the fade's class
   const off = draw.indexOf('main.classList.remove("pagein")');
   assert.ok(off > 0 && off < draw.indexOf("viewTree()") && off < draw.indexOf("redraw(main"));
 });
+
+test("a redraw of the same page or dialog keeps the box being typed in, so the phone's keyboard stays open", () => {
+  const page = app.slice(app.indexOf("function render() {"), app.indexOf("let homePage"));
+  assert.match(page, /redraw\(main, .*main\.dataset\.key === key\);/);
+  assert.match(page, /swap\(main, viewSync\(\)/);
+  const dialog = app.slice(app.indexOf("function renderModal() {"), app.indexOf("const closeModal"));
+  assert.match(dialog, /swap\(root, .*shown === m\);/);
+  assert.ok(!/innerHTML = `/.test(dialog), "a dialog is never written over its own text box");
+});

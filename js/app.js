@@ -6,7 +6,7 @@ import {
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
-import { redraw, steady, patchHome } from "./redraw.js";
+import { redraw, steady, patchHome, swap } from "./redraw.js";
 import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
@@ -276,7 +276,7 @@ function render() {
     return;
   }
   const scroll = main.scrollTop;
-  if (S.view?.type === "sync") { main.innerHTML = viewSync(); applySizes?.(main); renderMenu(); return renderModal(); }
+  if (S.view?.type === "sync") { swap(main, viewSync(), main.dataset.key === "sync"); main.dataset.key = "sync"; applySizes?.(main); renderMenu(); return renderModal(); }
   if (S.view?.type === "collection") {
     const k = g + ":collection";
     main.innerHTML = viewCollection();
@@ -285,7 +285,7 @@ function render() {
     return;
   }
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
-  redraw(main, other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]());
+  redraw(main, other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab](), main.dataset.key === key);
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
   applySizes(main);
@@ -940,17 +940,18 @@ const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup, starters
 
 // ------------------------------------------------------------ modals
 
+let shown = null; // the dialog on screen
 function renderModal() {
   BACK?.changed();
   const root = $("#modal");
   const m = S.modal;
-  if (!m) { root.innerHTML = ""; return; }
+  if (!m) { root.innerHTML = ""; shown = null; return; }
   const body = MODALS[m.kind](m);
   const keepScroll = root.querySelector(".sheet")?.scrollTop || 0;
-  const focused = document.activeElement?.id;
-  root.innerHTML = `<div class="shade"></div><div class="back" data-act="backdrop"><div class="sheet" role="dialog" aria-modal="true">${body}</div></div>`;
+  // a dialog redrawn while someone types in it (prices arriving behind it) keeps the box, the keyboard and what was typed
+  swap(root, `<div class="shade"></div><div class="back" data-act="backdrop"><div class="sheet" role="dialog" aria-modal="true">${body}</div></div>`, shown === m);
+  shown = m;
   root.querySelector(".sheet").scrollTop = keepScroll;
-  if (focused && root.querySelector("#" + CSS.escape(focused))) { const e = $("#" + CSS.escape(focused)); e.focus(); try { if (e.value) e.setSelectionRange(e.value.length, e.value.length); } catch { /* not a text field */ } }
   applySizes(root);
   // pictures the browser already has show at once, without the loading fade (a redrawn or turned card never blinks)
   root.querySelectorAll(".cimg img, .mimg img").forEach((i) => { if (i.complete && i.naturalWidth) i.parentElement.classList.add("ready"); });
@@ -1599,7 +1600,7 @@ function rerenderKeepFocus() {
   const a = document.activeElement, id = a?.dataset?.input, pos = a?.selectionStart;
   render();
   const e = id && document.querySelector(`[data-input="${id}"]`);
-  if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch { /* search inputs */ } }
+  if (e && e !== document.activeElement) { e.focus(); try { e.setSelectionRange(pos, pos); } catch { /* search inputs */ } }
 }
 
 document.addEventListener("input", (e) => { const k = e.target.dataset?.input; if (k && INPUT[k]) INPUT[k](e.target.value, e.target); });
