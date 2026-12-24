@@ -46,3 +46,9 @@ test("index.html asks at once for every module the app needs, and the service wo
   assert.deepEqual([...html.matchAll(/rel="modulepreload" href="js\/([\w-]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
   for (const f of need) assert.ok(sw.includes(`"js/${f}"`), f);
 });
+
+test("only a new page fades in: a redraw of the same page takes the fade's class off before it draws", () => {
+  const draw = app.slice(app.indexOf("\nfunction render() {"), app.indexOf("let homePage"));
+  const off = draw.indexOf('main.classList.remove("pagein")');
+  assert.ok(off > 0 && off < draw.indexOf("viewTree()") && off < draw.indexOf("redraw(main"));
+});

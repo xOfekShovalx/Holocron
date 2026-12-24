@@ -243,6 +243,9 @@ function render() {
   BACK?.changed();
   if (dragging) { drawAfter = true; return; } // prices or a sync arriving mid-drag wait until the finger lets go
   const main = $("#main");
+  // the fade is for a new page only, which puts the class back below. Left on, every redraw of the same page (prices or a sync
+  // arriving) made new elements that started the fade again: the page went black for a moment.
+  main.classList.remove("pagein");
   document.body.classList.toggle("home", !!S.home);
   if (S.home) {
     const tg = S.home === "tree" ? S.tree?.g : null; // inside a game's main binder: that game's colours, as on its Binders tab
