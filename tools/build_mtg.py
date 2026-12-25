@@ -8,6 +8,8 @@ Run during each site deploy (the output is not committed). Writes into mtg/:
                      default = the card's most recent regular printing (black border, not a promo)
                      legalities: one letter per format in "formats" order: l legal, n not legal,
                      b banned, r restricted
+  prices.json        {"p": {default key: [eur, usd]}} the price of each card's default printing, for the Cards screen's
+                     price filter; cards without a price are left out. Apart from cards.json, as it changes every day.
   sets/<code>.json   [[number, card index, rarity, finishes, usd, usd_foil, usd_etched, eur, eur_foil,
                        image, back_image, version, artist]]
                      finishes: letters n (nonfoil) f (foil) e (etched); images are Scryfall image ids;
@@ -103,6 +105,18 @@ def default_score(c):
     )
 
 
+def default_prices(cards, per_set):
+    """{default key: [eur, usd]} (regular finish) for every card that has a price."""
+    rows = {f"{code}:{r[0]}": r for code, rs in per_set.items() for r in rs}
+    out = {}
+    for c in cards:
+        key = c[11] or c[9][0]
+        eur, usd = rows[key][7], rows[key][4]
+        if eur is not None or usd is not None:
+            out[key] = [eur, usd]
+    return out
+
+
 def main(src=None):
     if src is None:
         meta = fetch("https://api.scryfall.com/bulk-data/default-cards")
@@ -175,6 +189,7 @@ def main(src=None):
         dump(f"sets/{code}.json", sorted(rows, key=num_key))
     dump("sets.json", sorted(sets.values(), key=lambda s: s[2], reverse=True))
     dump("cards.json", {"formats": FORMATS, "cards": cards})
+    dump("prices.json", {"p": default_prices(cards, per_set)})
     shutil.rmtree(OUT, ignore_errors=True)
     os.replace(tmp, OUT)
     print(f"MTG: {len(cards)} cards, {sum(len(v) for v in per_set.values())} printings, {len(sets)} sets")

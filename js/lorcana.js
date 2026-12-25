@@ -1,6 +1,7 @@
 // The Collector: the Disney Lorcana TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Lorcana-specific lives here and in lorcana-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
+import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -20,7 +21,7 @@ const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="n
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", owned: false, limit: 60 });
+  const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", owned: false, hi: "", lo: "", limit: 60 });
   const C = (S.lc = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of ink marks. One picked shows that ink's own cards; two show the pair's dual-ink cards. */
@@ -139,6 +140,9 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q || c.number.toLowerCase() === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), byCost ? costKey(c) : 0, i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((y) => y[3]);
     }
+    // a price limit lists the most expensive cards first
+    const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => C.db.price(c.def));
+    list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(C.user, "lcWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="lcCardsQ" autocomplete="off">${searchInMenu(f.in, "lcIn")}</div>
@@ -148,7 +152,8 @@ export function install(x) {
           <select data-change="lcRarity" aria-label="Rarity"><option value="">All rarities</option>${C.db.rarities.map((k) => `<option value="${esc(k)}" ${f.rarity === k ? "selected" : ""}>${esc(RARITY_NAMES[k] || k)}</option>`).join("")}</select>
         </div>
         <div class="row mt6"><select data-change="lcSet" aria-label="Set"><option value="">All sets</option>${C.db.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="lcOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        ${priceRow(f, S.prefs.priceSrc)}
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="lcOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
       </div>
       <div class="grid">${shown.map((c) => {
         const n = own.get(c.i);
@@ -783,5 +788,6 @@ export function install(x) {
     return { binder: b, belongs: (id) => C.db.cardOf(id) === c, label: (id) => { const p = C.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { C.cards = newCards(); };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  const clearCards = () => { C.cards = newCards(); };
+  return { resetFilters, clearCards, cards: () => C.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

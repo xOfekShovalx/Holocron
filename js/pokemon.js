@@ -1,6 +1,7 @@
 // The Collector: the Pokémon TCG side (cards, binders, decks, shopping list, import and export, backups).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
+import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -20,7 +21,7 @@ const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="n
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", types: [], kind: "", sub: "", rarity: "", set: "", mark: "", owned: false, limit: 60 });
+  const newCards = () => ({ q: "", types: [], kind: "", sub: "", rarity: "", set: "", mark: "", owned: false, hi: "", lo: "", limit: 60 });
   const P = (S.pk = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of energy discs; several can be picked, and a card has to have all of them. */
@@ -148,6 +149,9 @@ export function install(x) {
       const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((y) => y[2]);
     } else list = [...list].reverse();
+    // a price limit lists the most expensive cards first
+    const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => P.db.price(c.def));
+    list = byPrice.list;
     const shown = list.slice(0, f.limit);
     const series = [];
     for (const s of P.db.sets) { const last = series[series.length - 1]; if (!last || last.serie !== s.serie) series.push({ serie: s.serie, sets: [s] }); else last.sets.push(s); }
@@ -164,7 +168,8 @@ export function install(x) {
           <select data-change="pkMark" aria-label="Regulation mark"><option value="">All regulation marks</option>${P.db.marks.map((k) => `<option value="${esc(k)}" ${f.mark === k ? "selected" : ""}>Mark ${esc(k)}</option>`).join("")}</select>
         </div>
         <div class="row mt6"><select data-change="pkSet" aria-label="Set"><option value="">All sets</option>${series.map((g) => `<optgroup label="${esc(serieName(g.serie))}">${g.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}${s.date ? ` (${esc(s.date.slice(0, 4))})` : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="pkOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        ${priceRow(f, S.prefs.priceSrc)}
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="pkOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
         ${textWait ? `<p class="small muted m4">Attack and ability text is still downloading; names and set numbers already work.</p>` : ""}
       </div>
       <div class="grid">${shown.map((c) => {
@@ -829,5 +834,6 @@ export function install(x) {
   }
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
   const resetFilters = () => { P.cards = newCards(); P.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  const clearCards = () => { P.cards = newCards(); };
+  return { resetFilters, clearCards, cards: () => P.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

@@ -96,6 +96,15 @@ export class MtgDb {
     if (finish === "e") return [null, p.usdEtched];
     return [p.eur, p.usd];
   }
+  /** The daily build's list of every card's price: { default key: [eur, usd] }. */
+  setDefPrices(json) { this.defPrices = json?.p && typeof json.p === "object" ? json.p : {}; }
+  /** [eur, usd] of the printing a card's tile shows: from its set file once loaded, else from the list above. */
+  defPrice(c) {
+    const key = c.def || c.keys[0];
+    if (this.rows.has(parseSlot(key).set)) return this.price(key);
+    const p = this.defPrices && Object.hasOwn(this.defPrices, key) ? this.defPrices[key] : null;
+    return p ? [p[0] ?? null, p[1] ?? null] : [null, null];
+  }
   /** Printings of a card, newest set first. */
   printingKeys(c) {
     return [...c.keys].sort((a, b) => {

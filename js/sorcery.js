@@ -1,6 +1,7 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
+import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -23,7 +24,7 @@ const elemImg = (k, alt = "") => (ELEM_FILE[k] ? `<img src="symbols/elements/${E
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", els: [], type: "", rarity: "", owned: false, limit: 60 });
+  const newCards = () => ({ q: "", els: [], type: "", rarity: "", owned: false, hi: "", lo: "", limit: 60 });
   const R = (S.r = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of element circles (air, earth, fire, water, none); several can be picked, and a card has to have exactly those. */
@@ -145,6 +146,9 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
+    // a price limit lists the most expensive cards first
+    const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => R.db.price(c.def));
+    list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(R.user, "soWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type or rules text"))}" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">${searchInMenu(f.in, "soIn")}</div>
@@ -153,11 +157,12 @@ export function install(x) {
           <select data-change="soType" aria-label="Type"><option value="">All types</option>${R.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
           <select data-change="soRarity" aria-label="Rarity"><option value="">All rarities</option>${RARITIES.map((k) => `<option ${f.rarity === k ? "selected" : ""}>${k}</option>`).join("")}</select>
         </div>
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        ${priceRow(f, S.prefs.priceSrc)}
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
       </div>
       <div class="grid">${shown.map((c, i) => {
         const n = own.get(c.i);
-        const first = byCost && i > 0 && !c.site && shown[i - 1].site; // the rest starts a fresh row after the sites
+        const first = byCost && !byPrice.on && i > 0 && !c.site && shown[i - 1].site; // the rest starts a fresh row after the sites
         return `<div class="tile ${first ? "gstart" : ""}" data-act="soOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       }).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="soMore">Show more (${list.length - f.limit} left)</button>` : ""}
@@ -816,5 +821,6 @@ export function install(x) {
     return { binder: b, belongs: (id) => R.db.cardOf(id) === c, label: (id) => { const p = R.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  const clearCards = () => { R.cards = newCards(); };
+  return { resetFilters, clearCards, cards: () => R.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

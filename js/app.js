@@ -11,6 +11,7 @@ import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
+import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
@@ -44,7 +45,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
 // a fresh Star Wars Cards-tab search and filters and deck list search (switching games starts from these)
-function newSwuCards() { return { q: "", set: "", cols: [], type: "", owned: false, limit: 60 }; }
+function newSwuCards() { return { q: "", set: "", cols: [], type: "", owned: false, hi: "", lo: "", limit: 60 }; }
 function newSwuDecks() { return { q: "", aspects: new Set(), status: null, filters: false }; }
 const S = {
   db: null, user: { binders: [], decks: [] }, needsSetup: false,
@@ -62,6 +63,8 @@ function resetFilters() {
 }
 /** The other games' modules (Star Wars is built into this file). */
 const side = () => (S.game === "mtg" ? M : S.game === "fab" ? FB : S.game === "sorcery" ? SO : S.game === "onepiece" ? OP : S.game === "pokemon" ? PK : S.game === "cyberpunk" ? CY : S.game === "lorcana" ? LO : null);
+/** The search and filters of the Cards screen that's open. */
+const cardFilters = () => side()?.cards() || S.cards;
 const GAME_NAMES = { swu: "Star Wars", mtg: "Magic", fab: "Flesh and Blood", sorcery: "Sorcery", onepiece: "One Piece", pokemon: "Pokémon", cyberpunk: "Cyberpunk", lorcana: "Lorcana" };
 const GAME_FULL = { swu: "Star Wars: Unlimited", mtg: "Magic: The Gathering", fab: "Flesh and Blood", sorcery: "Sorcery: Contested Realm", onepiece: "One Piece Card Game", pokemon: "Pokémon Trading Card Game", cyberpunk: "Cyberpunk TCG", lorcana: "Disney Lorcana TCG" };
 /** The welcome screen: one tile per game, with a well-known card picture and the game's official logo (logos/, Ofek's
@@ -595,7 +598,10 @@ function tabCards() {
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
   // with aspect circles on: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
-  const side = f.cols.length > 0, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
+  // with a price limit: the most expensive first instead
+  const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => [S.db.eur(c), swuUsd(c)]);
+  list = byPrice.list;
+  const side = f.cols.length > 0 && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
   const shownList = list.slice(0, f.limit);
   return `${startPanel(S.user, "swu")}<div class="filters">
@@ -605,7 +611,8 @@ function tabCards() {
         <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
       </div>
       ${aspectFilter(f.cols, "cardsCol", true)}
-      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+      ${priceRow(f, S.prefs.priceSrc)}
+      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
     </div>
     <div class="grid">${shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
@@ -1294,6 +1301,8 @@ const A = {
   welcomeStart: () => startWith(S.starterDecks.filter((d) => S.welcome.chosen.has(d.id)), S.welcome.owned && S.welcome.chosen.size > 0),
 
   // cards
+  // the price row is the same in every game, so its handlers are too
+  cardsClear: () => { if (side()) side().clearCards(); else S.cards = newSwuCards(); render(); },
   cardsOwned: () => { S.cards.owned = !S.cards.owned; S.cards.limit = 60; render(); },
   cardsMore: () => { S.cards.limit += 120; render(); },
   openCard: (el) => {
@@ -1551,6 +1560,8 @@ const INPUT = {
     const r = document.querySelector('#modal [name="impb"][data-id="new"]'); if (r) r.checked = true;
     const note = $("#impNote"), html = importNote(m, m.binders); if (note && note.innerHTML !== html) note.innerHTML = html;
   },
+  cardsHi: (v) => { const f = cardFilters(); f.hi = v; f.limit = 60; rerenderKeepFocus(); },
+  cardsLo: (v) => { const f = cardFilters(); f.lo = v; f.limit = 60; rerenderKeepFocus(); },
   cardsQ: (v) => { S.cards.q = v; S.cards.limit = 60; rerenderKeepFocus(); },
   decksQ: (v) => { S.decks.q = v; rerenderKeepFocus(); },
   binderQ: (v) => { S.view.q = v; rerenderKeepFocus(); },
@@ -2188,9 +2199,9 @@ async function applyDataUpdates(tries = 0) {
   const paths = [...dataPending]; dataPending.clear();
   const again = [];
   let changed = false;
-  const games = new Set(); // one swap per game, except Magic's per-set files
+  const games = new Set(); // one swap per game, except Magic's per-set files and price list
   for (const p of paths) {
-    const g = /\/mtg\/sets\//.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece|pokemon|cyberpunk|lorcana)\//) || [])[1];
+    const g = /\/mtg\/(sets\/|prices\.json)/.test(p) ? p : (p.match(/\/(data|mtg|fab|sorcery|onepiece|pokemon|cyberpunk|lorcana)\//) || [])[1];
     if (!g || games.has(g)) continue;
     games.add(g);
     try {

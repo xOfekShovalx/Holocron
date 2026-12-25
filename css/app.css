@@ -99,6 +99,11 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 /* Star Wars aspect circles (binder filter) */
 .sV{background:#3b82f6}.sC{background:#22c55e}.sA{background:#ef4444}.sU{background:#eab308}.sH{background:#e5e7eb}.sI{background:#111;border-color:#c8ccd4}.sN{background:#6b7280;border-style:dashed;border-color:#c8ccd4}
 .filters .row{gap:6px}
+/* price filter: the currency sign sits inside each box */
+.pbox{display:flex;align-items:center;flex:1 1 0;min-width:0;padding-left:10px;background:var(--s1);border:1px solid var(--line);border-radius:10px;color:var(--dim)}
+.pbox:focus-within{outline:2px solid var(--pri);outline-offset:1px}
+.filters .pbox input{min-width:0;padding:7px 8px 7px 6px;border:0;background:none;outline:none}
+.pfilter .txt{min-height:36px;padding:4px 6px;font-size:14px}
 .filters select{width:auto;flex:1}
 .more{display:block;margin:16px auto;color:var(--dim)}
 
