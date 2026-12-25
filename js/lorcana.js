@@ -1,4 +1,4 @@
-// The Collector: the Disney Lorcana TCG side (cards, binders, backups).
+// The Collector: the Disney Lorcana TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Lorcana-specific lives here and in lorcana-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
 import { gradeTag } from "./graded.js";
@@ -6,13 +6,15 @@ import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
-  LorcanaDb, COLOURS, COLOUR_ORDER, inkMark, symbols, legalLine, RARITY_NAMES, SORT_MODES, group, colourHit, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
+  LorcanaDb, COLOURS, COLOUR_ORDER, inkMark, symbols, legalIn, legalLine, RARITY_NAMES, SORT_MODES, group, colourHit, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeLorcana, decodeLorcana, checkLorcana, importLorcanaCollection,
+  DECK_MIN, COPIES, FORMATS, formatOf, copyLimit, deckInks, fitsInks, copiesIn, kindOf, deckCounts, deckIssues, deckNeeds, deckFace, deckText, importLorcanaDeck,
 } from "./lorcana-logic.js";
-import { moveSlot, parseCsv, toCsv, fileName, binderRows, listFile, downloadItems } from "./logic.js";
+import { LORCANA_STARTERS } from "./lorcana-starters.js";
+import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "lorcana-user", GAME = "lorcana", BACKUP = "collector-lorcana-backup";
-export const FAN_NOTICE = "The Collector uses trademarks and/or copyrights associated with Disney Lorcana TCG, used under Ravensburger's Community Code Policy (cdn.ravensburger.com/lorcana/community-code-en). We are expressly prohibited from charging you to use or access this content. The Collector is not published, endorsed, or specifically approved by Disney or Ravensburger. For more information about Disney Lorcana TCG, visit disneylorcana.com. Card data: LorcanaJSON. Pictures: TCGplayer. Prices: Cardmarket and TCGplayer.";
+export const FAN_NOTICE = "The Collector uses trademarks and/or copyrights associated with Disney Lorcana TCG, used under Ravensburger's Community Code Policy (cdn.ravensburger.com/lorcana/community-code-en). We are expressly prohibited from charging you to use or access this content. The Collector is not published, endorsed, or specifically approved by Disney or Ravensburger. For more information about Disney Lorcana TCG, visit disneylorcana.com. Card data and pictures: TCGplayer (via tcgcsv.com). Prices: Cardmarket and TCGplayer.";
 const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg>`;
 
 export function install(x) {
@@ -33,11 +35,17 @@ export function install(x) {
     try {
       const [cards, prices] = await Promise.all([fetchJson("lorcana/cards.json"), fetchJson("lorcana/prices.json").catch(() => null)]);
       C.db = new LorcanaDb(cards, prices);
-    } catch (e) { C.err = "Couldn't load the Lorcana card data. Check your connection and try again. (" + e.message + ")"; C.loading = false; render(); return; }
+    } catch (e) { C.err = "Couldn't load the Lorcana card data. Check your connection and try again. (" + e.message + ")"; C.loading = false; render(); if (S.modal?.kind === "lcWelcome") renderModal(); return; }
     C.user = await loadUser().catch((e) => { C.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     C.user = resortAll(C.user);
     C.loading = false;
     if (C.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(C.notice)}</p>` };
+    // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
+    else if (!C.user.decks.length && !C.user.binders.some((b) => b.slots.length) && !x.signedIn?.() && !(await store.getPref(GAME + "-starters-offered").catch(() => true))) {
+      await store.setPref(GAME + "-starters-offered", true);
+      if (S.modal?.kind !== "lcWelcome") S.modal = { kind: "lcWelcome", chosen: new Set(), owned: false };
+    }
+    if (S.modal?.kind === "lcWelcome") renderModal(); // an early starting-decks dialog fills in now
     if (S.game === GAME) render();
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "INK", slots: [] }], decks: [] });
@@ -107,9 +115,8 @@ export function install(x) {
   /** The card's ink as a small drop; a dual-ink card's drop has both. */
   const dots = (c) => (c?.colours ? ` <span class="ohw" title="${inkNames(c)}">${inkMark(c.colours)}</span>` : "");
   const inkNames = (c) => [...c.colours].map((k) => COLOURS[k]).join(" and ");
-  const num = (p) => (p.promo ? `${p.number}/${p.promo}` : p.number);
   const setName = (p) => C.db.set.get(p.set)?.name || p.set;
-  const label = (p) => [setName(p), num(p), p.version || "Regular", p.foil ? "Foil" : ""].filter(Boolean).join(" · ");
+  const label = (p) => [setName(p), p.number, p.version || "Regular", p.foil ? "Foil" : ""].filter(Boolean).join(" · ");
   const stats = (c) => [c.cost != null ? `cost ${c.cost}` : "", c.inkwell ? "inkable" : c.cost != null ? "not inkable" : "", c.strength != null ? `strength ${c.strength}` : "", c.willpower != null ? `willpower ${c.willpower}` : "", c.lore != null ? `lore ${c.lore}` : "", c.move != null ? `move ${c.move}` : ""].filter(Boolean).join(" · ");
   const copyRule = (c) => (c.copies === 0 ? "Any number of copies in a deck." : `Up to ${c.copies || 4} copies in a deck, whichever printing.`);
   /** What "Save for offline" keeps for these cards: the card data and their pictures. */
@@ -133,7 +140,7 @@ export function install(x) {
       list = list.map((c, i) => [rank(c), byCost ? costKey(c) : 0, i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((y) => y[3]);
     }
     const shown = list.slice(0, f.limit);
-    return `<div class="filters">
+    return `${x.startPanel(C.user, "lcWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="lcCardsQ" autocomplete="off">${searchInMenu(f.in, "lcIn")}</div>
         ${colourFilter(f.cols, "lcCol", "mt6")}
         <div class="row mt6">
@@ -170,7 +177,7 @@ export function install(x) {
     const bs = C.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     return `<div class="mdetail">${img(p, c.name, { big: true })}</div>
       <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
-      <div class="muted">${esc([p && num(p), RARITY_NAMES[p?.rarity] || p?.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      <div class="muted">${esc([p?.number, RARITY_NAMES[p?.rarity] || p?.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
       ${c.text ? `<p class="otext">${symbols(esc(c.text))}</p>` : ""}
       <p class="small">${esc(copyRule(c))} ${esc(legalLine(c))}.</p>
       <h3>Printings (${keys.length})</h3>
@@ -181,12 +188,16 @@ export function install(x) {
         return `<div class="prow ${k === sel ? "on" : ""}">
           <div class="pthumb" data-act="lcPrint" data-k="${esc(k)}">${img(q, c.name)}</div>
           <div class="pinfo"><div data-act="lcPrint" data-k="${esc(k)}"><b>${esc(setName(q))}</b>
-            <div class="set">${esc([num(q), RARITY_NAMES[q.rarity] || q.rarity, q.foil ? "Foil" : "", set?.date?.slice(0, 4)].filter(Boolean).join(" · "))}</div></div>
+            <div class="set">${esc([q.number, RARITY_NAMES[q.rarity] || q.rarity, q.foil ? "Foil" : "", set?.date?.slice(0, 4)].filter(Boolean).join(" · "))}</div></div>
             <div class="fin"><span class="small grow">${S.prefs.prices ? one(k) : ""}</span>
               <span class="step"><button data-act="lcOwn" data-id="${esc(k)}" data-d="-1" aria-label="Remove one">${ICON.minus}</button><b>${o[k] || 0}</b><button data-act="lcOwn" data-id="${esc(k)}" data-d="1" aria-label="Add one">${ICON.plus}</button></span></div>
           </div></div>`;
       }).join("") || `<p class="muted">No printings match.</p>`}</div>
       ${filtered.length > shown.length ? `<button class="btn sec" data-act="lcAll">Show more (${filtered.length - shown.length} left)</button>` : ""}
+      ${m.deckKey && deck() ? `<div class="panel"><b>In this deck:</b> ${esc(label(C.db.printing(m.deckKey)))}
+          <div class="row wrap mt6">${sel !== m.deckKey ? `<button class="btn sec" data-act="lcDeckUsePrint" data-k="${esc(sel)}">Use the printing shown</button>` : ""}
+          <button class="btn sec" data-act="lcDeckRemove">Remove from deck</button></div>
+          <p class="small m4">Tap another printing above to pick it, then "Use the printing shown".</p></div>` : ""}
       ${x.gradedPanel()}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="lcDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
@@ -212,7 +223,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${C.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("lcOpenBinder", "", "lcBinderDelete")}</div>
+    return `${x.startPanel(C.user, "lcWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${C.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("lcOpenBinder", "", "lcBinderDelete")}</div>
     <button class="fab" data-act="lcNewBinderMenu">+ New binder</button>`;
   }
 
@@ -261,19 +272,172 @@ export function install(x) {
   }
 
 
+  // ---------------------------------------------------------- decks (60 cards or more, one or two inks)
+
+  const deck = () => C.user.decks.find((d) => d.id === S.view?.id);
+  const editDeck = (id, fn) => commit({ ...C.user, decks: C.user.decks.map((d) => (d.id === id ? fn(d) : d)) });
+  const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
+  /** A deck's face in the deck list: always the card's regular printing. */
+  const plainOf = (id) => { const q = C.db.printing(id); return (q && C.db.printing(q.card.def)) || q; };
+  const plainImg = (id) => { const p = plainOf(id); return img(p ? { ...p, version: "", foil: false } : p, p?.card.name || id); };
+  const plainBg = (id) => { const src = C.db.img(plainOf(id)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
+  const TYPE_GROUPS = [["Character", "Characters"], ["Action", "Actions"], ["Song", "Songs"], ["Item", "Items"], ["Location", "Locations"]];
+  const inkDots = (d) => deckInks(d, C.db).map((k) => dots({ colours: k })).join("");
+  const inkTitle = (d) => deckInks(d, C.db).map((k) => COLOURS[k]).join(" and ");
+  const byCostName = (a, b) => (a.c.cost ?? 99) - (b.c.cost ?? 99) || a.c.name.localeCompare(b.c.name);
+  const deckRowsOf = (m) => Object.entries(m || {}).map(([k, n]) => ({ k, n, c: C.db.cardOf(k) })).filter((y) => y.c).sort(byCostName);
+  const missingOf = (d, own) => deckNeeds(d, C.db, own).reduce((a, y) => a + y.missing, 0);
+  const copiesText = (c) => `${c.name}: at most ${copyLimit(c)} copies`;
+
+  function tabDecks() {
+    const tip = C.user.decks.length ? listTip("deck", S) : "";
+    const own = ownedByCard(C.user, C.db);
+    const f = C.dq ||= { q: "", tags: new Set(), status: null, filters: false };
+    const q = f.q.trim().toLowerCase();
+    const filtering = !!(q || f.tags.size || f.status);
+    const shown = C.user.decks.filter((d) => {
+      if (q && !d.name.toLowerCase().includes(q) && !Object.keys(d.cards).some((k) => C.db.cardOf(k)?.lname.includes(q))) return false;
+      if (f.tags.size) { const inks = deckInks(d, C.db); if ([...f.tags].some((k) => (FORMATS[k] ? formatOf(d) !== k : !inks.includes(k)))) return false; }
+      if (f.status) { const m = missingOf(d, own); if (f.status === "complete" ? m : !m) return false; }
+      return true;
+    });
+    const chip = (k, t) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="lcDeckTag" data-k="${k}">${t}</button>`;
+    const search = C.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and their cards" value="${esc(f.q)}" data-input="lcDecksQ" autocomplete="off"><button class="txt" data-act="lcDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="lcDeckStatus" data-k="${k}">${v}</button>`).join("")}${Object.entries(FORMATS).map(([k, v]) => chip(k, v)).join("")}${COLOUR_ORDER.map((k) => chip(k, `${inkMark(k)} ${COLOURS[k]}`)).join("")}</div>` : ""}
+    ${filtering ? `<p class="muted">${shown.length} of ${C.user.decks.length} ${C.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
+    return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
+      const face = deckFace(d, C.db), issues = deckIssues(d, C.db).length, miss = missingOf(d, own), { total } = deckCounts(d, C.db);
+      return `<div class="list-item deck-item swipe-row" data-act="lcOpenDeck" data-id="${d.id}"><button class="swipe-del" data-act="lcDeleteDeckNow" data-id="${d.id}" aria-label="Delete ${esc(d.name)}">Delete</button>
+        ${face ? plainBg(face) : ""}<div class="lead">${face ? plainImg(face) : `<div class="mimg"><span class="alt">No cards</span></div>`}</div>
+        <div class="grow"><div class="t">${esc(d.name)}</div><div class="muted">${esc([FORMATS[formatOf(d)], inkTitle(d)].filter(Boolean).join(" · "))}${inkDots(d)}</div>
+        <div class="stat">${plural(total, "card")}${miss ? ` · <span class="bad">Missing ${miss}</span>` : total ? ` · <span class="ok">All owned</span>` : ""}${issues ? ` · <span class="warn">${plural(issues, "issue")}</span>` : ""}</div></div>${filtering ? "" : `<div class="handle" data-drag="${d.id}" aria-label="Move deck">${ICON.grip}</div>`}</div>`;
+    }).join("") || (filtering ? `<p class="muted">No decks match these filters.</p>` : `<p class="muted">No decks yet. Make one, add a starting deck, or import a deck list ("4 Stitch - Rock Star" lines).</p>`)}</div>
+    <button class="fab" data-act="lcNewDeckMenu">+ New deck</button>`;
+  }
+
+  function viewDeck() {
+    const d = deck();
+    if (!d) { S.view = null; return tabDecks(); }
+    const own = ownedByCard(C.user, C.db), needs = deckNeeds(d, C.db, own), missOf = new Map(needs.map((y) => [y.c.i, y.missing]));
+    const miss = needs.reduce((a, y) => a + y.missing, 0), issues = deckIssues(d, C.db), cnt = deckCounts(d, C.db), inks = deckInks(d, C.db);
+    const rows = deckRowsOf(d.cards), vis = S.prefs.lcVisual, f = FORMATS[formatOf(d)];
+    const groups = [...TYPE_GROUPS.map(([t, g]) => [g, rows.filter((y) => kindOf(y.c) === t)]), ["Other", rows.filter((y) => !TYPE_GROUPS.some(([t]) => t === kindOf(y.c)))]].filter(([, r]) => r.length);
+    const val = value(rows.map((y) => ({ id: y.k, qty: y.n })));
+    const kindLine = TYPE_GROUPS.map(([t, g]) => [g, cnt[t]]).filter(([, n]) => n).map(([g, n]) => `${g} ${n}`).join(" · ");
+    const curve = Array(11).fill(0); // cost curve (0 to 10+)
+    for (const { c, n } of rows) if (c.cost != null) curve[Math.min(10, Math.max(0, c.cost))] += n;
+    const cmax = Math.max(1, ...curve);
+    const cards = (r) => (vis
+      ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="lcOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
+      : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div class="drow"><span class="nm" data-act="lcOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)}<br><span class="set">${[c.cost != null ? `cost ${c.cost}` : "", c.inkwell ? "inkable" : "not inkable"].filter(Boolean).join(" · ")}</span>${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
+          ${S.prefs.prices ? `<span class="rprice">${one(k)}</span>` : ""}
+          <button class="icon" data-act="lcDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="lcDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join(""));
+    return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
+        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="lcDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      <div class="row wrap mt6"><span class="muted">${esc(f)}</span><span class="grow">${inks.map((k) => `<span class="cyram">${inkMark(k)} ${COLOURS[k]}</span>`).join("")}</span></div>
+      <div class="row wrap mt8"><b class="${cnt.total >= DECK_MIN ? "ok" : "warn"}">Deck ${plural(cnt.total, "card")}</b><span class="muted">of at least ${DECK_MIN}</span></div>
+      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="lcShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="lcAddDeckToBinder">+ Add to collection</button></div>
+      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(f)} rules.</p>`}
+      ${rows.length ? `<p class="stat">${esc(kindLine)} · Inkable ${cnt.inkable}</p>
+      <div class="muted">Cost curve</div>
+      <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / cmax) * 80)}"></div>${i === 10 ? "10+" : i}</div>`).join("")}</div>` : ""}
+      <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="lcDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="lcDeckVisual" data-v="1">Visual</button></div>
+        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="lcDeckAdd">+ Add cards</button></div>
+      ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${cards(r)}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a deck list from the Decks tab.</p>`}`;
+  }
+
+  /** Search for a deck: cards of its format that don't bring a third ink. */
+  function modalPick(m) {
+    const d = C.user.decks.find((y) => y.id === m.deckId); if (!d) return "";
+    const q = (m.q || "").trim().toLowerCase(), cols = m.cols || [], inks = deckInks(d, C.db), f = formatOf(d), day = new Date().toISOString().slice(0, 10);
+    const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
+    const list = C.db.cards.filter((c) => fitsInks(c, inks) && (!m.type || kindOf(c) === m.type) && colourHit(c, cols) && (!q || c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q) || c.ltext.includes(q)) && legalIn(c, f, day).ok)
+      .map((c) => [q ? rank(c) : 0, c.cost ?? 99, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].name.localeCompare(b[2].name)).slice(0, 80).map((y) => y[2]);
+    return `<h2>Add cards</h2><p class="muted">Tap a card to add one. ${inks.length === 2 ? `Shows ${FORMATS[f]} cards that fit ${COLOURS[inks[0]]} and ${COLOURS[inks[1]]}.` : inks.length > 2 ? "This deck has more than two inks, so nothing more fits until one is out." : `Shows ${FORMATS[f]} cards; a deck has one or two inks.`}</p>
+      <input type="search" id="lcPickQ" placeholder="Search name, number, type or text" value="${esc(m.q || "")}" data-input="lcPickQ" autocomplete="off">
+      ${colourFilter(cols, "lcPickCol", "mt6")}
+      <div class="chips mt6">${[["", "All"], ...TYPE_GROUPS].map(([t, n]) => `<button class="chip ${(m.type || "") === t ? "on" : ""}" data-act="lcPickType" data-t="${t}">${n}</button>`).join("")}</div>
+      <div class="mt8">${list.map((c) => `<div class="drow" data-act="lcPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)}<br><span class="set">${esc([kindOf(c), stats(c)].filter(Boolean).join(" · "))}</span></span>${copiesIn(d, c, C.db) ? `<b>${copiesIn(d, c, C.db)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
+  }
+
+  function modalDeckImport(m) {
+    const r = m.result, n = r ? Object.values(r.cards).reduce((a, y) => a + y, 0) : 0, f = m.format || r?.format || "core", tmp = r && { cards: r.cards };
+    return `<h2>Import a deck</h2>
+      ${x.importTiles(m, "lcDeckFile", ".txt,.csv,.json,text/plain,text/csv,application/json", true)}
+      ${x.pasteOpen(m, true) ? `<div class="mt8"><textarea id="importText" placeholder="4 Stitch - Rock Star&#10;2 Dinglehopper">${esc(m.paste || "")}</textarea>
+        <p class="small muted mt6">Paste a deck list or choose a file: lines like "4 Stitch - Rock Star", as Dreamborn and other deck builders write them, or The Collector's own .txt, .csv and .json downloads.</p>
+        <button class="btn sec mt6" data-act="lcDeckRead">Read the list</button></div>` : ""}
+      ${x.linkBox(m, "lorcana", "importText", "lcDeckRead")}
+      ${m.error ? `<p class="bad">${esc(m.error)}</p>` : ""}
+      ${r ? `<div class="panel mt8"><b>${plural(n, "card")}</b> · ${esc(inkTitle(tmp) || "no ink")}${inkDots(tmp)}
+          ${r.unmatched.length ? `<div class="small mt6 bad">Not found (skipped): ${r.unmatched.slice(0, 40).map((u) => esc(u.label) + (u.count > 1 ? ` ×${u.count}` : "")).join(", ")}</div>` : ""}</div>
+        <div class="seg mt8">${Object.entries(FORMATS).map(([k, v]) => `<button class="${f === k ? "on" : ""}" data-act="lcDeckImportFormat" data-k="${k}">${v}</button>`).join("")}</div>
+        <input type="text" id="deckName" maxlength="60" value="${esc(m.name || r.name || inkTitle(tmp) || "Imported deck")}" class="mt8">
+        <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="lcDeckImportGo">Create deck</button></div>`
+      : `<div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button></div>`}`;
+  }
+
+  function modalMissing(m) {
+    const d = C.user.decks.find((y) => y.id === m.deckId);
+    const list = deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing).sort((a, b) => byCostName(a, b));
+    return `<h2>Missing cards (${list.reduce((a, y) => a + y.missing, 0)})</h2><p class="muted">Any printing you own of the same card counts.</p>
+      ${list.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="lcOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(kindOf(y.c))}</span></span></div>`).join("")}
+      <div class="actions"><button class="btn sec" data-act="lcCopyMissing">Copy as list</button><button class="btn" data-act="closeModal">Close</button></div>`;
+  }
+
+  const starterDeck = (st) => importLorcanaDeck(st.list, C.db, parseCsv);
+  /** First visit: pick starting decks, and whether you own their cards. */
+  function modalWelcome(m) {
+    if (!C.db || !C.user) return x.startersLoading(m, LORCANA_STARTERS, "lc", "Lorcana", C.err);
+    const rows = LORCANA_STARTERS.map((st) => { const r = starterDeck(st); return { st, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
+    return `<h2>Starting decks</h2>
+      <p class="muted">Want to begin with a ready-made Lorcana deck? You can also add it later from Decks, + New deck, Starting decks.</p>
+      ${rows.map(({ st, r, n }) => `<label class="pick"><input type="checkbox" data-act="lcWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
+        <div class="lead">${deckFace(r, C.db) ? plainImg(deckFace(r, C.db)) : ""}</div>
+        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${[...st.inks].map((k) => COLOURS[k]).join(" and ")} · ${plural(n, "card")}</div></div></label>`).join("")}
+      <label class="switch"><input type="checkbox" data-act="lcWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
+        <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="lcWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
+  }
+
+  // ---------------------------------------------------------- shop
+
+  /** Cards missing to build all the chosen decks at the same time (any printing you own counts). */
+  function shopNeeds(decks) {
+    const own = ownedByCard(C.user, C.db), by = new Map();
+    for (const d of decks) for (const y of deckNeeds(d, C.db, new Map())) { const e = by.get(y.c.i) || { c: y.c, key: y.key, n: 0 }; e.n += y.n; by.set(y.c.i, e); }
+    return [...by.values()].map((e) => { const o = Math.min(e.n, own.get(e.c.i) || 0); return { ...e, owned: o, missing: e.n - o }; })
+      .filter((e) => e.missing).sort((a, b) => byCostName(a, b));
+  }
+
+  function tabShop() {
+    if (!C.shop) C.shop = new Set(C.user.decks.map((d) => d.id));
+    const decks = C.user.decks.filter((d) => C.shop.has(d.id)), needs = shopNeeds(decks);
+    const tot = (i) => needs.reduce((a, y) => a + (C.db.price(y.key)[i] || 0) * y.missing, 0);
+    return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing you own counts.</p>
+      ${C.user.decks.length ? `<div class="chips">${C.user.decks.map((d) => `<button class="chip ${C.shop.has(d.id) ? "on" : ""}" data-act="lcShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
+      <div class="panel"><b>${plural(needs.reduce((a, y) => a + y.missing, 0), "card")} · ~${fmt(tot(usd() ? 1 : 0))}</b>
+        <div class="small">${usd() ? "TCGplayer" : "Cardmarket"} prices of the printing each deck uses. Shipping not included.</div>
+        <div class="row mt10"><button class="btn grow" data-act="lcCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
+        <a class="btn sec grow" href="https://www.cardmarket.com/en/Lorcana/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
+      ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="lcOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(kindOf(y.c))}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span><span class="p"><b>${one(y.key)}</b></span></div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+  }
+
   // ---------------------------------------------------------- backup page
 
   function viewBackup() {
     const v = S.view;
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button><h2 class="m0">Lorcana backup &amp; restore</h2></div>
       <div class="panel"><h3 class="mt0">Export backup</h3>
-        <p class="muted">Saves your Lorcana binders to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
+        <p class="muted">Saves your Lorcana binders and decks to one file (each game has its own backup). Add a password to encrypt it (AES-256). Without the password the file can't be opened, so keep it safe.</p>
         <input type="password" id="pw1" placeholder="Password (optional)" autocomplete="new-password" data-input="pw">
         <input type="password" id="pw2" placeholder="Password again" autocomplete="new-password" data-input="pw" class="mt6">
         <p class="muted" id="pwmsg"></p>
         <button class="btn" data-act="lcExport" id="expbtn">Export backup</button></div>
       <div class="panel"><h3 class="mt0">Import backup</h3>
-        <p class="muted">Replaces your Lorcana binders with the backup. Your current data is kept as an earlier version first.</p>
+        <p class="muted">Replaces your Lorcana binders and decks with the backup. Your current data is kept as an earlier version first.</p>
         <label class="btn sec u-if">Choose backup file<input type="file" accept=".json,application/json,text/plain" hidden data-change="lcBackupFile"></label>
         ${v.opened ? `<p>Encrypted backup from ${esc(store.fmtTime(v.opened.created))}. Enter its password.</p>
           <input type="password" id="bkpw" placeholder="Backup password" autocomplete="current-password">
@@ -299,16 +463,20 @@ export function install(x) {
   function main() {
     if (C.err) return `<div class="loading"><p>${esc(C.err)}</p><button class="btn" data-act="retryLoad">Try again</button></div>`;
     if (!C.db || !C.user) { load(); return `<p class="loading">Loading Lorcana cards…</p>`; }
-    if (S.view) return ({ binder: viewBinder, backup: viewBackup }[S.view.type] || tabCards)();
-    return ({ cards: tabCards, binders: tabBinders }[S.tab] || tabCards)();
+    if (S.view) return ({ binder: viewBinder, backup: viewBackup, deck: viewDeck }[S.view.type] || tabCards)();
+    return ({ cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop }[S.tab] || tabCards)();
   }
 
   const modals = {
     lcDetail: modalDetail,
+    lcWelcome: modalWelcome,
+    lcPick: modalPick,
+    lcDeckImport: modalDeckImport,
+    lcMissing: modalMissing,
     lcImport: (m) => x.importModal(m, "Lorcana", "lcImportFile", "lcImportPaste", "lcImportTarget", "lcImportGo", C.user.binders,
       "CSV with a header (quantity and a name or card number column, and optionally set and version), Dreamborn's collection export, JSON (a list of name or number, quantity), The Collector's own .txt, .csv and .json downloads, or a text list like \"3 Dinglehopper\", \"1 Elsa - Spirit of Winter (Enchanted) [1]\" or \"2 14-61\"."),
-    lcBackupPreview: (m) => `<h2>Replace your Lorcana data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}.</p>
-      <p class="muted">Now you have ${C.user.binders.length} binders. They'll be kept as an earlier version you can restore.</p>
+    lcBackupPreview: (m) => `<h2>Replace your Lorcana data?</h2><p>The backup has ${m.s.binders} binders with ${plural(m.s.cards, "card")}, and ${m.s.decks} decks.</p>
+      <p class="muted">Now you have ${C.user.binders.length} binders and ${C.user.decks.length} decks. They'll be kept as an earlier version you can restore.</p>
       ${m.s.unknown ? `<p class="warn">${plural(m.s.unknown, "card")} aren't in the card data yet; they'll show once the data has them.</p>` : ""}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="lcBackupReplace">Replace</button></div>`,
   };
@@ -319,14 +487,14 @@ export function install(x) {
   function lcRow(id, qty, section) {
     const p = C.db.printing(id); if (!p?.card) return null;
     const [e] = C.db.price(id);
-    return { qty, name: p.card.name, tcgName: p.version && p.version !== "Promo" ? `${p.card.name} (${p.version})` : "", set: setName(p), number: num(p), finish: finish(p), price: e, section };
+    return { qty, name: p.card.name, tcgName: p.look && p.look !== "Promo" ? `${p.card.name} (${p.look})` : p.note ? `${p.card.name} (${p.note})` : "", set: setName(p), number: p.number, finish: finish(p), price: e, section };
   }
   /** Lorcana cards as a CSV (Quantity, Name, Set, Card number, Version, Rarity, prices). */
   function lcCsv(binders) {
     const n = new Map();
     for (const b of binders) for (const sl of b.slots) if (C.db.cardOf(sl.id)) n.set(sl.id, (n.get(sl.id) || 0) + sl.qty);
     const two = (v) => (v != null ? Number(v.toFixed(2)) : "");
-    const rows = [...n].map(([id, q]) => { const p = C.db.printing(id), [e, u] = C.db.price(id); return [q, p.card.name, setName(p), num(p), finish(p), RARITY_NAMES[p.rarity] || p.rarity, two(e), two(u), id]; })
+    const rows = [...n].map(([id, q]) => { const p = C.db.printing(id), [e, u] = C.db.price(id); return [q, p.card.name, setName(p), p.number, finish(p), RARITY_NAMES[p.rarity] || p.rarity, two(e), two(u), id]; })
       .sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[3]).localeCompare(String(b[3])));
     return toCsv(["Quantity", "Name", "Set", "Card number", "Version", "Rarity", "Price EUR", "Price USD", "Card key"], rows);
   }
@@ -363,6 +531,10 @@ export function install(x) {
     lcDl: (el) => {
       closeMenu();
       const f = el.dataset.f, w = el.dataset.w, date = new Date().toLocaleDateString("en-CA");
+      if (w === "deck") {
+        const d = deck();
+        return download(...listFile(f, d.name, { game: "Disney Lorcana TCG", type: "deck", name: d.name, format: FORMATS[formatOf(d)] }, deckRows([["Deck", d.cards]], lcRow)));
+      }
       const bs = w === "all" ? C.user.binders : [binder()];
       download(...listFile(f, w === "all" ? `lorcana-collection-${date}` : bs[0].name, { game: "Disney Lorcana TCG", type: w === "all" ? "collection" : "binder", name: w === "all" ? "Whole collection" : bs[0].name }, binderRows(bs, lcRow, w === "all")));
     },
@@ -402,15 +574,104 @@ export function install(x) {
     lcBinderDelete: (el) => { closeMenu(); const id = Number(el?.dataset?.id) || S.view?.id, b = C.user.binders.find((y) => y.id === id); if (!b) return; S.modal = { id, kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "lcDeleteBinder" }; renderModal(); },
 
 
+    lcDeckFilters: () => { C.dq.filters = !C.dq.filters; render(); },
+    lcDeckStatus: (el) => { C.dq.status = C.dq.status === el.dataset.k ? null : el.dataset.k; render(); },
+    lcDeckTag: (el) => { const t = C.dq.tags, k = el.dataset.k; t.has(k) ? t.delete(k) : t.add(k); render(); },
+    lcDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "lcDeckMenu"], ...downloadItems("lcDl", 'data-w="deck"', [["Plain deck list (.txt)", "lcDeckDownload"]])]),
+    lcNewDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Core deck", "lcNewDeck", 'data-f="core"'], ["New Infinity deck", "lcNewDeck", 'data-f="infinity"'], ["Starting decks ›", "lcStarterMenu"], ["Import a deck list", "lcDeckImportOpen"]]),
+    lcNewDeck: (el) => { closeMenu(); const f = FORMATS[el.dataset.f] ? el.dataset.f : "core"; S.modal = { kind: "prompt", title: `New ${FORMATS[f]} deck`, value: "", yes: "Create", then: "lcCreateDeck", format: f }; renderModal(); $("#promptIn")?.focus(); },
+    lcStarterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "lcNewDeckMenu"], ...LORCANA_STARTERS.map((st) => [st.name, "lcStarter", `data-id="${st.id}"`])]),
+    lcWelcomePick: (el) => { const c = S.modal.chosen, id = el.dataset.id; c.has(id) ? c.delete(id) : c.add(id); renderModal(); },
+    lcWelcomeOwned: () => { S.modal.owned = !S.modal.owned; renderModal(); },
+    lcWelcomeGo: async () => {
+      const m = S.modal; if (!m.chosen.size) return;
+      closeModal();
+      const b = ensureBinder();
+      let user = { ...C.user, decks: [...C.user.decks] }, added = 0;
+      for (const st of LORCANA_STARTERS.filter((y) => m.chosen.has(y.id))) {
+        const r = starterDeck(st);
+        user.decks.push({ id: newId(), name: st.name.slice(0, 60), format: "core", cards: r.cards });
+        if (m.owned) for (const [k, n] of Object.entries(r.cards)) { user = addToBinder(user, b.id, k, n, C.db); added += n; }
+      }
+      await commit(user, "add starting decks");
+      toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${plural(added, "card")} to ${b.name}` : ""}.`);
+    },
+    lcStarter: (el) => {
+      closeMenu();
+      const st = LORCANA_STARTERS.find((y) => y.id === el.dataset.id); if (!st) return;
+      if (C.user.decks.some((d) => d.name === st.name.slice(0, 60))) { S.modal = { kind: "confirm", title: `Add ${st.name} again?`, text: "You already have this deck. Adding it again makes a second copy.", yes: "Add again", then: "lcStarterGo", sid: st.id }; renderModal(); return; }
+      confirms.lcStarterGo({ sid: st.id });
+    },
+    lcDeckImportOpen: () => { closeMenu(); S.modal = { kind: "lcDeckImport" }; renderModal(); $("#importText")?.focus(); },
+    lcDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
+    lcDeckImportFormat: (el) => { S.modal.name = $("#deckName")?.value || S.modal.name; S.modal.format = el.dataset.k; renderModal(); },
+    lcDeckImportGo: async () => {
+      const m = S.modal, r = m.result, name = ($("#deckName")?.value || "").trim() || "Imported deck";
+      const d = { id: newId(), name: name.slice(0, 60), format: m.format || r.format || "core", cards: r.cards };
+      closeModal();
+      await commit({ ...C.user, decks: [d, ...C.user.decks] }, "import deck");
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    lcDeckFormat: () => { closeMenu(); editDeck(S.view.id, (d) => ({ ...d, format: formatOf(d) === "core" ? "infinity" : "core" })); },
+    lcOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
+    lcOpenDeckCard: (el) => { const k = el.dataset.k, c = C.db.cardOf(k); if (!c) return; S.modal = { kind: "lcDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
+    lcShopDeck: (el) => { const id = Number(el.dataset.id); C.shop.has(id) ? C.shop.delete(id) : C.shop.add(id); render(); },
+    lcCopyWants: () => copy(shopNeeds(C.user.decks.filter((d) => C.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons."),
+    lcDeckAdd: () => { S.modal = { kind: "lcPick", q: "", deckId: S.view.id }; renderModal(); $("#lcPickQ")?.focus(); },
+    lcPickCol: (el) => { toggle(S.modal.cols || (S.modal.cols = []), el.dataset.k); renderModal(); },
+    lcPickType: (el) => { S.modal.type = el.dataset.t || ""; renderModal(); },
+    lcPickGo: async (el) => {
+      const id = S.modal.deckId, c = C.db.cards[Number(el.dataset.c)], d = C.user.decks.find((y) => y.id === id); if (!d) return;
+      if (copiesIn(d, c, C.db) >= copyLimit(c)) { toast(copiesText(c)); return; }
+      const into = Object.keys(d.cards).find((y) => C.db.cardOf(y) === c) || c.def; // add to the printing the deck already uses
+      await editDeck(id, (y) => ({ ...y, cards: { ...y.cards, [into]: Math.min(99, (y.cards[into] || 0) + 1) } }));
+      toast(`Added ${c.name} · deck ${plural(deckCounts(C.user.decks.find((y) => y.id === id), C.db).total, "card")}`);
+      renderModal(); $("#lcPickQ")?.focus();
+    },
+    lcDeckCount: (el) => {
+      const k = el.dataset.k, dd = Number(el.dataset.d), c = C.db.cardOf(k);
+      if (dd > 0 && copiesIn(deck(), c, C.db) >= copyLimit(c)) { toast(copiesText(c)); return; }
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }, n = (cards[k] || 0) + dd; if (n <= 0) delete cards[k]; else cards[k] = Math.min(99, n); return { ...y, cards }; });
+    },
+    lcDeckUsePrint: (el) => {
+      const from = S.modal.deckKey, to = el.dataset.k;
+      S.modal.deckKey = to; S.modal.key = to;
+      editDeck(S.view.id, (y) => { const cards = { ...y.cards }, n = cards[from] || 1; delete cards[from]; cards[to] = (cards[to] || 0) + n; return { ...y, cards }; });
+      toast("The deck now uses this printing"); renderModal();
+    },
+    lcDeckRemove: () => { const k = S.modal.deckKey; closeModal(); editDeck(S.view.id, (y) => { const cards = { ...y.cards }; delete cards[k]; return { ...y, cards }; }); },
+    lcDeckVisual: (el) => { S.prefs.lcVisual = el.dataset.v === "1"; store.setPref("lcVisual", S.prefs.lcVisual); render(); },
+    lcShowMissing: () => { S.modal = { kind: "lcMissing", deckId: S.view.id }; renderModal(); },
+    lcCopyMissing: () => {
+      const d = C.user.decks.find((y) => y.id === S.modal.deckId);
+      copy(deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
+    },
+    lcAddDeckToBinder: async () => {
+      const d = deck(), need = deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing);
+      if (!need.length) { toast("You already own every card in this deck"); return; }
+      const b = ensureBinder();
+      let user = C.user;
+      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, C.db);
+      await commit(user, "add deck to collection");
+      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
+    },
+    lcDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list", "lcDeckCopy"], ["Download ›", "lcDeckDlMenu"], ["Save for offline", "lcDeckOffline"], [formatOf(deck()) === "core" ? "Change to Infinity" : "Change to Core", "lcDeckFormat"], ["Rename", "lcDeckRename"], ["Delete deck", "lcDeckDelete"]]),
+    lcDeckCopy: () => { closeMenu(); copy(deckText(deck(), C.db), "Deck list copied"); },
+    lcDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, C.db) + "\n", "text/plain"); },
+    lcDeckOffline: () => { closeMenu(); const d = deck(); offline.open(lcSpec(`lorcana:deck:${d.id}`, d.name, Object.keys(d.cards))); },
+    lcDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "lcRenameDeck" }; renderModal(); },
+    lcDeleteDeckNow: (el) => { const d = C.user.decks.find((y) => y.id === Number(el.dataset.id)); if (!d) return; confirms.lcDeleteDeck({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
+    lcDeckDelete: (el) => { closeMenu(); const id = el?.dataset?.id ? Number(el.dataset.id) : S.view?.id; const d = C.user.decks.find((y) => y.id === id); if (!d) return; S.modal = { id, kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "lcDeleteDeck" }; renderModal(); },
+
     lcMenu: (el) => openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "lcOpenBackup"], x.liteItem(), ["About and data", "lcAbout"]]),
     lcOpenBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
     lcAbout: () => {
       closeMenu();
       const np = Object.keys(C.db.prices).length, nu = Object.keys(C.db.usd).length;
       S.modal = { kind: "info", title: "About The Collector (Lorcana)", html: `<p>${esc(FAN_NOTICE)}</p>
-        <p class="muted">${plural(C.db.cards.length.toLocaleString(), "card")}, ${C.db.keyCard.size.toLocaleString()} printings in ${C.db.sets.length} sets (English cards), from LorcanaJSON (lorcanajson.org), updated with each site update. Pictures load from TCGplayer's picture server. A normal and a foil copy count as separate printings.</p>
+        <p class="muted">${plural(C.db.cards.length.toLocaleString(), "card")}, ${C.db.keyCard.size.toLocaleString()} printings in ${C.db.sets.length} sets (English cards), from TCGplayer's daily data as tcgcsv.com shares it, updated with each site update. Pictures load from TCGplayer's picture server. A normal and a foil copy count as separate printings.</p>
         <p class="muted">${nu ? `TCGplayer $: market price per printing (${nu.toLocaleString()} printings).` : "TCGplayer prices: not available yet."} ${np ? `Cardmarket €: trend price per printing (${np.toLocaleString()} printings)${C.db.priceDate ? ", from " + esc(C.db.priceDate.slice(0, 10)) : ""}. Printings without one show the TCGplayer price.` : "Cardmarket prices: not available yet."}</p>
-        <p class="muted">Your Lorcana binders are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
+        <p class="muted">Your Lorcana binders and decks are stored only in this browser on this device, separately from your other games. With Account &amp; sync on, they sync to your other devices like your other games.</p>` };
       renderModal();
     },
     lcExport: async () => {
@@ -429,22 +690,38 @@ export function install(x) {
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
     lcBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
-    lcRestoreSnap: (el) => { const s = C.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Lorcana binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "lcRestoreGo", snap: s }; renderModal(); },
+    lcRestoreSnap: (el) => { const s = C.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Lorcana binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "lcRestoreGo", snap: s }; renderModal(); },
   };
 
   const prompts = {
+    lcCreateDeck: async (name, m) => { const d = { id: newId(), name: name.slice(0, 60), format: m?.format || "core", cards: {} }; await commit({ ...C.user, decks: [d, ...C.user.decks] }); S.view = { type: "deck", id: d.id }; render(); },
+    lcRenameDeck: (name) => editDeck(S.view.id, (d) => ({ ...d, name })),
     lcCreateBinder: (name) => { const b = { id: newId(), name, trade: $("#promptTrade")?.checked || false, sort: "INK", slots: [] }; commit({ ...C.user, binders: [...C.user.binders, b] }); },
     lcRenameBinder: (name) => editBinder(S.view.id, (b) => ({ ...b, name })),
   };
   const confirms = {
+    lcStarterGo: async (m) => {
+      const st = LORCANA_STARTERS.find((y) => y.id === m.sid); if (!st) return;
+      const r = starterDeck(st), d = { id: newId(), name: st.name.slice(0, 60), format: "core", cards: r.cards };
+      await commit({ ...C.user, decks: [d, ...C.user.decks] }, "add starting deck");
+      S.view = { type: "deck", id: d.id }; render();
+    },
+    lcDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...C.user, decks: C.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     lcDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...C.user, binders: C.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
     lcRestoreGo: async (m) => { try { await commit(resortAll(decodeLorcana(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
+    lcDecksQ: (v) => { C.dq.q = v; x.rerenderKeepFocus(); },
+    lcPickQ: (v) => { S.modal.q = v; renderModal(); },
     lcPrintQ: (v) => { S.modal.pq = v; renderModal(); },
     lcCardsQ: (v) => { C.cards.q = v; C.cards.limit = 60; x.rerenderKeepFocus(); },
     lcBinderQ: (v) => { S.view.q = v; x.rerenderKeepFocus(); },
   };
+  function readDeck(text) {
+    try { S.modal.result = importLorcanaDeck(text, C.db, parseCsv); S.modal.error = null; }
+    catch (e) { S.modal.result = null; S.modal.error = e.message; }
+    renderModal();
+  }
   function readImport(text, file) {
     x.nameImport(S.modal, text, file);
     try { S.modal.result = importLorcanaCollection(text, C.db, parseCsv); S.modal.error = null; }
@@ -452,6 +729,12 @@ export function install(x) {
     renderModal();
   }
   const changes = {
+    lcDeckFile: async (_v, el) => {
+      const f = el.files[0]; el.value = "";
+      if (!f) return;
+      if (f.size > 2e6) { S.modal.error = "That file is too big for a deck list"; renderModal(); return; }
+      S.modal.paste = await f.text(); readDeck(S.modal.paste);
+    },
     lcImportFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
@@ -500,5 +783,5 @@ export function install(x) {
     return { binder: b, belongs: (id) => C.db.cardOf(id) === c, label: (id) => { const p = C.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   const resetFilters = () => { C.cards = newCards(); };
-  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

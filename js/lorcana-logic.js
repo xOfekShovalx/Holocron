@@ -1,14 +1,15 @@
+import { ourList, ourGroups } from "./logic.js";
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
-// The Collector, Disney Lorcana side: card data, owned cards, binder sorting and layout, collection import.
+// The Collector, Disney Lorcana side: card data, owned cards, binder sorting and layout, imports, deck rules.
 // No DOM here, so it runs under node for tests.
 
 export const COLOURS = { A: "Amber", M: "Amethyst", E: "Emerald", R: "Ruby", S: "Sapphire", T: "Steel" };
 export const COLOUR_ORDER = ["A", "M", "E", "R", "S", "T"]; // the order the sets number their cards in
 export const TYPES = ["Character", "Action", "Song", "Item", "Location"];
-export const RARITY_ORDER = ["C", "U", "R", "SR", "L", "E", "EN", "I", "P"];
-export const RARITY_NAMES = { C: "Common", U: "Uncommon", R: "Rare", SR: "Super Rare", L: "Legendary", E: "Epic", EN: "Enchanted", I: "Iconic", P: "Promo" };
+export const RARITY_ORDER = ["C", "U", "R", "SR", "L", "E", "EN", "I", "P", "Q"];
+export const RARITY_NAMES = { C: "Common", U: "Uncommon", R: "Rare", SR: "Super Rare", L: "Legendary", E: "Epic", EN: "Enchanted", I: "Iconic", P: "Promo", Q: "Quest" };
 /** Rarities that are other looks of a card; their name is the printing's version. */
 const LOOKS = { E: "Epic", EN: "Enchanted", I: "Iconic", P: "Promo" };
 export const SORT_MODES = { INK: "Ink (each on new pages)", NUMBER: "Card number", SET: "Set and number", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
@@ -23,7 +24,7 @@ const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 export class LorcanaDb {
   constructor(json, prices = null) {
     this.base = json.img || "";
-    this.sets = json.sets.map(([code, name, date]) => ({ code, name, date }));
+    this.sets = json.sets.map(([code, name, date, total]) => ({ code, name, date, total: total || 0 }));
     this.set = new Map(this.sets.map((s, i) => [s.code, { ...s, order: this.sets.length - i }]));
     this.prices = prices?.p || {}; // Cardmarket trend (euros)
     this.usd = prices?.u || {}; // TCGplayer market price per printing (dollars)
@@ -39,15 +40,15 @@ export class LorcanaDb {
         lname: fold(name), ltype: fold(`${type || ""} ${subtypes.join(" ")}`), ltext: fold(text),
       };
       // a printing has a normal and a foil copy, or one of the two: each is a card you can own
-      const prints = rows.flatMap(([id, set, number, rarity, pic, vers, promo]) => [...(vers || "n")].map((v) => ({
-        key: `${id}~${v}`, id, set, number: String(number || ""), rarity: rarity || "", pic: pic || 0, promo: promo || "", foil: v === "f", version: LOOKS[rarity] || "", card: c, only: (vers || "n").length === 1 })));
+      const prints = rows.flatMap(([id, set, number, rarity, pic, vers, note]) => [...(vers || "n")].map((v) => ({
+        key: `${id}~${v}`, id, set, number: String(number || ""), rarity: rarity || "", pic: pic || 0, note: note || "", foil: v === "f", look: LOOKS[rarity] || "", version: [LOOKS[rarity], note].filter(Boolean).join(" · "), card: c })));
       c.prints = prints;
       for (const p of prints) { this.keyCard.set(p.key, p); rarities.add(p.rarity); }
       if (type) types.add(type);
       if (song) types.add("Song");
       const best = [...prints].sort((x, y) => this.score(y) - this.score(x))[0];
       c.def = best?.key; c.number = best?.number || ""; c.set = best?.set || ""; c.rarity = best?.rarity || "";
-      c.lnum = prints.map((p) => `${p.set}-${p.number} ${p.number}/204 ${p.promo ? `${p.number}/${p.promo}` : ""}`).join(" ").toLowerCase();
+      c.lnum = prints.map((p) => `${p.set}-${p.number} ${p.number}${this.set.get(p.set)?.total ? `/${this.set.get(p.set).total}` : ""} ${fold(p.note)}`).join(" ").toLowerCase();
       return c;
     });
     this.types = [...TYPES.filter((t) => types.has(t)), ...[...types].filter((t) => !TYPES.includes(t)).sort()];
@@ -188,7 +189,7 @@ function index(db) {
     names.set(plainName(c.name), c);
     // "Stitch" alone can't name one card when several share it
     bases.set(plainName(c.base), bases.has(plainName(c.base)) ? null : c);
-    for (const p of c.prints) { add(`${p.set}|${p.number.toLowerCase()}`, p); if (p.promo) add(`${p.promo.toLowerCase()}|${p.number.toLowerCase()}`, p); }
+    for (const p of c.prints) { add(`${p.set}|${p.number.toLowerCase()}`, p); const m = /^(\d+)\/([A-Z]+\d*)$/.exec(p.number); if (m) add(`${m[2].toLowerCase()}|${m[1]}`, p); }
   }
   return (db._idx = { names, nums, bases });
 }
@@ -204,16 +205,17 @@ export function findCard(db, name) {
 }
 const isFoil = (v) => /foil|holo/i.test(v) && !/non-?\s?foil/i.test(v);
 /** The copy an import row means: its own key when the file has one, else the numbered printing, else the named set and look,
- * else the card's regular one; foil when the row says so, or when the printing comes only as foil. */
+ * else the look from any set (lists give a promo its card's set), else the card's regular one; foil when the row says so, or when the printing comes only as foil. */
 function printFor(db, c, set, version, key, number) {
   const p = key && db.printing(key);
   if (p && p.card === c) return p.key;
   const v = String(version || "").toLowerCase(), foil = isFoil(v), look = Object.values(LOOKS).find((l) => v.includes(l.toLowerCase())) || "";
   const code = findSet(db, set), numbered = findPrints(db, set, number).filter((y) => y.card === c);
-  let pool = numbered.length ? numbered : c.prints.filter((y) => (!code || y.set === code) && y.version === look);
+  let pool = numbered.length ? numbered : c.prints.filter((y) => (!code || y.set === code) && y.look === look);
+  if (!pool.length && look) pool = c.prints.filter((y) => y.look === look);
   if (!pool.length) pool = c.prints.filter((y) => !code || y.set === code);
   if (!pool.length) pool = c.prints;
-  const best = [...pool].sort((a, b) => (a.version !== look) - (b.version !== look) || (b.foil === foil) - (a.foil === foil) || db.score(b) - db.score(a))[0];
+  const best = [...pool].sort((a, b) => (a.look !== look) - (b.look !== look) || (a.note !== "") - (b.note !== "") || (b.foil === foil) - (a.foil === foil) || db.score(b) - db.score(a))[0];
   return best.key;
 }
 const VERSION_WORDS = /\s*[([]((?:cold |holo)?foil|non-?foil|normal|enchanted|epic|iconic|promo)[)\]]\s*$/i;
@@ -257,7 +259,7 @@ export function importLorcanaCollection(text, db, parseCsv) {
     const csv = first.includes("\t") && !first.includes(",") ? t.split(/\r?\n/).map((l) => l.split("\t").map((x) => `"${x.replace(/^"|"$/g, "").replace(/"/g, '""')}"`).join(",")).join("\n") : t;
     const rows = parseCsv(csv), head = rows[0].map((h) => h.trim().toLowerCase());
     const col = (...ns) => head.findIndex((h) => ns.includes(h));
-    const ci = { n: col("quantity", "qty", "count", "amount", "owned"), nor: col("normal", "normal quantity"), foi: col("foil", "foil quantity"), name: col("name", "card name", "card"), sub: col("subtitle", "title", "version name"), num: col("number", "card number", "collector number", "code"), set: col("set number", "set code", "set", "set name", "edition", "expansion"), ver: col("version", "variant", "finish"), key: col("id", "card key") };
+    const ci = { n: col("quantity", "qty", "count", "amount", "owned"), nor: col("normal", "normal quantity"), foi: col("foil", "foil quantity"), name: col("name", "card name", "card"), sub: col("subtitle", "title", "version name"), rar: col("rarity"), num: col("number", "card number", "collector number", "code"), set: col("set number", "set code", "set", "set name", "edition", "expansion"), ver: col("version", "variant", "finish"), key: col("id", "card key") };
     if (ci.name < 0 && ci.num < 0) throw new Error("The file needs a name or card number column");
     for (const r of rows.slice(1)) {
       const g = (i) => (i >= 0 ? (r[i] || "").trim() : "");
@@ -270,7 +272,7 @@ export function importLorcanaCollection(text, db, parseCsv) {
       }
       const n = parseInt(r[ci.n], 10);
       if (ci.n >= 0 && n === 0) continue; // a checklist's rows of cards not owned
-      take(Math.max(1, Math.min(999, n || 1)), cardFor(name, g(ci.set), number), name || number, g(ci.set), g(ci.ver), g(ci.key), number);
+      take(Math.max(1, Math.min(999, n || 1)), cardFor(name, g(ci.set), number), name || number, g(ci.set), `${g(ci.ver)} ${Object.values(LOOKS).includes(g(ci.rar)) ? g(ci.rar) : ""}`, g(ci.key), number);
     }
     return out;
   }
@@ -285,10 +287,9 @@ export function importLorcanaCollection(text, db, parseCsv) {
 
 // ---------------------------------------------------------------- legality
 
-const FORMAT_NAMES = { core: "Core", infinity: "Infinity" };
-/** A card's place in a format on a day ("YYYY-MM-DD"): {ok, why}. Dates come from LorcanaJSON. */
+/** A card's place in a format on a day ("YYYY-MM-DD"): {ok, why}. Dates and bans are set in tools/build_lorcana.py. */
 export function legalIn(c, format, day) {
-  const f = c[format], F = FORMAT_NAMES[format];
+  const f = c[format], F = FORMATS[format];
   if (!f) return { ok: false, why: `not legal in ${F}` };
   const [from, until, ban] = f;
   if (ban && ban <= day) return { ok: false, why: `banned in ${F}` };
@@ -301,6 +302,93 @@ export function legalLine(c, day = new Date().toISOString().slice(0, 10)) {
   return s[0].toUpperCase() + s.slice(1);
 }
 
+// ---------------------------------------------------------------- decks
+// At least 60 cards; cards of one or two inks, where a dual-ink card brings both of its inks; at most 4 copies of a full
+// name (any printing), unless the card itself says otherwise. No sideboard. A format decides which cards are allowed.
+export const DECK_MIN = 60, COPIES = 4, MAX_INKS = 2;
+export const FORMATS = { core: "Core", infinity: "Infinity" };
+export const formatOf = (d) => (FORMATS[d?.format] ? d.format : "core");
+/** How many copies a deck may hold: 4, or what the card says (Infinity: any number). */
+export const copyLimit = (c) => (c.copies === 0 ? Infinity : c.copies || COPIES);
+/** The inks of a deck, in the sets' order, from every card in it. */
+export function deckInks(d, db) {
+  const s = new Set();
+  for (const k of Object.keys(d?.cards || {})) for (const i of db.cardOf(k)?.colours || "") s.add(i);
+  return COLOUR_ORDER.filter((i) => s.has(i));
+}
+/** Can this card join a deck of these inks without a third ink? */
+export const fitsInks = (c, inks) => new Set([...inks, ...c.colours]).size <= MAX_INKS;
+function perCard(d, db) {
+  const per = new Map();
+  for (const [k, n] of Object.entries(d?.cards || {})) { const c = db.cardOf(k); if (c) per.set(c, (per.get(c) || 0) + n); }
+  return per;
+}
+export const copiesIn = (d, c, db) => perCard(d, db).get(c) || 0;
+/** Songs are Actions, counted on their own. */
+export const kindOf = (c) => (c.song ? "Song" : c.type);
+export function deckCounts(d, db) {
+  const by = { Character: 0, Action: 0, Song: 0, Item: 0, Location: 0, Other: 0 };
+  let total = 0, inkable = 0;
+  for (const [c, n] of perCard(d, db)) { total += n; if (c.inkwell) inkable += n; by[by[kindOf(c)] != null ? kindOf(c) : "Other"] += n; }
+  return { total, inkable, ...by };
+}
+export function deckIssues(d, db, day = new Date().toISOString().slice(0, 10)) {
+  const out = [], per = perCard(d, db), { total } = deckCounts(d, db), inks = deckInks(d, db), f = formatOf(d);
+  if (total < DECK_MIN) out.push(`The deck has ${total} card${total === 1 ? "" : "s"}; it needs at least ${DECK_MIN}`);
+  if (inks.length > MAX_INKS) out.push(`${inks.length} inks (${inks.map((i) => COLOURS[i]).join(", ")}); a deck has one or two`);
+  for (const [c, n] of per) {
+    if (n > copyLimit(c)) out.push(`${c.name}: ${n} copies, at most ${copyLimit(c)}`);
+    const l = legalIn(c, f, day);
+    if (!l.ok) out.push(`${c.name}: ${l.why}`);
+  }
+  return out;
+}
+export function deckNeeds(d, db, own) {
+  const by = new Map();
+  for (const [k, n] of Object.entries(d?.cards || {})) {
+    const c = db.cardOf(k); if (!c) continue;
+    const y = by.get(c.i) || { c, key: k, n: 0 }; y.n += n; by.set(c.i, y);
+  }
+  return [...by.values()].map((y) => { const o = own.get(y.c.i) || 0; return { ...y, owned: o, missing: Math.max(0, y.n - o) }; });
+}
+/** The card a deck shows itself by: its dearest character by cost, else its dearest card. */
+export function deckFace(d, db) {
+  const cs = Object.keys(d?.cards || {}).map((k) => [k, db.cardOf(k)]).filter(([, c]) => c);
+  return cs.sort((a, b) => (b[1].type === "Character") - (a[1].type === "Character") || (b[1].cost ?? 0) - (a[1].cost ?? 0) || a[1].name.localeCompare(b[1].name))[0]?.[0] || null;
+}
+/** "4 Stitch - Rock Star" lines, which Dreamborn and other deck builders read. */
+export const deckText = (d, db) => [...perCard(d, db)].sort((a, b) => COST(a[0]) - COST(b[0]) || a[0].name.localeCompare(b[0].name)).map(([c, n]) => `${n} ${c.name}`).join("\n");
+/** Reads "4 Stitch - Rock Star" lines, with or without headings, and The Collector's own downloads. */
+export function importLorcanaDeck(text, db, parseCsv = null) {
+  const out = { name: null, format: null, cards: {}, unmatched: [] };
+  const t = String(text || "").trim();
+  if (!t) throw new Error("The list is empty");
+  const csv = parseCsv || (() => { throw new Error("No CSV reader"); });
+  const take = (body) => {
+    if (!body.trim()) return;
+    const r = importLorcanaCollection(body, db, csv);
+    out.unmatched.push(...r.unmatched);
+    for (const [k, n] of Object.entries(r.add)) out.cards[k] = Math.min(99, (out.cards[k] || 0) + n);
+  };
+  const ours = ourList(t);
+  if (ours) {
+    out.name = ours.meta.name ? ours.meta.name.slice(0, 60) : null;
+    out.format = Object.keys(FORMATS).find((f) => FORMATS[f].toLowerCase() === String(ours.meta.format || "").toLowerCase()) || null;
+    for (const [, body] of ourGroups(ours.rows)) take(body);
+    return out;
+  }
+  if (t[0] === "{" || t[0] === "[" || /^(quantity|qty|count|number|name|set number)[,;\t]/i.test(t)) { take(t); return out; }
+  const lines = [];
+  for (const raw of t.split(/\r?\n/)) {
+    const l = raw.trim().replace(/^\/\/\s*/, "").replace(/^#+\s*/, "");
+    if (/^(name|deck name|deck)\s*:/i.test(l)) { out.name = l.split(":").slice(1).join(":").trim().slice(0, 60) || null; continue; }
+    if (/^format\s*:/i.test(l)) { out.format = /infinity/i.test(l) ? "infinity" : "core"; continue; }
+    if (l) lines.push(l);
+  }
+  take(lines.join("\n"));
+  return out;
+}
+
 // ---------------------------------------------------------------- ink marks and symbols
 
 /** One ink drop, in the card's ink; a dual-ink card's drop is split in two. Drawn here, not the publisher's symbol. */
@@ -308,7 +396,7 @@ export function inkMark(inks) {
   const [a, b] = [...(inks || "")].filter((k) => COLOURS[k]), d = "M11 2.2C14.8 6.9 18 10.4 18 14a7 7 0 0 1-14 0C4 10.4 7.2 6.9 11 2.2z";
   return `<svg class="ldrop" viewBox="0 0 22 22" aria-hidden="true" focusable="false">${b ? `<path class="li${a}" d="M11 2.2V21a7 7 0 0 1-7-7C4 10.4 7.2 6.9 11 2.2z"/><path class="li${b}" d="M11 2.2C14.8 6.9 18 10.4 18 14a7 7 0 0 1-7 7z"/>` : `<path class="li${a || "N"}" d="${d}"/>`}<path class="ledge" d="${d}"/></svg>`;
 }
-/** LorcanaJSON writes the cards' symbols as rare Unicode signs many phones can't show: each becomes a small drawing with a name. */
+/** The cards' symbols, where a text has them as rare Unicode signs many phones can't show: each becomes a small drawing with a name. */
 const SYMBOLS = {
   "⟳": ["exert", '<path d="M16.5 7.5A7 7 0 1 0 18 11.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18.6 3.6v5.2h-5.2z" fill="currentColor"/>'],
   "⬡": ["ink", '<path d="M11 1.8l8 4.6v9.2l-8 4.6-8-4.6V6.4z" fill="none" stroke="currentColor" stroke-width="2"/>'],

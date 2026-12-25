@@ -81,7 +81,7 @@ jobs:
           rm -rf /tmp/tcgdex /tmp/tcgdex-en.json
       - name: Build the Cyberpunk card data (TCGplayer via tcgcsv.com, Cardmarket prices)
         run: python3 -I tools/build_cyberpunk.py || { echo "::warning::Cyberpunk data build failed"; mkdir -p cyberpunk; }
-      - name: Build the Lorcana card data (LorcanaJSON, TCGplayer via tcgcsv.com, Cardmarket prices)
+      - name: Build the Lorcana card data (TCGplayer via tcgcsv.com, Cardmarket prices)
         run: python3 -I tools/build_lorcana.py || { echo "::warning::Lorcana data build failed"; mkdir -p lorcana; }
       - name: Fetch the Magic, Sorcery, One Piece and Pokémon logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile

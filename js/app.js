@@ -441,7 +441,7 @@ function treeSet(g, a, id) {
   return /^\d+$/.test(code) ? a.db.set?.get?.(code)?.name || code : code.toUpperCase(); // Sorcery numbers its sets, so its set names read better
 }
 /** Each game's ready-made decks dialog (the same one its start panel opens). */
-const STARTER_KIND = { swu: "swu", mtg: "mWelcome", fab: "fWelcome", sorcery: "soWelcome", onepiece: "opWelcome", pokemon: "pkWelcome", cyberpunk: "cpWelcome" };
+const STARTER_KIND = { swu: "swu", mtg: "mWelcome", fab: "fWelcome", sorcery: "soWelcome", onepiece: "opWelcome", pokemon: "pkWelcome", cyberpunk: "cpWelcome", lorcana: "lcWelcome" };
 const TREE_ACTIONS = {
   /** The empty All my binders popup: open the chosen game with its starter decks, once its data has loaded. */
   treePickGo: async (el) => {
@@ -1068,6 +1068,7 @@ const IMPORT_DIALOGS = {
   sorcery: { deck: ["soDeckImport", "importText", "soDeckRead"], collection: ["soImport", "importText", "soImportPaste"] },
   onepiece: { deck: ["opDeckImport", "importText", "opDeckRead"], collection: ["opImport", "importText", "opImportPaste"] },
   cyberpunk: { deck: ["cpDeckImport", "importText", "cpDeckRead"], collection: ["cpImport", "importText", "cpImportPaste"] },
+  lorcana: { deck: ["lcDeckImport", "importText", "lcDeckRead"], collection: ["lcImport", "importText", "lcImportPaste"] },
   pokemon: { deck: ["pkDeckImport", "importText", "pkDeckRead"], collection: ["pkImport", "importText", "pkImportPaste"] },
 };
 /** Puts the text read from a link into a dialog's list and reads it, as if it had been pasted. */
@@ -2127,6 +2128,7 @@ async function start() {
     S.prefs.oVisual = !!(await store.getPref("oVisual"));
     S.prefs.pkVisual = !!(await store.getPref("pkVisual"));
     S.prefs.cyVisual = !!(await store.getPref("cyVisual"));
+    S.prefs.lcVisual = !!(await store.getPref("lcVisual"));
     S.prefs.treeView = (await store.getPref("treeView")) || "binders";
     store.setPref("litePics", null).catch(() => {}); // lighter pictures no longer carry over to the next visit
     const g = await store.getPref("game"); if (g === "mtg" || g === "fab" || g === "sorcery" || g === "onepiece" || g === "pokemon" || g === "cyberpunk" || g === "lorcana") S.game = g;
