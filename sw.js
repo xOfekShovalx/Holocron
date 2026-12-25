@@ -28,7 +28,7 @@ const SHELL = ["./", "index.html", "css/app.css", "css/opening.css", "js/boot.js
 const DATA = ["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"];
 // What the start needs besides the app itself. The video keeps its name for as long as it stays the same.
 const VIDEO = "media/intro-v5.mp4";
-const START = [VIDEO, ...["swu.png", "mtg.png", "fab.png", "sorcery.png", "onepiece.webp", "pokemon.png", "cyberpunk.webp"].map((f) => "logos/" + f)];
+const START = [VIDEO, ...["swu.png", "mtg.png", "fab.png", "sorcery.png", "onepiece.webp", "pokemon.png", "cyberpunk.webp", "lorcana.svg"].map((f) => "logos/" + f)];
 const isArt = (path) => /^(media|logos|aspects|mana|symbols|opattr)\//.test(path);
 const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, ART, SAVED]);
 // Saved copies are always looked up by exact address in the one cache they belong to. caches.match() waits for every cache, and
