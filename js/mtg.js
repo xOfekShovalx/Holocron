@@ -1,7 +1,7 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { filterByPrice, priceLimits, priceRow, unpricedNote } from "./price-filter.js";
+import { priceOrder, sortByPrice, sortRow } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -24,7 +24,7 @@ export function install(x) {
   /** One row of W U B R G C circles; pick several to find multicolour cards (the card's colours must be exactly the ones picked). */
   const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}"><img src="mana/${k}.svg" alt=""><span class="mk">${k}</span></button>`).join("")}</div>`;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", colors: new Set(), type: "", format: "", owned: false, hi: "", lo: "", limit: 60 });
+  const newCards = () => ({ q: "", colors: new Set(), type: "", format: "", owned: false, sort: "", limit: 60 });
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   // ---------------------------------------------------------- data
@@ -159,16 +159,17 @@ export function install(x) {
 
   // ---------------------------------------------------------- cards tab
 
-  let pricesAsked = false, pricesFailed = null; // pricesFailed: the limits typed when the download failed; typing others tries again
-  /** The price filter needs every card's price, which the set files would bring only a set at a time: one list has them all, loaded
-   * the first time a limit is set. true: ready (or not needed), false: on its way, "failed": it couldn't load. */
+  let pricesAsked = false, pricesFailed = false;
+  /** A price order needs every card's price, which the set files would bring only a set at a time: one list has them all, loaded
+   * the first time a price order is picked. true: ready (or not needed), false: on its way, "failed": it couldn't load (going back
+   * to the default order and picking a price order again tries again). */
   function pricesFor(f) {
-    if (!priceLimits(f, S.prefs.priceSrc) || M.db.defPrices) return true;
-    const typed = `${f.hi}|${f.lo}`;
-    if (pricesFailed === typed) return "failed";
+    if (M.db.defPrices) return true;
+    if (!priceOrder(f, S.prefs.priceSrc)) { pricesFailed = false; return true; }
+    if (pricesFailed) return "failed";
     if (!pricesAsked) {
       pricesAsked = true;
-      fetchJson("mtg/prices.json").then((p) => { M.db.setDefPrices(p); pricesFailed = null; }, () => { pricesFailed = `${M.cards.hi}|${M.cards.lo}`; })
+      fetchJson("mtg/prices.json").then((p) => { M.db.setDefPrices(p); }, () => { pricesFailed = true; })
         .finally(() => { pricesAsked = false; x.rerenderKeepFocus(); });
     }
     return false;
@@ -186,11 +187,11 @@ export function install(x) {
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
     const priced = pricesFor(f);
-    // a price limit lists the most expensive cards first
-    const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => M.db.defPrice(c));
+    // a price order from the Sort menu goes over all of the above, once every price is here
+    const byPrice = priced === true ? sortByPrice(list, f, S.prefs.priceSrc, (c) => M.db.defPrice(c)) : { on: false, list };
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    if (S.prefs.prices && !byPrice.on) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files; with a limit set, the list of default prices has them
+    if (S.prefs.prices && !byPrice.on) need(shown.map((c) => c.def || c.keys[0])); // prices are in the set files; in price order, the list of default prices has them
     return `${x.startPanel(M.user, "mWelcome")}<div class="filters">
         <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or set 123"))}" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">${searchInMenu(f.in, "mIn")}</div>
         ${colourFilter([...f.colors], "mColor", "mt6")}
@@ -200,13 +201,14 @@ export function install(x) {
             <option value="commander-cmd" ${f.format === "commander-cmd" ? "selected" : ""}>Can be a commander</option>
             ${M.db.formats.map((k) => `<option value="${k}" ${f.format === k ? "selected" : ""}>Legal in ${esc(FORMAT_NAMES[k] || k)}</option>`).join("")}</select>
         </div>
-        ${priceRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="mOwned">Owned only</button><span class="muted grow">${!priced ? "Loading prices…" : priced === "failed" ? "Prices couldn't load" : plural(list.length, "card") + unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
+        ${sortRow(f, S.prefs.priceSrc)}
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="mOwned">Owned only</button><span class="muted grow">${!priced ? "Loading prices…" : priced === "failed" ? "Prices couldn't load" : plural(list.length, "card")}</span>${priceSwitch()}</div>
+        ${priced === "failed" ? `<p class="small muted m4">Check your connection, then choose "Sort: default" and the price order again.</p>` : ""}
       </div>
       <div class="grid">${shown.map((c) => {
         const n = own.get(c.i);
         return `<div class="tile" data-act="mOpen" data-c="${c.i}"><div class="rel">${img(c.img, c.name)}${S.prefs.prices ? priceBadge(priceTag(...M.db.defPrice(c))) : ""}</div><div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">${!priced ? "Loading prices…" : priced === "failed" ? "The Magic prices couldn't load. Check your connection, then type the price again." : "No cards match."}</p>`}</div>
+      }).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="mMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }

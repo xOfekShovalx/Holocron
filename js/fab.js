@@ -1,7 +1,7 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
+import { sortByPrice, sortRow } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -21,7 +21,7 @@ export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or e
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", pitch: [], cls: "", type: "", owned: false, hi: "", lo: "", limit: 60 });
+  const newCards = () => ({ q: "", pitch: [], cls: "", type: "", owned: false, sort: "", limit: 60 });
   const F = (S.f = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of pitch circles (red, yellow, blue, and none for heroes and equipment); several can be picked. */
@@ -140,8 +140,8 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
-    // a price limit lists the most expensive cards first
-    const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => F.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above
+    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => F.db.price(c.def));
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(F.user, "fWelcome")}<div class="filters">
@@ -151,8 +151,8 @@ export function install(x) {
           <select data-change="fClass" aria-label="Class"><option value="">All classes</option>${F.db.classes.map((k) => `<option ${f.cls === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
           <select data-change="fType" aria-label="Type"><option value="">All types</option>${Object.keys(TYPES).map((k) => `<option ${f.type === k ? "selected" : ""}>${k}</option>`).join("")}</select>
         </div>
-        ${priceRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="fOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
+        ${sortRow(f, S.prefs.priceSrc)}
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="fOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
       </div>
       <div class="grid">${shown.map((c) => {
         const n = own.get(c.i);

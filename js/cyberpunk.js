@@ -1,7 +1,7 @@
 // The Collector: the Cyberpunk TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Cyberpunk-specific lives here and in cyberpunk-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
+import { sortByPrice, sortRow } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -21,7 +21,7 @@ const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="n
 export function install(x) {
   const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", owned: false, hi: "", lo: "", limit: 60 });
+  const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", owned: false, sort: "", limit: 60 });
   const C = (S.cy = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of colour marks; several can be picked, and a card of any of them shows. */
@@ -138,8 +138,8 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q || c.number.toLowerCase() === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((y) => y[4]);
     }
-    // a price limit lists the most expensive cards first
-    const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => C.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above
+    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => C.db.price(c.def));
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(C.user, "cpWelcome")}<div class="filters">
@@ -150,8 +150,8 @@ export function install(x) {
           <select data-change="cpRarity" aria-label="Rarity"><option value="">All rarities</option>${C.db.rarities.map((k) => `<option value="${esc(k)}" ${f.rarity === k ? "selected" : ""}>${esc(RARITY_NAMES[k] ? `${RARITY_NAMES[k]} (${k})` : k)}</option>`).join("")}</select>
         </div>
         <div class="row mt6"><select data-change="cpSet" aria-label="Set"><option value="">All sets</option>${C.db.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
-        ${priceRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cpOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
+        ${sortRow(f, S.prefs.priceSrc)}
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cpOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
       </div>
       <div class="grid">${shown.map((c, i) => {
         const n = own.get(c.i);

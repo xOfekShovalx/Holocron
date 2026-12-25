@@ -11,7 +11,7 @@ import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
-import { filterByPrice, priceRow, unpricedNote } from "./price-filter.js";
+import { sortByPrice, sortRow } from "./price-sort.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
@@ -45,7 +45,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
 // a fresh Star Wars Cards-tab search and filters and deck list search (switching games starts from these)
-function newSwuCards() { return { q: "", set: "", cols: [], type: "", owned: false, hi: "", lo: "", limit: 60 }; }
+function newSwuCards() { return { q: "", set: "", cols: [], type: "", owned: false, sort: "", limit: 60 }; }
 function newSwuDecks() { return { q: "", aspects: new Set(), status: null, filters: false }; }
 const S = {
   db: null, user: { binders: [], decks: [] }, needsSetup: false,
@@ -598,8 +598,8 @@ function tabCards() {
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
   // with aspect circles on: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
-  // with a price limit: the most expensive first instead
-  const byPrice = filterByPrice(list, f, S.prefs.priceSrc, (c) => [S.db.eur(c), swuUsd(c)]);
+  // with a price order from the Sort menu: that order instead
+  const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => [S.db.eur(c), swuUsd(c)]);
   list = byPrice.list;
   const side = f.cols.length > 0 && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -611,8 +611,8 @@ function tabCards() {
         <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
       </div>
       ${aspectFilter(f.cols, "cardsCol", true)}
-      ${priceRow(f, S.prefs.priceSrc)}
-      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}${unpricedNote(byPrice, S.prefs.priceSrc)}</span>${priceSwitch()}</div>
+      ${sortRow(f, S.prefs.priceSrc)}
+      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
     </div>
     <div class="grid">${shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
@@ -1302,7 +1302,7 @@ const A = {
 
   // cards
   // the price row is the same in every game, so its handlers are too
-  cardsClear: () => { if (side()) side().clearCards(); else S.cards = newSwuCards(); render(); },
+  cardsClear: () => { const { sort } = cardFilters(); if (side()) side().clearCards(); else S.cards = newSwuCards(); cardFilters().sort = sort; render(); },
   cardsOwned: () => { S.cards.owned = !S.cards.owned; S.cards.limit = 60; render(); },
   cardsMore: () => { S.cards.limit += 120; render(); },
   openCard: (el) => {
@@ -1560,8 +1560,6 @@ const INPUT = {
     const r = document.querySelector('#modal [name="impb"][data-id="new"]'); if (r) r.checked = true;
     const note = $("#impNote"), html = importNote(m, m.binders); if (note && note.innerHTML !== html) note.innerHTML = html;
   },
-  cardsHi: (v) => { const f = cardFilters(); f.hi = v; f.limit = 60; rerenderKeepFocus(); },
-  cardsLo: (v) => { const f = cardFilters(); f.lo = v; f.limit = 60; rerenderKeepFocus(); },
   cardsQ: (v) => { S.cards.q = v; S.cards.limit = 60; rerenderKeepFocus(); },
   decksQ: (v) => { S.decks.q = v; rerenderKeepFocus(); },
   binderQ: (v) => { S.view.q = v; rerenderKeepFocus(); },
@@ -1575,6 +1573,7 @@ const INPUT = {
   },
 };
 const CHANGE = {
+  cardsSort: (v) => { const f = cardFilters(); f.sort = v; f.limit = 60; render(); },
   cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
   cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
   cardsIn: (v) => { S.cards.in = v; S.cards.limit = 60; render(); },

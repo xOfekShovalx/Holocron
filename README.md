@@ -83,12 +83,12 @@ an atlas of at least 30 sites, with up to 4 copies of an Ordinary card, 3 Except
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited.
 
-## Price filter on the Cards screen
+## Price order on the Cards screen
 
-Every game has a highest and a lowest price above "Owned only" (`js/price-filter.js`). It uses the price on a card's tile in the
-picked source; with a limit set, cards are listed most expensive first, and cards without a price in that source are left out and
-counted. With prices off it does nothing. "Clear filters" and switching games empty it. Magic's prices are split over its set files, so
-`tools/build_mtg.py` also writes `mtg/prices.json` (one price per card), downloaded the first time someone sets a limit.
+Every game has a Sort menu above "Owned only" (`js/price-sort.js`): default, price high to low, price low to high. It uses the price on
+a card's tile in the picked source, works together with every filter, and puts cards without a price in that source at the end. With
+prices off it is hidden and does nothing. "Clear filters" keeps the order; switching games resets it. Magic's prices are split over its
+set files, so `tools/build_mtg.py` also writes `mtg/prices.json` (one price per card), downloaded the first time a price order is picked.
 
 ## Card data downloads
 
