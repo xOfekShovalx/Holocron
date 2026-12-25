@@ -96,14 +96,17 @@ export class MtgDb {
     if (finish === "e") return [null, p.usdEtched];
     return [p.eur, p.usd];
   }
-  /** The daily build's list of every card's price: { default key: [eur, usd] }. */
-  setDefPrices(json) { this.defPrices = json?.p && typeof json.p === "object" ? json.p : {}; }
-  /** [eur, usd] of the printing a card's tile shows: from its set file once loaded, else from the list above. */
-  defPrice(c) {
-    const key = c.def || c.keys[0];
-    if (this.rows.has(parseSlot(key).set)) return this.price(key);
-    const p = this.defPrices && Object.hasOwn(this.defPrices, key) ? this.defPrices[key] : null;
-    return p ? [p[0] ?? null, p[1] ?? null] : [null, null];
+  /** The daily build's list of every version's price: { set: { number: [finishes, eur, usd, eur foil, usd foil, usd etched] } }. */
+  setVerPrices(json) { this.verPrices = json?.v && typeof json.v === "object" ? json.v : {}; }
+  /** Every printing and finish of every card, by card name, with its price from the list above: [{ c, k: slot id, p: [eur, usd] }]. */
+  allVersions() {
+    const out = [], own = Object.hasOwn;
+    for (const c of this.byName) for (const key of c.keys) {
+      const at = key.indexOf(":"), set = key.slice(0, at), num = key.slice(at + 1), rows = this.verPrices && own(this.verPrices, set) ? this.verPrices[set] : null;
+      const [fins = "n", eur = null, usd = null, eurFoil = null, usdFoil = null, usdEtched = null] = rows && own(rows, num) ? rows[num] : [];
+      for (const x of fins) out.push({ c, k: slotId(key, x), p: x === "f" ? [eurFoil, usdFoil] : x === "e" ? [null, usdEtched] : [eur, usd] });
+    }
+    return out;
   }
   /** Printings of a card, newest set first. */
   printingKeys(c) {

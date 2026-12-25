@@ -85,10 +85,12 @@ Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. 
 
 ## Price order on the Cards screen
 
-Every game has a Sort menu above "Owned only" (`js/price-sort.js`): default, price high to low, price low to high. It uses the price on
-a card's tile in the picked source, works together with every filter, and puts cards without a price in that source at the end. With
-prices off it is hidden and does nothing. "Clear filters" keeps the order; switching games resets it. Magic's prices are split over its
-set files, so `tools/build_mtg.py` also writes `mtg/prices.json` (one price per card), downloaded the first time a price order is picked.
+Every game has a Sort menu above "Owned only" (`js/price-sort.js`): default, price high to low, price low to high. In a price order
+every version of a card (printing and finish) is its own tile with its own picture and price, and tapping it opens that version. It goes
+by the picked source and works together with every filter: a set or rarity keeps only the versions from it, "Owned only" only the
+versions owned. Versions without a price in that source go to the end. With prices off the menu is hidden and does nothing. "Clear
+filters" keeps the order; switching games resets it. Magic's prices are split over its set files, so `tools/build_mtg.py` also writes
+`mtg/version-prices.json` (every printing's prices), downloaded the first time a price order is picked.
 
 ## Card data downloads
 

@@ -81,6 +81,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .grid .tile{cursor:pointer}
 .grid .gstart{grid-column-start:1} /* Cards tab while filtering: the rest starts a fresh row after Star Wars leaders and bases or Sorcery sites */
 .tile .nm{font-size:12px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .vline{margin-top:0;color:var(--ink)}
 .filters{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0;transition:transform .2s ease}
 body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
 /* compact filter controls so the cards get more of the screen */

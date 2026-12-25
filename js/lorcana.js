@@ -1,7 +1,7 @@
 // The Collector: the Disney Lorcana TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Lorcana-specific lives here and in lorcana-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { sortByPrice, sortRow } from "./price-sort.js";
+import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -140,8 +140,11 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q || c.number.toLowerCase() === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), byCost ? costKey(c) : 0, i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((y) => y[3]);
     }
-    // a price order from the Sort menu goes over all of the above
-    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => C.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above, and lists every version of these cards
+    const hit = new Set(list), have = ownedMap(C.user);
+    const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: C.db, all: () => C.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: C.db.price(pr.key) }))),
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && (!f.set || pr.set === f.set) && (!f.rarity || pr.rarity === f.rarity) });
+    const verTile = ({ c, k, pr }) => versionTile({ act: "lcOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || RARITY_NAMES[pr.rarity] || pr.rarity, pr.foil ? "Foil" : "", pr.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(C.user, "lcWelcome")}<div class="filters">
@@ -153,12 +156,12 @@ export function install(x) {
         </div>
         <div class="row mt6"><select data-change="lcSet" aria-label="Set"><option value="">All sets</option>${C.db.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
         ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="lcOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="lcOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
       </div>
-      <div class="grid">${shown.map((c) => {
+      <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
         const n = own.get(c.i);
         return `<div class="tile" data-act="lcOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="lcMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }

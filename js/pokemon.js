@@ -1,7 +1,7 @@
 // The Collector: the Pokémon TCG side (cards, binders, decks, shopping list, import and export, backups).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { sortByPrice, sortRow } from "./price-sort.js";
+import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -149,8 +149,11 @@ export function install(x) {
       const rank = (c) => (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((y) => y[2]);
     } else list = [...list].reverse();
-    // a price order from the Sort menu goes over all of the above
-    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => P.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above, and lists every version of these cards
+    const hit = new Set(list), have = ownedMap(P.user);
+    const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: P.db, all: () => P.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: P.db.price(pr.key) }))),
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && (!f.set || pr.set === f.set) && (!f.rarity || pr.rarity === f.rarity) && (!f.mark || pr.mark === f.mark) });
+    const verTile = ({ c, k, pr }) => versionTile({ act: "pkOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version, setNum(pr), setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     const series = [];
@@ -169,13 +172,13 @@ export function install(x) {
         </div>
         <div class="row mt6"><select data-change="pkSet" aria-label="Set"><option value="">All sets</option>${series.map((g) => `<optgroup label="${esc(serieName(g.serie))}">${g.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}${s.date ? ` (${esc(s.date.slice(0, 4))})` : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>
         ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="pkOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="pkOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
         ${textWait ? `<p class="small muted m4">Attack and ability text is still downloading; names and set numbers already work.</p>` : ""}
       </div>
-      <div class="grid">${shown.map((c) => {
+      <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
         const n = own.get(c.i);
         return `<div class="tile" data-act="pkOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="pkMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }

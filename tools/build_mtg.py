@@ -105,15 +105,15 @@ def default_score(c):
     )
 
 
-def default_prices(cards, per_set):
-    """{default key: [eur, usd]} (regular finish) for every card that has a price."""
-    rows = {f"{code}:{r[0]}": r for code, rs in per_set.items() for r in rs}
+def version_prices(per_set):
+    """{set: {number: [finishes, eur, usd, eur foil, usd foil, usd etched]}} for every printing, empty ends left off."""
     out = {}
-    for c in cards:
-        key = c[11] or c[9][0]
-        eur, usd = rows[key][7], rows[key][4]
-        if eur is not None or usd is not None:
-            out[key] = [eur, usd]
+    for code, rows in per_set.items():
+        for r in rows:
+            row = [r[3], r[7], r[4], r[8], r[5], r[6]]
+            while row[-1] is None:
+                row.pop()
+            out.setdefault(code, {})[r[0]] = row
     return out
 
 
@@ -189,7 +189,7 @@ def main(src=None):
         dump(f"sets/{code}.json", sorted(rows, key=num_key))
     dump("sets.json", sorted(sets.values(), key=lambda s: s[2], reverse=True))
     dump("cards.json", {"formats": FORMATS, "cards": cards})
-    dump("prices.json", {"p": default_prices(cards, per_set)})
+    dump("version-prices.json", {"v": version_prices(per_set)})
     shutil.rmtree(OUT, ignore_errors=True)
     os.replace(tmp, OUT)
     print(f"MTG: {len(cards)} cards, {sum(len(v) for v in per_set.values())} printings, {len(sets)} sets")

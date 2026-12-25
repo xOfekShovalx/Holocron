@@ -11,7 +11,7 @@ import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
-import { sortByPrice, sortRow } from "./price-sort.js";
+import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
@@ -598,8 +598,11 @@ function tabCards() {
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
   // with aspect circles on: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
-  // with a price order from the Sort menu: that order instead
-  const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => [S.db.eur(c), swuUsd(c)]);
+  // with a price order from the Sort menu: every version of these cards in that order instead
+  const any = { ...f, owned: false };
+  const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: S.db, all: () => S.db.cards.map((c) => ({ c, k: c.id, p: [S.db.eur(c), swuUsd(c)] })),
+    keep: ({ c, k }) => (!f.owned || o[k]) && cardMatches(c, any, o) });
+  const verTile = ({ c, k }) => versionTile({ act: "openCard", id: k, pic: cardImg(c, { effects: false }), badge: priceBadge(swuPrice(c)), name: c.fullName, own: o[k], line: [c.variant, `${c.set} ${c.number}`] });
   list = byPrice.list;
   const side = f.cols.length > 0 && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -612,13 +615,13 @@ function tabCards() {
       </div>
       ${aspectFilter(f.cols, "cardsCol", true)}
       ${sortRow(f, S.prefs.priceSrc)}
-      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
     </div>
-    <div class="grid">${shownList.map((c, i) => {
+    <div class="grid">${(byPrice.on ? shownList.map(verTile) : shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
       const first = side && i > 0 && c.landscape !== shownList[i - 1].landscape; // the rest starts a fresh row after leaders and bases
       return `<div class="tile ${first ? "gstart" : ""}" data-act="openCard" data-id="${esc(c.id)}"><div class="rel">${cardImg(c, { effects: false })}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-    }).join("")}</div>
+    })).join("")}</div>
     ${list.length > f.limit ? `<button class="btn sec more" data-act="cardsMore">Show more (${list.length - f.limit} left)</button>` : ""}`;
 }
 

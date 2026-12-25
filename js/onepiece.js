@@ -1,7 +1,7 @@
 // The Collector: the One Piece Card Game side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything One Piece-specific lives here and in onepiece-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { sortByPrice, sortRow } from "./price-sort.js";
+import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -140,8 +140,11 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q || c.lnum === q ? 0 : c.lname.startsWith(q) || c.lnum.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((y) => y[4]);
     }
-    // a price order from the Sort menu goes over all of the above
-    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => O.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above, and lists every version of these cards
+    const hit = new Set(list), have = ownedMap(O.user);
+    const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: O.db, all: () => O.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: O.db.price(pr.key) }))),
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && (!f.set || pr.set === f.set) && (!f.rarity || pr.rarity === f.rarity) });
+    const verTile = ({ c, k, pr }) => versionTile({ act: "opOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || "Regular", pr.foil ? "Foil" : "", c.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(O.user, "opWelcome")}<div class="filters">
@@ -154,13 +157,13 @@ export function install(x) {
         </div>
         <div class="row mt6"><select data-change="opSet" aria-label="Set"><option value="">All sets</option>${O.db.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
         ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="opOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="opOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
       </div>
-      <div class="grid">${shown.map((c, i) => {
+      <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
         const n = own.get(c.i);
         const first = byCost && !byPrice.on && i > 0 && !c.leader && shown[i - 1].leader; // the rest starts a fresh row after the leaders
         return `<div class="tile ${first ? "gstart" : ""}" data-act="opOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="opMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }

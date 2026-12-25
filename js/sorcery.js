@@ -1,7 +1,7 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { sortByPrice, sortRow } from "./price-sort.js";
+import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -146,8 +146,11 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
-    // a price order from the Sort menu goes over all of the above
-    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => R.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above, and lists every version of these cards
+    const hit = new Set(list), have = ownedMap(R.user);
+    const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: R.db, all: () => R.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: R.db.price(pr.key) }))),
+      keep: ({ c, k }) => hit.has(c) && (!f.owned || have[k]) });
+    const verTile = ({ c, k, pr }) => versionTile({ act: "soOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [FINISH[pr.finish], pr.product, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(R.user, "soWelcome")}<div class="filters">
@@ -158,13 +161,13 @@ export function install(x) {
           <select data-change="soRarity" aria-label="Rarity"><option value="">All rarities</option>${RARITIES.map((k) => `<option ${f.rarity === k ? "selected" : ""}>${k}</option>`).join("")}</select>
         </div>
         ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
       </div>
-      <div class="grid">${shown.map((c, i) => {
+      <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
         const n = own.get(c.i);
         const first = byCost && !byPrice.on && i > 0 && !c.site && shown[i - 1].site; // the rest starts a fresh row after the sites
         return `<div class="tile ${first ? "gstart" : ""}" data-act="soOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="soMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }

@@ -1,22 +1,41 @@
 // The Collector: the Cards screen's price order (high to low, low to high), the same in all eight games.
-// It goes by the price on a card's tile, in the picked source only (Cardmarket euros or TCGplayer dollars), and works together
-// with every filter. A card without a price in that source goes to the end, in both directions.
+// In a price order every version (printing and finish) of a card is its own tile, so an expensive special version is never hidden
+// behind its card's cheap one. It goes by that version's price in the picked source only (Cardmarket euros or TCGplayer dollars)
+// and works together with every filter. A version without a price in that source goes to the end, in both directions.
 
 /** The order in use, "high" or "low", or null: the default order, or prices are off. */
 export function priceOrder(f, src) {
   return (src === "cm" || src === "tcg") && (f.sort === "high" || f.sort === "low") ? f.sort : null;
 }
 
-/** The list in price order (cards at the same price keep their order). priceOf(card) -> [eur, usd]. on: a price order is in use;
- * without one the list comes back as it was. */
-export function sortByPrice(list, f, src, priceOf) {
-  const order = priceOrder(f, src);
-  if (!order) return { on: false, list };
-  const at = src === "tcg" ? 1 : 0, priced = [], rest = [];
-  for (const c of list) { const p = priceOf(c)[at]; if (p == null) rest.push(c); else priced.push([p, c]); }
-  priced.sort(order === "high" ? (a, b) => b[0] - a[0] : (a, b) => a[0] - b[0]);
-  return { on: true, list: priced.map((x) => x[1]).concat(rest) };
+/** A game's versions in price order; versions at the same price keep their order. Each is { c: card, k: id, p: [eur, usd], .. }. */
+export function sortVersions(all, order, src) {
+  const at = src === "tcg" ? 1 : 0, priced = all.filter((v) => v.p[at] != null);
+  priced.sort(order === "high" ? (a, b) => b.p[at] - a.p[at] : (a, b) => a.p[at] - b.p[at]);
+  return priced.concat(all.filter((v) => v.p[at] == null));
 }
+
+const sorted = new WeakMap(); // game data -> its last sorted list: sorting (Magic has over 100,000) happens once, not on every redraw
+/**
+ * What a Cards screen lists. In a price order: { on: true, list: versions }, from all() (the game's every version, read once per db
+ * and token), kept when keep(version) says so. Otherwise { on: false, list: cards } as they came.
+ */
+export function listByPrice(cards, f, src, { db, token = null, all, keep }) {
+  const order = priceOrder(f, src);
+  if (!order) return { on: false, list: cards };
+  let m = sorted.get(db);
+  if (!m || m.token !== token) sorted.set(db, m = { token, all: all(), key: "", list: null });
+  const key = `${src}:${order}`;
+  if (m.key !== key) { m.key = key; m.list = sortVersions(m.all, order, src); }
+  return { on: true, list: m.list.filter(keep) };
+}
+
+/** One version's tile: its own picture and price, the card's name, and a line saying which version it is. The name and line are
+ * plain text; pic, badge and marks are ready-made HTML. */
+export function versionTile({ act, id, pic, badge, name, marks = "", line, own }) {
+  return `<div class="tile" data-act="${act}" data-id="${escHtml(id)}"><div class="rel">${pic}${badge}</div><div class="nm">${escHtml(name)}${marks}</div><div class="nm vline">${own ? `<span class="ok">own ${own}</span> · ` : ""}${escHtml(line.filter(Boolean).join(" · "))}</div></div>`;
+}
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /** Whether any search or filter is set on a Cards screen. The order is not a filter: "Clear filters" leaves it as it is. */
 export function anyFilter(f) {

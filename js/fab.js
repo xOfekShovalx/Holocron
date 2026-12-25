@@ -1,7 +1,7 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { sortByPrice, sortRow } from "./price-sort.js";
+import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -140,8 +140,11 @@ export function install(x) {
       const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
       list = list.map((c, i) => [rank(c), ...(byCost ? costKey(c) : [0, 0]), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]);
     }
-    // a price order from the Sort menu goes over all of the above
-    const byPrice = sortByPrice(list, f, S.prefs.priceSrc, (c) => F.db.price(c.def));
+    // a price order from the Sort menu goes over all of the above, and lists every version of these cards
+    const hit = new Set(list), have = ownedMap(F.user);
+    const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: F.db, all: () => F.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: F.db.price(pr.key) }))),
+      keep: ({ c, k }) => hit.has(c) && (!f.owned || have[k]) });
+    const verTile = ({ c, k, pr }) => versionTile({ act: "fOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dot(c), own: have[k], line: [versionLabel(k) || FOILS.S, pr.id] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     return `${x.startPanel(F.user, "fWelcome")}<div class="filters">
@@ -152,12 +155,12 @@ export function install(x) {
           <select data-change="fType" aria-label="Type"><option value="">All types</option>${Object.keys(TYPES).map((k) => `<option ${f.type === k ? "selected" : ""}>${k}</option>`).join("")}</select>
         </div>
         ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="fOwned">Owned only</button><span class="muted grow">${plural(list.length, "card")}</span>${priceSwitch()}</div>
+        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="fOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
       </div>
-      <div class="grid">${shown.map((c) => {
+      <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
         const n = own.get(c.i);
         return `<div class="tile" data-act="fOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dot(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="fMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
