@@ -253,3 +253,8 @@ test("Cardmarket: a foil sold as its own product, and names spelled a little dif
   const old = cmMatch(cards, products, new Map([[10, { trend: 0.4, trendFoil: 0.5 }], [30, { trend: 0.09 }]]));
   assert.equal(old.get("F").productId, 10);
 });
+
+test("pictures: a foil number drops its F, a Finalist prize number (2-F) keeps it", () => {
+  const img = (s, n) => makeCard({ s, n, nm: "X" }).image.split("/").slice(-2).join("/");
+  assert.deepEqual([img("SOR", "059F"), img("SOR", "059"), img("SHDPQ", "2-F"), img("SHDPQ", "2-C")], ["SOR/059.png", "SOR/059.png", "SHDPQ/2-F.png", "SHDPQ/2-C.png"]);
+});

@@ -25,11 +25,11 @@ export function makeCard(c) {
   card.foil = card.variant.includes("Foil") || card.variant === "Showcase" || card.variant.includes("Serialized");
   card.landscape = card.type === "Leader" || card.type === "Base";
   // the other side of a double-sided card (a leader's deployed unit side), portrait
-  card.backImage = card.doubleSided ? `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/F$/, "")}-b.png` : null;
+  card.backImage = card.doubleSided ? `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/(\d)F$/, "$1")}-b.png` : null;
   card.backText = c.btx || null;
-  // foil versions ("059F") use the picture of the same card without the F; the app draws the foil on top
+  // foil versions ("059F") use the picture of the same card without the F; the app draws the foil on top ("2-F" is a Finalist prize card, not a foil)
   card.image = c.img && c.img.startsWith("https://cdn.svc.asmodee.net/") ? c.img // printings only the official database has
-    : `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/F$/, "")}.png`;
+    : `https://cdn.swu-db.com/images/cards/${card.set}/${card.number.replace(/(\d)F$/, "$1")}.png`;
   card.usdPrice = card.usd ?? card.usdFoil;
   if (ASPECT_FIXES[card.identity]) card.aspects = ASPECT_FIXES[card.identity];
   return card;
