@@ -83,7 +83,7 @@ jobs:
         run: python3 -I tools/build_cyberpunk.py || { echo "::warning::Cyberpunk data build failed"; mkdir -p cyberpunk; }
       - name: Build the Lorcana card data (TCGplayer via tcgcsv.com, Cardmarket prices)
         run: python3 -I tools/build_lorcana.py || { echo "::warning::Lorcana data build failed"; mkdir -p lorcana; }
-      - name: Fetch the Magic, Sorcery, One Piece and Pokémon logos from their publishers' sites
+      - name: Fetch the Magic, Sorcery, One Piece, Pokémon and Cyberpunk logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile
         # shows the game's written name
         run: |
@@ -94,6 +94,8 @@ jobs:
           curl -sfL --max-time 60 -o logos/onepiece.webp "https://en.onepiece-cardgame.com/renewal/images/common/pc/footer_illust_logo.webp" || echo "::warning::One Piece logo not fetched"
           # the Pokémon Trading Card Game logo from the official site's header
           curl -sfL --max-time 60 -o logos/pokemon.png "https://tcg.pokemon.com/assets/img/global/logos/en-us/tcg-logo-2x.png" || echo "::warning::Pokémon logo not fetched"
+          # the yellow Cyberpunk TCG logo WeirdCo offers on cyberpunktcg.com/marketing-materials, at a smaller size
+          curl -sfL --max-time 60 -o logos/cyberpunk.webp "https://images.ctfassets.net/udihssg1zwbu/5KTiget89mqjwgAhzNDhCR/27ecb391191afecdcda8e9c7857d9064/-WEBP-Cyberpunk_TCG_Logo_Full_Yellow.webp?w=1200&fm=webp" || echo "::warning::Cyberpunk logo not fetched"
       - name: Fetch the Star Wars aspect icons from the game's brand assets page
         # official icons from starwarsunlimited.com/brand-assets, made small for the app; a failure here only means
         # the app shows coloured dots in their place

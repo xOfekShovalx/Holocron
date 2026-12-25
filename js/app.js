@@ -77,8 +77,8 @@ const HOME_GAMES = [
   { g: "lorcana", name: "Lorcana", sub: "Trading Card Game", key: "lorcana-user", pic: "https://tcgplayer-cdn.tcgplayer.com/product/492708_in_1000x1000.jpg", alt: "Stitch - Rock Star" },
 ];
 const HOME_ON = true;
-/** Each game's logo file in logos/ (One Piece's comes from Bandai as a WebP picture). */
-const logoSrc = (g) => `logos/${g}.${g === "onepiece" ? "webp" : "png"}`;
+/** Each game's logo file in logos/ (One Piece's and Cyberpunk's come from their publishers as WebP pictures). */
+const logoSrc = (g) => `logos/${g}.${g === "onepiece" || g === "cyberpunk" ? "webp" : "png"}`;
 const GAME_COLOURS = { swu: "#0b1220", mtg: "#1a120c", fab: "#160d0e", sorcery: "#14110b", onepiece: "#0e1420", pokemon: "#0f1a33", cyberpunk: "#0d0d10", lorcana: "#160b2e" };
 const owned = () => ownedMap(S.user);
 const ownedOfIdentity = (c, o = owned()) => S.db.printings(c).reduce((a, p) => a + (o[p.id] || 0), 0);
