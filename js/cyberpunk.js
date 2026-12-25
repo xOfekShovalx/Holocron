@@ -6,7 +6,7 @@ import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
-  CyberpunkDb, COLOURS, COLOUR_ORDER, ramChip, RARITY_NAMES, SORT_MODES, group, colourHit, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
+  CyberpunkDb, COLOURS, COLOUR_ORDER, ramChip, RARITY_NAMES, SORT_MODES, group, colourHit, noneText, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeCyberpunk, decodeCyberpunk, checkCyberpunk, importCyberpunkCollection,
   LEGENDS, DECK_MIN, DECK_MAX, COPIES, SIDE, FORMAT_NAME, sameLegend, legendsOf, ramLimits, fitsRam, copiesIn, deckCounts, sizeOk, deckIssues, deckNeeds, deckText, importCyberpunkDeck,
 } from "./cyberpunk-logic.js";
@@ -152,7 +152,7 @@ export function install(x) {
         const n = own.get(c.i);
         const first = byCost && i > 0 && !c.legend && shown[i - 1].legend; // the rest starts a fresh row after the Legends
         return `<div class="tile ${first ? "gstart" : ""}" data-act="cpOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
-      }).join("") || `<p class="muted">No cards match.</p>`}</div>
+      }).join("") || `<p class="muted">${noneText(f.cols, "No cards match.")}</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="cpMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
@@ -254,7 +254,7 @@ export function install(x) {
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = C.db.cardOf(s.id);
         return `<div class="tile" data-act="cpOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dots(c)} · page ${pageOf(s)}</div></div>`;
-      }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
+      }).join("") || `<p class="muted">${noneText(cols, "No cards in this binder match.")}</p>`}</div>`;
     }
     if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
     html += `<div class="pager" id="pager">`;
@@ -370,7 +370,7 @@ export function install(x) {
       ${legend ? "" : `<div class="chips mt6">${[["", "All"], ...TYPE_GROUPS].map(([t, n]) => `<button class="chip ${(m.type || "") === t ? "on" : ""}" data-act="cpPickType" data-t="${t}">${n}</button>`).join("")}</div>`}
       <div class="${legend ? "grid mt8" : "mt8"}">${list.map((c) => legend
         ? `<div class="tile ${has(c) ? "cypicked" : ""}" data-act="cpPickGo" data-c="${c.i}" aria-pressed="${!!has(c)}"><div class="rel">${cardImg(c)}${has(c) ? `<span class="cytick" aria-hidden="true">✓</span>` : ""}</div><div class="nm">${esc(c.name)}${dots(c)}${c.ram != null ? ` · RAM ${c.ram}` : ""}</div></div>`
-        : `<div class="drow" data-act="cpPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)}<br><span class="set">${esc([c.type, c.cost != null ? "cost " + c.cost : "", c.ram != null ? "RAM " + c.ram : "", c.sell ? "€$" : ""].filter(Boolean).join(" · "))}</span></span>${d && copiesIn(d, c, C.db) ? `<b>${copiesIn(d, c, C.db)}</b>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
+        : `<div class="drow" data-act="cpPickGo" data-c="${c.i}"><span class="nm">${esc(c.name)}${dots(c)}<br><span class="set">${esc([c.type, c.cost != null ? "cost " + c.cost : "", c.ram != null ? "RAM " + c.ram : "", c.sell ? "€$" : ""].filter(Boolean).join(" · "))}</span></span>${d && copiesIn(d, c, C.db) ? `<b>${copiesIn(d, c, C.db)}</b>` : ""}</div>`).join("") || `<p class="muted">${noneText(cols, "No cards found.")}</p>`}</div>
       <div class="actions"><button class="btn sec" data-act="closeModal">Done</button></div>`;
   }
 

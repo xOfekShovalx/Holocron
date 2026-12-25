@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
-  CyberpunkDb, group, colourHit, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodeCyberpunk, decodeCyberpunk, checkCyberpunk,
+  CyberpunkDb, group, colourHit, noneText, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodeCyberpunk, decodeCyberpunk, checkCyberpunk,
   importCyberpunkCollection, findCard, findPrint, findSet, ramChip, RARITY_NAMES,
   sameLegend, ramLimits, fitsRam, copiesIn, deckCounts, deckIssues, deckNeeds, deckText, importCyberpunkDeck, legalProblem,
 } from "../js/cyberpunk-logic.js";
@@ -42,7 +42,10 @@ test("card data: one card across all its sets, with the retail main set's printi
 
 test("filters and search", () => {
   const f = card("Floor It"), own = new Map();
-  assert.ok(colourHit(f, ["B", "R"]) && !colourHit(f, ["R"]) && colourHit(f, []));
+  assert.ok(colourHit(f, ["B"]) && !colourHit(f, ["R"]) && colourHit(f, []));
+  assert.ok(!colourHit(f, ["B", "R"]) && colourHit({ colours: "BR" }, ["R", "B"]) && !colourHit({ colours: "BR" }, ["B"])); // several colours: only a card with exactly those
+  assert.match(noneText(["B", "R"], "x"), /all the colours/);
+  assert.equal(noneText(["B"], "No cards match."), "No cards match.");
   assert.equal(group(f), "Blue");
   for (const q of ["floor", "wnc-132", "132", "quickhack", "draw 1"]) assert.ok(cardMatches(f, { q }, own), q);
   assert.ok(cardMatches(card("Judy Alvarez - Braindance Maestro"), { q: "álvarez" }, own));

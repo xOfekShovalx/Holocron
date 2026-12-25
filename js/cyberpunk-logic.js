@@ -66,8 +66,10 @@ export class CyberpunkDb {
 }
 
 export const group = (c) => COLOURS[c?.colours] || "Other";
-/** Colour marks: every card has one colour, so several picked colours show the cards of any of them. */
-export const colourHit = (c, picked) => !picked.length || picked.includes(c.colours);
+/** Colour marks: the picked colours are exactly the card's, as in the other games. */
+export const colourHit = (c, picked) => !picked.length || (c.colours.length === picked.length && picked.every((k) => c.colours.includes(k)));
+/** What an empty list says: with several colours picked, the reason is that no card has them all. */
+export const noneText = (picked, plain) => (picked?.length > 1 ? "No card here has all the colours you picked. Pick one colour to see its cards." : plain);
 export function cardMatches(c, f, owned, db) {
   if (f.cols?.length && !colourHit(c, f.cols)) return false;
   if (f.type && c.type !== f.type) return false;
