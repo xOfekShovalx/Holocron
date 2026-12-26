@@ -1,6 +1,6 @@
 {
   "name": "The Collector",
-  "short_name": "Collector",
+  "short_name": "The Collector",
   "description": "Unofficial fan-made Star Wars: Unlimited collection, binder and deck tracker.",
   "start_url": "./",
   "scope": "./",
