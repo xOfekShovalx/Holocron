@@ -121,6 +121,7 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px - var(--toph,64px)))
 .sheet .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 .detail-img{max-width:360px;margin:0 auto 12px}
 .ver{display:flex;align-items:center;gap:8px;padding:10px;border-radius:14px}
+.bl-row{align-items:center}.w56{width:56px;flex:none}
 .ver.on{background:var(--s3)}
 .ver .p{text-align:right;min-width:70px;font-size:14px}
 .step{display:flex;align-items:center}

@@ -515,6 +515,81 @@ export function moveSlot(slots, from, to) {
   return list.map((x, i) => ({ ...x, pos: i }));
 }
 
+// ---------------------------------------------------------------- bling up
+
+/**
+ * Bling up: every card of a deck (leaders, base, main deck, sideboard) in its best-looking version, by variantRank
+ * (Showcase, Prestige, then Hyperspace Foil, Foil, Hyperspace, Normal; numbered Serialized cards are left out). printings(c) lists a card's versions.
+ * ownedOnly: use the best versions owned first (copies owned are shared out across this deck); copies not owned in any version stay as
+ * they were. Otherwise the best version of all, owned or not. Returns {deck, changes: [{name, from: [id], to: [[id, n]]}]}.
+ */
+export function blingUp(deck, byId, printings, owned = {}, ownedOnly = false) {
+  const left = { ...owned };
+  // numbered Serialized cards are one of a kind: never suggested, only kept where the deck already has one
+  const order = (c) => printings(c).filter((p) => p.id === c.id || !String(p.variant || "").includes("Serialized")).sort((a, b) => variantRank(a.variant) - variantRank(b.variant)
+    || (a.id === c.id ? -1 : b.id === c.id ? 1 : 0) || (a.set === c.set ? -1 : b.set === c.set ? 1 : 0));
+  const pick = (c, n) => {
+    const vs = order(c);
+    if (!ownedOnly) return [[vs[0].id, n]];
+    const out = []; let r = n;
+    for (const v of vs) {
+      const k = Math.min(left[v.id] || 0, r);
+      if (k > 0) { out.push([v.id, k]); left[v.id] -= k; r -= k; }
+      if (!r) break;
+    }
+    if (r) out.push([c.id, r]);
+    return out;
+  };
+  const changes = [];
+  const note = (c, from, to) => {
+    const a = Object.entries(from).sort().join(), b = [...to].sort().map(([i, n]) => `${i},${n}`).join();
+    if (a !== b) changes.push({ name: c.fullName, from: Object.keys(from), to });
+  };
+  const one = (id) => {
+    const c = id && byId.get(id); if (!c) return id || null;
+    const to = pick(c, 1); note(c, { [id]: 1 }, to); return to[0][0];
+  };
+  const section = (cards) => {
+    const groups = new Map(), out = {};
+    for (const [id, n] of Object.entries(cards || {})) {
+      const c = byId.get(id);
+      if (!c) { out[id] = (out[id] || 0) + n; continue; }
+      const g = groups.get(c.identity) || { c, n: 0, from: {} };
+      g.n += n; g.from[id] = (g.from[id] || 0) + n; groups.set(c.identity, g);
+    }
+    for (const g of groups.values()) {
+      const to = pick(g.c, g.n); note(g.c, g.from, to);
+      for (const [id, n] of to) out[id] = (out[id] || 0) + n;
+    }
+    return out;
+  };
+  const leader = one(deck.leader), leader2 = deck.leader2 !== undefined ? one(deck.leader2) : undefined, base = one(deck.base);
+  const res = { ...deck, leader, base, cards: section(deck.cards), side: section(deck.side) };
+  if (leader2 !== undefined) res.leader2 = leader2;
+  return { deck: res, changes };
+}
+
+/** Fancy versions (not Normal) the given decks use and you don't own, for cards you do own enough copies of in some version
+ *  (cards still missing altogether stay in the shopping list). [{card, n}], by name. */
+export function blingNeeds(deckMaps, owned, byId) {
+  const need = new Map(), needIdent = new Map();
+  for (const d of deckMaps) for (const [id, n] of Object.entries(d)) {
+    const c = byId.get(id); if (!c) continue;
+    need.set(id, (need.get(id) || 0) + n);
+    needIdent.set(c.identity, (needIdent.get(c.identity) || 0) + n);
+  }
+  const have = haveByIdentity(owned, byId);
+  const out = [];
+  for (const [id, n] of need) {
+    const c = byId.get(id);
+    if (variantRank(c.variant) >= 7) continue;
+    if ((have.get(c.identity) || 0) < needIdent.get(c.identity)) continue;
+    const short = n - (owned[id] || 0);
+    if (short > 0) out.push({ card: c, n: short });
+  }
+  return out.sort((a, b) => a.card.fullName.localeCompare(b.card.fullName) || variantRank(a.card.variant) - variantRank(b.card.variant));
+}
+
 // ---------------------------------------------------------------- shopping
 
 export function ownedMap(user) {

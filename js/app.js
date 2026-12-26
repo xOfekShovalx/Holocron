@@ -1,7 +1,7 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
   CardDb, toCsv, fileName, binderRows, deckRows, listFile, downloadItems, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
-  aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, shownCards, wantsList, deckExport, deckImport, deckImportAny, decodeUser,
+  aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, blingUp, blingNeeds, shownCards, wantsList, deckExport, deckImport, deckImportAny, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
 import { ICON } from "./icons.js";
@@ -919,7 +919,15 @@ function tabShop() {
       <div class="row mt10"><button class="btn grow" data-act="copyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
       <a class="btn sec grow" href="https://www.cardmarket.com/en/StarWarsUnlimited/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
     ${needs.map((n) => `<div class="drow"><b class="bad">${n.missing}x</b><span class="nm" data-act="openCard" data-id="${esc(n.sample.id)}">${esc(n.sample.fullName)}<br><span class="set">${dots(n.sample.aspects)} own ${n.owned} of ${n.needed}</span></span>
-      <span class="p"><b>${money(eurOf(n), "EUR")}</b><div class="small">${money(n.sample.usdPrice, "USD")}</div></span></div>`).join("") || `<p class="muted">You own everything these decks need.</p>`}`;
+      <span class="p"><b>${money(eurOf(n), "EUR")}</b><div class="small">${money(n.sample.usdPrice, "USD")}</div></span></div>`).join("") || `<p class="muted">You own everything these decks need.</p>`}
+    ${(() => {
+      const bl = blingNeeds(decks.map(deckNeeds), owned(), S.db.byId);
+      if (!bl.length) return "";
+      const bEur = bl.reduce((a, b) => a + (S.db.eur(b.card) || 0) * b.n, 0);
+      return `<h3 class="mt10">Bling to get</h3><p class="muted small">Fancy versions your decks use that you don't own yet (you have the card in another version). ${plural(bl.reduce((a, b) => a + b.n, 0), "card")} · ~${money(bEur, "EUR")}</p>
+        ${bl.map((b) => `<div class="drow"><b class="warn">${b.n}x</b><span class="nm" data-act="openCard" data-id="${esc(b.card.id)}">${esc(b.card.fullName)}<br><span class="set">${esc(b.card.variant)} · ${esc(b.card.set)} ${esc(b.card.number)}</span></span>
+          <span class="p"><b>${money(S.db.eur(b.card), "EUR")}</b><div class="small">${money(b.card.usdPrice, "USD")}</div></span></div>`).join("")}`;
+    })()}`;
 }
 
 // ------------------------------------------------------------ backup page
@@ -996,6 +1004,20 @@ const MODALS = {
     return `<h2>${esc(m.title)}</h2><input type="search" id="pickQ" placeholder="Search" value="${esc(m.q || "")}" data-input="pickQ" autocomplete="off">
       <div class="mt8">${list.map((c) => `<div class="drow" data-act="pick" data-id="${esc(c.id)}"><span class="cost">${c.cost ?? "–"}</span><span class="nm">${esc(c.fullName)} <span class="set">${dots(c.aspects)} ${esc(c.type)}</span></span></div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button></div>`;
+  },
+  bling: (m) => {
+    const d = curDeck(), o = owned();
+    const { changes } = blingUp(d, S.db.byId, (c) => S.db.printings(c), o, m.ownedOnly);
+    const label = (id) => { const c = S.db.byId.get(id); return c ? c.variant : id; };
+    const rows = changes.map((ch) => `<div class="drow bl-row"><span class="nm grow"><b>${esc(ch.name)}</b><br><span class="set">${esc([...new Set(ch.from.map(label))].join(", "))} → ${ch.to.map(([id, n]) => {
+      const c = S.db.byId.get(id), own = (o[id] || 0) >= n;
+      return `${n > 1 ? `${n}× ` : ""}<span class="${own ? "ok" : "warn"}">${esc(c ? c.variant : id)}${own ? "" : " (to get)"}</span>`; }).join(", ")}</span></span>
+      <span class="w56">${(() => { const c = S.db.byId.get(ch.to[0][0]); return c ? cardImg(c, { effects: false }) : ""; })()}</span></div>`).join("");
+    const toGet = m.ownedOnly ? 0 : changes.reduce((a, ch) => a + ch.to.filter(([id, n]) => (o[id] || 0) < n).length, 0);
+    return `<h2>Bling up</h2><p class="muted">Swaps each card for its best-looking version: Showcase and Prestige first, then Hyperspace Foil, Foil, Hyperspace, Normal (never the numbered Serialized ones).</p>
+      <label class="switch"><input type="checkbox" data-act="blingOwned" ${m.ownedOnly ? "checked" : ""}><span><b>Only versions I own</b><br><span class="muted">${m.ownedOnly ? "Uses your best copies first; cards you don't own in a better version stay as they are." : "Picks the best version of all. The ones you don't own show in the Shop under Bling to get."}</span></span></label>
+      ${changes.length ? `<p><b>${plural(changes.length, "card")} to change</b>${toGet ? ` · <span class="warn">${toGet} to get</span>` : ""}</p>${rows}` : `<p class="ok">${m.ownedOnly ? "Every card already uses the best version you own." : "Every card already uses its best version."}</p>`}
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button>${changes.length ? `<button class="btn" data-act="blingGo">Bling up ${plural(changes.length, "card")}</button>` : ""}</div>`;
   },
   versions: (m) => {
     const c = S.db.byId.get(m.id), o = owned();
@@ -1407,7 +1429,18 @@ const A = {
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
-  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu"], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu"], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Bling up", "blingOpen"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  // Bling up: every card in its best-looking version; "Only versions I own" (on at first) or the best of all versions
+  blingOpen: () => { closeMenu(); S.modal = { kind: "bling", ownedOnly: S.prefs.blingOwned !== false }; renderModal(); },
+  blingOwned: (el) => { S.modal.ownedOnly = el.checked; S.prefs.blingOwned = el.checked; store.setPref("blingOwned", el.checked); renderModal(); },
+  blingGo: async () => {
+    const d = curDeck(); if (!d) return;
+    const { deck, changes } = blingUp(d, S.db.byId, (c) => S.db.printings(c), owned(), S.modal.ownedOnly);
+    closeModal();
+    if (!changes.length) return;
+    await commit({ ...S.user, decks: S.user.decks.map((x) => (x.id === d.id ? deck : x)) }, "bling up");
+    toast(`Blinged up ${plural(changes.length, "card")}. Undo from Backup & restore, Earlier versions.`);
+  },
   binderOffline: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); OFF.open(swuSpec(`swu:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
   deckOffline: () => { closeMenu(); const d = curDeck(); OFF.open(swuSpec(`swu:deck:${d.id}`, d.name, [d.leader, d.leader2, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)])); },
   deckCopy: () => { closeMenu(); copy(deckExport(curDeck()), "Deck JSON copied"); },
