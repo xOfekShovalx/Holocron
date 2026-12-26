@@ -1192,7 +1192,7 @@ function renderMenu() {
   el.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
 }
 function openMenu(anchor, items) {
-  if (anchor.dataset.act === "menu") items = [...items.slice(0, -1), openingItem(), ...items.slice(-1)]; // the gear menu, in every game
+  if (anchor.dataset.act === "menu") items = [...items.slice(0, -1), openingItem(), ["What's new", "whatsNew"], [S.updateReady ? "Update now" : "Check for updates", "appUpdate"], ...items.slice(-1)]; // the gear menu, in every game
   S.menu = { anchor, items }; renderMenu();
 }
 function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
@@ -1200,6 +1200,13 @@ function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
 // ------------------------------------------------------------ the opening on or off (kept on this device; js/intro.js reads it before the app starts)
 
 const openingOff = () => { try { return localStorage.getItem("collector-opening") === "off"; } catch { return false; } };
+/** "What's new": the recent updates (changes.json, written at deploy by tools/changes.py), grouped by day. */
+function whatsNewHtml(list) {
+  const days = new Map();
+  for (const e of list) if (e && typeof e.d === "string" && typeof e.t === "string") (days.get(e.d) || days.set(e.d, []).get(e.d)).push(e.t);
+  const label = (d) => { const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { day: "numeric", month: "short", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
+  return [...days].map(([d, ts]) => `<h3 class="wn-day">${esc(label(d))}</h3><ul class="wn">${ts.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`).join("");
+}
 const openingItem = () => [openingOff() ? "Opening video: off" : "Opening video: on", "openingToggle"];
 const openingNote = () => toast("The opening won't show again. You can turn it back on in any game's gear menu.");
 if (window.__openingOff) openingNote(); // "Don't show again" was tapped before the app had started
@@ -1294,6 +1301,15 @@ const A = {
     toast(`Imported ${plural(sum(r.add), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
   },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
+  whatsNew: async () => {
+    closeMenu();
+    S.modal = { kind: "info", title: "What's new", html: `<p class="muted">Loading…</p>` }; renderModal();
+    let list;
+    try { list = await fetchJson("changes.json"); } catch { list = null; }
+    if (S.modal?.title !== "What's new") return;
+    S.modal.html = Array.isArray(list) && list.length ? whatsNewHtml(list) : `<p class="muted">The list of updates couldn't load. Check your connection and try again.</p>`;
+    renderModal();
+  },
   about: () => { closeMenu(); S.modal = { kind: "info", title: "About The Collector", html: `<p>Unofficial fan-made tracker for Star Wars: Unlimited. Not affiliated with Lucasfilm, Disney or Fantasy Flight Games.</p>
     <p class="muted">${S.db.cards.length} printings in ${S.db.sets.length} sets. Card data and images: SWU-DB. Cardmarket prices from ${esc((S.db.pricesDate || "").slice(0, 10))}; TCGplayer prices via SWU-DB. Data refreshes daily.</p>
     <p class="muted">Your binders and decks are stored only in this browser on this device. Nothing is sent anywhere.</p>` }; renderModal(); },
@@ -2246,8 +2262,43 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     try { sessionStorage.setItem("collector-quiet", "1"); } catch { /* the opening plays */ }
     location.reload();
   };
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) { newer = true; switchUnseen(); } });
-  document.addEventListener("visibilitychange", switchUnseen);
-  navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
+  // in view, a bar at the bottom offers it instead: "An update is ready" with Update (the opening is skipped)
+  const offerReload = () => {
+    if (!newer) return;
+    S.updateReady = true;
+    if (document.visibilityState !== "visible" || $("#updBar")) return;
+    const bar = document.createElement("div");
+    bar.id = "updBar"; bar.className = "upd-bar"; bar.setAttribute("role", "status");
+    bar.innerHTML = `<span class="grow">An update is ready</span><button class="btn" data-upd="go">Update</button><button class="icon" data-upd="no" aria-label="Later">×</button>`;
+    bar.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-upd]"); if (!b) return;
+      e.stopPropagation();
+      if (b.dataset.upd === "go") A.appUpdate(); else bar.remove();
+    });
+    document.body.appendChild(bar);
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) { newer = true; offerReload(); switchUnseen(); } });
+  document.addEventListener("visibilitychange", () => { switchUnseen(); offerReload(); });
+  // look for a new version when the app is opened, when it comes back into view (at most every 10 minutes) and every 30 minutes
+  let reg = null, lastCheck = 0;
+  const check = (force) => {
+    if (!reg || (!force && Date.now() - lastCheck < 6e5)) return;
+    lastCheck = Date.now();
+    reg.update().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(false); });
+  setInterval(() => { if (document.visibilityState === "visible") check(true); }, 18e5);
+  navigator.serviceWorker.register("sw.js").then((r) => { reg = r; check(true); }).catch(() => {});
+  // gear menu: "Check for updates" (or Reload when one is ready)
+  A.appUpdate = async () => {
+    closeMenu();
+    if (S.updateReady) { try { sessionStorage.setItem("collector-quiet", "1"); } catch { /* the opening plays */ } location.reload(); return; }
+    if (!reg) { toast("Updates can't be checked here"); return; }
+    toast("Checking for a new version…");
+    lastCheck = Date.now();
+    await reg.update().catch(() => {});
+    if (reg.installing || reg.waiting) toast("Downloading the new version. An Update button shows at the bottom when it's ready.");
+    else if (!S.updateReady) toast("You have the latest version");
+  };
 }
 start();

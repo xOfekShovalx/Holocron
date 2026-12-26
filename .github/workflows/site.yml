@@ -56,6 +56,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main # includes the data commit made above
+          fetch-depth: 400 # enough history for "What's new" (tools/changes.py)
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -152,6 +153,8 @@ jobs:
           sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
           # a fingerprint per card data file, so the app downloads only files that changed; without the list it asks file by file
           python3 -I tools/data_versions.py _site || { echo "::warning::Fingerprint list not made"; rm -f _site/data-versions.json; }
+          # the recent updates for "What's new" in the gear menu
+          python3 -I tools/changes.py _site || echo "::warning::What's new list not made"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

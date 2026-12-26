@@ -1,11 +1,12 @@
 # The Collector (web)
 
-Unofficial, fan-made collection, binder and deck tracker for **Star Wars: Unlimited**. It's the
-web version of the Holocron Android app and runs on iPad, iPhone and computers.
+Unofficial, fan-made collection, binder and deck tracker for eight card games: **Star Wars: Unlimited**, Magic: The Gathering,
+Flesh and Blood, Sorcery: Contested Realm, One Piece Card Game, Pokémon TCG, Cyberpunk TCG and Lorcana. It runs in the browser on
+phones, iPad and computers.
 **Open it:** https://xofekshovalx.github.io/Holocron/
 
 On an iPad or iPhone, open it in Safari and choose **Share → Add to Home Screen**. It then opens like
-an app, works offline, and Safari keeps your data.
+an app, works offline, and Safari keeps your data. On Android, use Chrome's **Add to Home screen** (the app is called "The Collector").
 
 ## What it does
 - Card browser with every printing, Cardmarket (EUR) and TCGplayer (USD) prices, and a foil effect
@@ -15,8 +16,15 @@ an app, works offline, and Safari keeps your data.
 - Backup file (optionally encrypted with AES-256-GCM) in the same format as the Android app, plus automatic earlier versions
 
 ## Privacy and security
-- Your binders and decks stay in your browser on your device. Nothing you enter is sent anywhere; there is no account, analytics or tracking.
-- A strict Content Security Policy allows only this site's own files and card images from SWU-DB.
+- Without an account, your binders and decks stay in your browser on your device. No analytics or tracking.
+- **Account & sync (optional):** an email and password account (Supabase) keeps the same collection on several devices. Your data is
+  encrypted on the device before upload (AES-256-GCM, key from your sync passphrase with PBKDF2-SHA256, 600,000 rounds, salted with
+  the account id; `js/sync.js`), so the server only stores ciphertext. Each account can read and write only its own rows (row-level security).
+  There is no "forgot password": email confirmation and password reset are off, as the site isn't shared publicly.
+- **Sign-up alert:** a Supabase database trigger sends the owner a push (ntfy) when a new account is created. It carries only the number of
+  accounts, no email or other personal data. The ntfy channel name is kept in Supabase Vault, not in this repository.
+- A strict Content Security Policy allows only this site's own files, the sync server, and the card picture servers of each game
+  (plus wsrv.nl, used only to shrink pictures saved for offline use).
 - No third-party scripts. Dependencies of the build: none (plain HTML, CSS and JavaScript).
 
 ## Data
@@ -24,7 +32,8 @@ Card data and images come from [SWU-DB](https://www.swu-db.com). Prices: [Cardma
 (via SWU-DB). A GitHub Action (`.github/workflows/site.yml`) refreshes `data/` daily with `tools/update_data.py`.
 
 ## Development
-No build step. Serve the folder (`python3 -m http.server`) and open it. Tests: `node --test tests/logic.test.mjs`.
+No build step. Serve the folder (`python3 -m http.server`) and open it. Tests: `node --test tests/*.test.mjs`.
+Card data for the other games is built at deploy time by the `tools/build_*.py` scripts (not committed).
 
 Star Wars: Unlimited and all related names and images are trademarks or copyrights of Lucasfilm Ltd.
 and Fantasy Flight Games. This project is not affiliated with or endorsed by them.
@@ -98,3 +107,13 @@ The app opens from the card data saved on the device and downloads a file again 
 fingerprint per card data file in `data-versions.json` (`tools/data_versions.py`); `sw.js` compares it with the saved copies.
 GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. Without the list, files are asked for one by one.
 `tests/sw-data.test.mjs` runs the real `sw.js` against a stand-in site and counts the downloads. `sizes` in the list is only for reading.
+
+## Updates
+
+A push to `main` deploys in about 3 to 5 minutes. `sw.js` installs the new version in the background. The app looks for a new version
+when it opens, when it comes back into view (at most every 10 minutes) and every 30 minutes while open; the gear menu also has
+"Check for updates". When a new version is ready, a bar at the bottom says "An update is ready" with an Update button (the opening is
+skipped). Left alone, the app switches by itself the next time it is on the home screen and out of view.
+
+"What's new" in the gear menu lists the last 40 updates by day. The deploy writes them into `changes.json` from the commit messages
+(`tools/changes.py`, daily data runs left out), so a commit message should say in a plain sentence what changed for the user.
