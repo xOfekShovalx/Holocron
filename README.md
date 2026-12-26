@@ -32,7 +32,7 @@ Card data and images come from [SWU-DB](https://www.swu-db.com). Prices: [Cardma
 (via SWU-DB). A GitHub Action (`.github/workflows/site.yml`) refreshes `data/` daily with `tools/update_data.py`.
 
 ## Development
-No build step. Serve the folder (`python3 -m http.server`) and open it. Tests: `node --test tests/*.test.mjs`.
+No build step. To try it locally, serve the folder (`python3 -m http.server`) and open it. Tests: `node --test tests/*.test.mjs`.
 Card data for the other games is built at deploy time by the `tools/build_*.py` scripts (not committed).
 
 Star Wars: Unlimited and all related names and images are trademarks or copyrights of Lucasfilm Ltd.
