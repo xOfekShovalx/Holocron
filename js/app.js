@@ -1991,21 +1991,19 @@ addEventListener("resize", () => { if (S.view?.type === "binder") showPage(S.vie
 
 // the title bar and pinned filters hide while the list scrolls down and come back on any scroll up
 var barLastY = 0, barLock = 0;
-function setTopHeight() { const t = $("#top"); if (t && !document.body.classList.contains("hidebar")) document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }
+/** --toph: the title bar's height, the room kept free above the list and where the filters pin. Its height doesn't change when it slides away. */
+function setTopHeight() { const t = $("#top"); if (t && t.offsetHeight) document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }
 function showBar(on) {
   const hidden = document.body.classList.contains("hidebar");
   if (on === !hidden) return;
-  if (!on) setTopHeight();
   document.body.classList.toggle("hidebar", !on);
-  barLock = Date.now() + 300; // the list resizes as the bar moves, which scrolls it a little; ignore that
-  if (!on) setTimeout(freeBar, 320);
 }
-/** Hiding the title bar gives the list its height, so a page a little longer than the screen would have nothing left to scroll,
- *  and no scroll could bring the bar back. So it hides only where enough is left to scroll, and it returns once the list is at the top. */
+/** The bar hides only on pages with a real scroll, and returns at the top of the list. */
 const barCanHide = () => { const m = $("#main"); return m.scrollHeight - m.clientHeight > $("#top").offsetHeight + 60; };
 function freeBar() { if (document.body.classList.contains("hidebar") && $("#main").scrollTop < 40) { showBar(true); barLastY = $("#main").scrollTop; } }
 $("#main").addEventListener("scroll", () => {
   const y = $("#main").scrollTop, d = y - barLastY;
+  document.body.classList.toggle("scrolled", y > 4);
   if (Date.now() < barLock) { barLastY = y; return; }
   if (y < 40) { showBar(true); barLastY = y; return; }
   if (Math.abs(d) < 8) return;
@@ -2014,6 +2012,8 @@ $("#main").addEventListener("scroll", () => {
   barLastY = y;
 }, { passive: true });
 addEventListener("resize", () => { setTopHeight(); freeBar(); });
+// the bar's height changes with the game (logo, game button) and the screen; keep --toph in step
+if (typeof ResizeObserver === "function") new ResizeObserver(setTopHeight).observe($("#top")); else setTopHeight();
 
 // binder page dots follow the scroll position
 document.addEventListener("scroll", (e) => {

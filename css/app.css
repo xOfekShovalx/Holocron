@@ -9,9 +9,14 @@ img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-tou
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* top bar and nav */
-#top{display:flex;align-items:center;padding:calc(10px + var(--safe-t)) 16px 8px;gap:8px;transition:margin-top .2s ease}
-/* while the list scrolls down, the title bar and the pinned filters slide away; any scroll up brings them back */
-body.hidebar #top{margin-top:calc(-1 * var(--toph,64px))}
+/* The title bar floats over the top of the list; the list starts below it (#main::before keeps its height free). While the list
+   scrolls down, the bar and the pinned filters slide away; any scroll up brings them back. They only move (transform), so the list
+   never changes size mid-scroll, which made iPad scrolling jolt. Clear at the top of a page, frosted once cards pass under it. */
+#top{display:flex;align-items:center;padding:calc(10px + var(--safe-t)) 16px 8px;gap:8px;position:absolute;top:0;left:0;right:0;z-index:20;
+  transition:transform .2s ease,background-color .2s ease;will-change:transform}
+body.scrolled #top{background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+body.hidebar #top{transform:translateY(-100%)}
+#main::before{content:"";display:block;height:var(--toph,64px);flex:none}
 #top h1{font-size:26px;margin:0;flex:1;letter-spacing:.2px}
 .top-actions{display:flex;gap:6px;align-items:center}
 .txt{color:var(--pri);font-weight:600;padding:10px 12px;border-radius:10px;min-height:44px}
@@ -82,8 +87,8 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .grid .gstart{grid-column-start:1} /* Cards tab while filtering: the rest starts a fresh row after Star Wars leaders and bases or Sorcery sites */
 .tile .nm{font-size:12px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .vline{margin-top:0;color:var(--ink)}
-.filters{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0;transition:transform .2s ease}
-body.hidebar .filters{transform:translateY(calc(-100% - 8px))}
+.filters{position:sticky;top:var(--toph,64px);z-index:4;background:var(--bg);padding:6px 0;transition:transform .2s ease}
+body.hidebar .filters{transform:translateY(calc(-100% - 8px - var(--toph,64px)))}
 /* compact filter controls so the cards get more of the screen */
 .filters input[type=search],.filters select{padding:7px 10px;border-radius:10px}
 .sq{gap:6px}.sq input[type=search]{min-width:0}.sq select.sin{width:auto;flex:none;max-width:9.5em}
