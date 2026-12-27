@@ -18,6 +18,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Free Supabase projects are paused after a week with too few database requests. Once a day (and on every push) this calls the
+  # read-only ping() function of the sync database and of the wedding RSVP site, so neither is paused. ping() returns 1 and reads no
+  # table. The keys are the public (publishable) keys already used by the two websites. On its own, so it never holds up a deploy.
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Ping the Supabase projects
+        run: |
+          ping() {
+            for i in 1 2 3; do
+              r=$(curl -sS -m 20 -X POST "https://$1.supabase.co/rest/v1/rpc/ping" -H "apikey: $2" -H "Content-Type: application/json" -d '{}' -o /dev/null -w "%{http_code}" || echo 000)
+              echo "$3: $r"
+              [ "$i" -lt 3 ] && sleep 20
+            done
+            [ "$r" = "200" ] || echo "::warning::$3 didn't answer the keep-alive ping (HTTP $r). Check the project in the Supabase dashboard."
+          }
+          ping qvxkdcnnrhdkjqzrlobg sb_publishable_9Y6pjOHEkOp8cKzwHHFRgQ_294xQRDv "The Collector sync"
+          ping rdqwyrovbgiwliucmegf sb_publishable_HGLzfIThzzvMenU07Ixbrw_4FQsmnXV "Wedding RSVP"
+
   update-data:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
