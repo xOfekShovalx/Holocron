@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
@@ -183,8 +184,8 @@ export function install(x) {
     const p = C.db.printing(sel);
     const bs = C.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     return `<div class="mdetail">${img(p, c.name, { big: true })}</div>
-      <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
-      <div class="muted">${esc([p?.number, RARITY_NAMES[c.rarity] || c.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      <div class="dname"><h2 class="m0">${esc(c.name)}${dots(c)}</h2>
+      <div class="muted">${esc([p?.number, RARITY_NAMES[c.rarity] || c.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${esc(c.text)}</p>` : ""}
       <p class="small">${c.legend ? "A deck has 3 Legends with different names." : "Up to 3 copies in a deck, whichever printing."}</p>
       <h3>Printings (${keys.length})</h3>
@@ -342,12 +343,13 @@ export function install(x) {
           <button class="icon" data-act="cpDeckCount" data-k="${esc(k)}" data-d="-1"${s} aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="cpDeckCount" data-k="${esc(k)}" data-d="1"${s} aria-label="One more">${ICON.plus}</button></div>`; }).join(""));
     const slots = Array.from({ length: Math.max(LEGENDS, d.legends.length) }, (_, i) => d.legends[i]);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="cpDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+        <span class="grow"></span><button class="icon" data-act="cpDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      ${deckHead(d.name)}
       <div class="cylegs mt8">${slots.map((k) => (k ? `<div class="rel" data-act="cpOpenDeckCard" data-k="${esc(k)}">${slotImg(k)}${badge(k)}</div>` : `<button class="cyslot" data-act="cpPickLegends">+ Legend</button>`)).join("")}</div>
       <div class="row wrap mt6"><span class="muted">${esc(FORMAT_NAME)}</span><span class="grow">${COLOUR_ORDER.filter((k) => limits[k]).map((k) => `<span class="cyram">${ramChip(k)} RAM ${limits[k]}</span>`).join("")}</span><button class="txt" data-act="cpPickLegends">${d.legends.length ? "Change Legends" : "Choose Legends"}</button></div>
       <div class="row wrap mt8"><b class="${sizeOk(cnt.total) ? "ok" : "warn"}">Deck ${plural(cnt.total, "card")}</b><span class="muted">of ${DECK_MIN} to ${DECK_MAX}</span><span class="grow"></span><span class="muted">Sideboard ${cnt.side} of ${SIDE}</span></div>
-      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="cpShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="cpAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "cpShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="cpAddDeckToBinder">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(FORMAT_NAME)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)} · Can be sold (€$) ${cnt.sell}</p>
       <div class="muted">Cost curve</div>

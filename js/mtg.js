@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, priceOrder, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
@@ -243,8 +244,8 @@ export function install(x) {
     const cmd = M.db.legality(c, "commander");
     return `<div class="mdetail">${img(p?.img || c.img, c.name, { finish: m.finish || "n", back: !!m.back, play: true })}</div>
       ${p?.back ? `<div class="row"><span class="grow"></span><button class="txt" data-act="mFlip">${m.back ? "Show front" : "Show back"}</button></div>` : ""}
-      <h2 class="m0">${esc(c.name)}</h2>
-      <div class="row wrap"><span class="mana">${sym(c.cost)}</span><span class="muted">${esc(c.type)} · mana value ${c.mv}</span></div>
+      <div class="dname"><h2 class="m0">${esc(c.name)}</h2>
+      <div class="row wrap center"><span class="mana">${sym(c.cost)}</span><span class="muted">${esc(c.type)} · mana value ${c.mv}</span></div></div>
       ${c.text ? `<p class="otext">${esc(c.text)}</p>` : ""}
       <p><b>Commander:</b> <span class="${cmd === "Legal" ? "ok" : cmd === "Banned" ? "bad" : "warn"}">${cmd}</span>${isCommander(c) && cmd === "Legal" ? ` · <span class="ok">can be your commander</span>` : ""}${c.gc ? ` · <span class="warn">Game Changer</span>` : ""}</p>
       <details><summary class="muted">All formats</summary><div class="legal mt6">${M.db.formats.map((k) => { const v = M.db.legality(c, k); return `<span>${esc(FORMAT_NAMES[k] || k)}: <b class="${{ Legal: "l", Banned: "b", Restricted: "r" }[v] || "n"}">${v}</b></span>`; }).join("")}</div></details>
@@ -427,7 +428,8 @@ export function install(x) {
     };
     const groups = DECK_GROUPS.map((g) => [g, rows.filter((x) => mainType(x.c) === g).sort((a, b) => a.c.mv - b.c.mv || a.c.name.localeCompare(b.c.name))]).filter(([, r]) => r.length);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="mDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+        <span class="grow"></span><button class="icon" data-act="mDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      ${deckHead(d.name)}
       ${six ? `<div class="row mt8"><div class="grow"><div class="muted">${esc(FN)} · colours <span class="mana">${ci}</span></div>
           <button class="txt" data-act="mDeckFormat">Change format</button></div></div>`
       : `<div class="row mt8">${d.commanders.map((k) => `<div class="w120" data-act="mOpenDeckCard" data-k="${esc(k)}">${deckFan(k, M.db.cardOf(k), 1)}</div>`).join("")}
@@ -435,9 +437,10 @@ export function install(x) {
           <button class="txt" data-act="mPickCommander">${d.commanders.length ? "Change commander" : "Choose a commander"}</button><br>
           ${cmd.length === 1 && wantsPartner(cmd[0]) ? `<button class="txt" data-act="mPickPartner">+ Add partner or background</button>` : ""}
           <button class="txt" data-act="mDeckFormat">Change format</button></div></div>`}
-      <div class="row wrap mt8"><b class="${(six ? size >= 60 : size === 100) ? "ok" : "warn"}">${size}/${six ? "60+" : 100}</b>${six ? `<span class="muted">Sideboard ${sideRows.reduce((a, x) => a + x.n, 0)}/15</span>` : ""}<span class="ok">Owned ${size - miss}</span>${miss ? `<button class="bad" data-act="mShowMissing">Missing ${miss} ›</button>` : ""}
-        <span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ${totalText(tEur, tUsd, "~")}</p>
+      ${tiles([{ label: "Cards", value: `${size}/${six ? "60+" : 100}`, cls: (six ? size >= 60 : size === 100) ? "" : "warn" },
+        miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "mShowMissing" } : { label: "Owned", value: String(size - miss), cls: "ok" },
+        { label: "Value", value: totalText(tEur, tUsd, "~"), wide: true }])}
+      <div class="row wrap mt6">${six ? `<span class="muted">Sideboard ${sideRows.reduce((a, x) => a + x.n, 0)}/15</span>` : ""}<span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(FN)} rules.</p>`}
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>

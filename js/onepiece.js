@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
@@ -186,8 +187,8 @@ export function install(x) {
     const p = O.db.printing(sel);
     const bs = O.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     return `<div class="mdetail">${img(p, c.name, { big: true })}</div>
-      <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
-      <div class="muted">${esc([c.number, c.rarity, c.type, c.subtypes.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      <div class="dname"><h2 class="m0">${esc(c.name)}${dots(c)}</h2>
+      <div class="muted">${esc([c.number, c.rarity, c.type, c.subtypes.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${esc(c.text)}</p>` : ""}
       ${c.leader ? `<p class="small">A deck has one leader and 50 cards in its colours.</p>` : c.don ? "" : `<p class="small">Up to 4 copies of ${esc(c.number || "this card")} in a deck.</p>`}
       <h3>Printings (${keys.length})</h3>
@@ -341,15 +342,16 @@ export function install(x) {
     }
     const cmax = Math.max(1, ...curve);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="opDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+        <span class="grow"></span><button class="icon" data-act="opDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      ${deckHead(d.name)}
       <div class="row mt8"><div class="w120" ${ld ? `data-act="opOpenDeckCard" data-k="${esc(d.leader)}"` : ""}>${ld ? slotImg(d.leader) : `<div class="mimg"><span class="alt">No leader</span></div>`}</div>
         <div class="grow"><div class="muted">${esc(F.name)}${ld ? ` · ${esc(ld.name)}${dots(ld)}` : ""}</div>
           ${ld ? `<div class="small">${esc(stats(ld))}</div>` : ""}
           <button class="txt" data-act="opPickLeader">${ld ? "Change leader" : "Choose a leader"}</button>
           <button class="txt" data-act="opDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${cnt.total === DECK_SIZE ? "ok" : "warn"}">Deck ${cnt.total}/${DECK_SIZE}</b><span class="muted">plus ${DON_DECK} DON!! cards</span></div>
-      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="opShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="opAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "opShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="opAddDeckToBinder">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.short || F.name)} rules.</p>`}
       ${unchecked ? `<p class="small">${plural(unchecked, "card")} from starter decks, extra boosters or promos: check the block number printed in their corner (Standard plays Block 2 and newer until March 31, 2027).</p>` : ""}
       ${ld ? `<p class="small m4">Leader effects that change deck building aren't checked.</p>` : ""}

@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
@@ -190,8 +191,8 @@ export function install(x) {
     const p = R.db.printing(sel);
     const bs = R.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     return `<div class="mdetail ${c.site ? "site" : ""}">${img(p, c.name, { play: true })}</div>
-      <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
-      <div class="muted">${esc([c.rarity, c.type, c.subtypes.join(" ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      <div class="dname"><h2 class="m0">${esc(c.name)}${dots(c)}</h2>
+      <div class="muted">${esc([c.rarity, c.type, c.subtypes.join(" ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.rules ? `<p class="otext">${esc(c.rules)}</p>` : ""}
       ${c.avatar || c.site ? "" : `<p class="small">Up to ${copiesAllowed(c)} in a Constructed deck (${esc(c.rarity || "Ordinary")}); any number in Limited.</p>`}
       <h3>Printings (${keys.length})</h3>
@@ -343,15 +344,16 @@ export function install(x) {
     for (const { c, n } of spells) if (c.cost != null && Number.isFinite(Number(c.cost))) curve[Math.min(7, Math.max(0, Math.floor(Number(c.cost))))] += n;
     const cmax = Math.max(1, ...curve);
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="soDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+        <span class="grow"></span><button class="icon" data-act="soDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      ${deckHead(d.name)}
       <div class="row mt8"><div class="w120" ${av ? `data-act="soOpenDeckCard" data-k="${esc(d.avatar)}"` : ""}>${av ? slotImg(d.avatar) : `<div class="mimg"><span class="alt">No avatar</span></div>`}</div>
         <div class="grow"><div class="muted">${esc(F.name)}${av ? ` · ${esc(av.name)}` : ""}</div>
           ${av ? `<div class="small">${esc(stats(av))}</div>` : ""}
           <button class="txt" data-act="soPickAvatar">${av ? "Change avatar" : "Choose an avatar"}</button>
           <button class="txt" data-act="soDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${spellbook >= F.spell ? "ok" : "warn"}">Spellbook ${spellbook}/${F.spell}+</b><b class="${atlas >= F.atlas ? "ok" : "warn"}">Atlas ${atlas}/${F.atlas}+</b></div>
-      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="soShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "soShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.short || F.name)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)}</p>` : ""}
       ${spells.length ? `<div class="muted">Cost curve (spellbook)</div>

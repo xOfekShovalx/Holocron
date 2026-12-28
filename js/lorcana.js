@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
@@ -184,8 +185,8 @@ export function install(x) {
     const p = C.db.printing(sel);
     const bs = C.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     return `<div class="mdetail">${img(p, c.name, { big: true })}</div>
-      <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
-      <div class="muted">${esc([p?.number, RARITY_NAMES[p?.rarity] || p?.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div>
+      <div class="dname"><h2 class="m0">${esc(c.name)}${dots(c)}</h2>
+      <div class="muted">${esc([p?.number, RARITY_NAMES[p?.rarity] || p?.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${symbols(esc(c.text))}</p>` : ""}
       <p class="small">${esc(copyRule(c))} ${esc(legalLine(c))}.</p>
       <h3>Printings (${keys.length})</h3>
@@ -341,11 +342,12 @@ export function install(x) {
           ${S.prefs.prices ? `<span class="rprice">${one(k)}</span>` : ""}
           <button class="icon" data-act="lcDeckCount" data-k="${esc(k)}" data-d="-1" aria-label="One less">${ICON.minus}</button><b>${n}</b><button class="icon" data-act="lcDeckCount" data-k="${esc(k)}" data-d="1" aria-label="One more">${ICON.plus}</button></div>`; }).join(""));
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="lcDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+        <span class="grow"></span><button class="icon" data-act="lcDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      ${deckHead(d.name)}
       <div class="row wrap mt6"><span class="muted">${esc(f)}</span><span class="grow">${inks.map((k) => `<span class="cyram">${inkMark(k)} ${COLOURS[k]}</span>`).join("")}</span></div>
       <div class="row wrap mt8"><b class="${cnt.total >= DECK_MIN ? "ok" : "warn"}">Deck ${plural(cnt.total, "card")}</b><span class="muted">of at least ${DECK_MIN}</span></div>
-      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="lcShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="lcAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "lcShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="lcAddDeckToBinder">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(f)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)} · Inkable ${cnt.inkable}</p>
       <div class="muted">Cost curve</div>

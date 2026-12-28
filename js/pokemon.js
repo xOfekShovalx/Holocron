@@ -4,6 +4,7 @@ import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, sortRow, versionTile } from "./price-sort.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
@@ -217,8 +218,8 @@ export function install(x) {
     const bs = P.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
     const tcg = (P.db.price(sel)[1] != null || true) && `https://www.tcgplayer.com/search/pokemon/product?q=${encodeURIComponent(c.name)}`;
     return `<div class="mdetail">${img(p, c.name, { big: true })}</div>
-      <h2 class="m0">${esc(c.name)}${dots(c)}</h2>
-      <div class="muted">${esc(kindLine(c))}</div>
+      <div class="dname"><h2 class="m0">${esc(c.name)}${dots(c)}</h2>
+      <div class="muted">${esc(kindLine(c))}</div></div>
       <div class="small muted">${esc([setName(p), setNum(p), p.rarity, p.mark ? `mark ${p.mark}` : "", p.printing.ill ? `illus. ${p.printing.ill}` : ""].filter(Boolean).join(" · "))}</div>
       ${P.db.legal ? `<div class="small">${legalLine(c)}</div>` : ""}
       ${textBlock(c)}
@@ -377,14 +378,15 @@ export function install(x) {
     const vis = S.prefs.pkVisual, face = faceOf(d), t = deckTypes(d);
     const off = (c) => { const v = legalIn(P.db, c, f); return v === "banned" ? ` <span class="bad stat">banned in ${esc(F.name)}</span>` : v === false ? ` <span class="warn stat">not in ${esc(F.name)}</span>` : ""; };
     return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back">${BACK}</button>
-        <h2 class="grow m0 ell">${esc(d.name)}</h2><button class="icon" data-act="pkDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+        <span class="grow"></span><button class="icon" data-act="pkDeckMenu" aria-label="Deck options">${ICON.more}</button></div>
+      ${deckHead(d.name)}
       <div class="row mt8"><div class="w120" ${face ? `data-act="pkOpenDeckCard" data-k="${esc(face)}"` : ""}>${face ? slotImg(face) : `<div class="mimg"><span class="alt">No Pokémon yet</span></div>`}</div>
         <div class="grow"><div class="muted">${esc(F.name)}${t ? ` <span class="pkw">${energies(t)}</span>` : ""}</div>
           <div class="small">${esc(formatRule(P.db, f))}</div>
           <button class="txt" data-act="pkDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${cnt.total === DECK_SIZE ? "ok" : "warn"}">Deck ${cnt.total}/${DECK_SIZE}</b><span class="muted">${KIND_GROUPS.map(([k, g]) => `${g} ${cnt[k] || 0}`).join(" · ")}</span></div>
-      <div class="row wrap mt6"><span class="ok">Owned ${needs.reduce((a, y) => a + y.n, 0) - miss}</span>${miss ? `<button class="bad" data-act="pkShowMissing">Missing ${miss} ›</button>` : ""}<span class="grow"></span><button class="btn sec" data-act="pkAddDeckToBinder">+ Add to collection</button></div>
-      <p class="stat ok dvalue">Deck value ~${fmt(val)}</p>
+      ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "pkShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="pkAddDeckToBinder">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.name)} rules.</p>`}
       ${rows.length ? `<p class="small m4">Card effects that change deck building aren't checked.</p>` : ""}
       <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="pkDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="pkDeckVisual" data-v="1">Visual</button></div>
