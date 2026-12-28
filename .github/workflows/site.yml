@@ -52,12 +52,18 @@ jobs:
           python-version: "3.12"
       - name: Download and rebuild data
         run: python3 tools/update_data.py
+      - name: Scanner fingerprints for new Star Wars pictures
+        # only pictures not done before are downloaded; a failure here must not stop the price update
+        continue-on-error: true
+        run: |
+          python3 -m pip install --quiet "pillow==13.0.0"
+          python3 -I tools/build_hashes.py --workers 8
       - name: Commit if anything changed
         run: |
           if git diff --quiet -- data/; then echo "No changes"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/cards.json data/cm_products.json data/cm_prices.json
+          git add data/cards.json data/cm_products.json data/cm_prices.json data/swu-hashes.json data/swu-hashes-pictures.json
           git commit -m "Daily data update $(date -u +%F)"
           # the site may have changed while the data was downloading: put the data commit on top, then push
           git pull --rebase origin main

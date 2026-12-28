@@ -13,6 +13,7 @@ an app, works offline, and Safari keeps your data. On Android, use Chrome's **Ad
 - Binders with 9-pocket pages: sort by set, by aspect (each combination on its own pages), by cost, or drag manually
 - Decks: real costs with the aspect penalty, rules check, owned and missing cards, list and visual views, SWUDB/Karabast JSON import and export
 - Shopping list of missing cards, exportable as a Cardmarket wants list
+- Card scanner (Star Wars: Unlimited): one card at a time or a 3 x 3 binder page, with a review list before anything is added
 - Backup file (optionally encrypted with AES-256-GCM) in the same format as the Android app, plus automatic earlier versions
 
 ## Privacy and security
@@ -107,6 +108,18 @@ The app opens from the card data saved on the device and downloads a file again 
 fingerprint per card data file in `data-versions.json` (`tools/data_versions.py`); `sw.js` compares it with the saved copies.
 GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. Without the list, files are asked for one by one.
 `tests/sw-data.test.mjs` runs the real `sw.js` against a stand-in site and counts the downloads. `sizes` in the list is only for reading.
+
+## Card scanner
+
+The Scan button (Cards and binders, Star Wars: Unlimited) opens the camera with a frame for one card or a 3 x 3 grid. Each photo is
+matched on the phone, nothing is uploaded: a 512-bit picture fingerprint (`js/scan-core.js`) is compared with one per card picture
+in `data/swu-hashes.json` (about 450 KB compressed). Foil printings share their picture with the plain one, so the Foil switch picks
+the foil version. Every card goes to a review list ("Other match", Foil, remove) and then to the usual import screen.
+
+`tools/build_hashes.py` makes the fingerprints (Python, same math as the app: `tools/scanhash.py`, checked by `tests/scan.test.mjs`).
+The daily job adds fingerprints for new pictures only. On simulated phone photos (tilt, blur, glare, colour casts) the right card was
+found about 9 times in 10 for a single card and for a grid; matches marked as sure were never wrong. Printings with the same art
+(prestige, serialized, some promos) can't be told apart from the picture, so they are marked to check.
 
 ## Updates
 

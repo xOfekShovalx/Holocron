@@ -645,3 +645,66 @@ body.lor #toast{background:#f8f3e6;color:#110823}
 .mcol:has(>.cchip){background:none;border:0;border-radius:0;padding:0;line-height:0;filter:drop-shadow(0 1px 1px #0009)}
 .mcol>.cchip{width:100%;height:100%}
 .mcol.on:has(>.cchip){box-shadow:none;filter:drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 1.5px var(--ink))}
+
+/* ---------------------------------------------------------------- Style A ("Calm"), chosen 2026-12
+   Big page titles, filled controls without outlines, pill-shaped filters and buttons, softer panels, a quieter tab bar.
+   Colours stay each game's own (the variables above and the game themes); only shapes, spacing and weight change here. */
+.ptitle{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:6px 4px 12px}
+input[type=text],input[type=search],input[type=password],input[type=number],textarea{background:var(--s1);border:1px solid transparent;border-radius:12px}
+select{background-color:var(--s2);border:0;border-radius:999px;padding:9px 34px 9px 14px;font-size:15px;font-weight:500;min-height:40px;
+  -webkit-appearance:none;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa6bf' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-offset:0}
+.chip{border:0;background:var(--s2);border-radius:999px;padding:7px 14px;font-weight:500}
+.chip.on{background:var(--pri);color:var(--pri-ink)}
+.btn{border-radius:16px;min-height:46px}
+.btn.sec{border:0;background:var(--s2);color:var(--ink)}
+.panel,.list-item{border-radius:20px}
+#nav{background:var(--bg);border-top:1px solid var(--s2)}
+#nav button{font-size:11px;font-weight:500;padding:8px 0 8px}
+#nav button .ni{background:none!important;width:auto}
+#nav button.on{color:var(--pri);font-weight:600}
+#nav button.on .ni{box-shadow:none}#nav button.on::before{display:none}
+select.psrc{width:auto;flex:none;padding-right:32px;background-position:right 11px center}
+.dhead{margin:2px 4px 12px}.dhead .muted{font-weight:500}
+.dtitle{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.02em;margin:2px 0 0}
+.dsub{color:var(--dim);font-size:15px;margin-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--s1);border-radius:14px;padding:10px 12px;text-align:left;min-width:0}
+.tile span{font-size:12px;color:var(--dim)}.tile b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+button.tile:active{background:var(--s2)}
+.bling{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:12px;background:color-mix(in srgb,var(--warn) 16%,var(--s1));color:var(--warn);font-weight:600;font-size:14px}
+.tile.dvalue{margin:0}
+.dname{text-align:center;margin:12px 0 4px}.dname h2{margin:0;font-size:24px;line-height:1.15;letter-spacing:-.01em}.dname .dsub{margin-top:2px}.dname .muted{margin-top:4px}
+.prices{background:var(--s1);border-radius:16px;padding:2px 14px;margin:12px 0}
+.prices>div{display:flex;justify-content:space-between;align-items:center;min-height:44px}.prices>div+div{border-top:1px solid var(--s2)}
+.prices span{color:var(--dim)}
+.filters select.psrc,select.psrc{padding:6px 32px 6px 12px}
+/* the tabs' own headings (Binders, other games' Decks, Shopping list) as Style A page titles */
+.bhead h2,#main>h2:first-child,#main>.startpanel+h2{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:6px 4px 12px}
+.bhead{align-items:center}
+.tiles{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.dname .row{justify-content:center}
+
+/* ---------------------------------------------------------------- the card scanner (js/scanner.js) */
+.ptrow{align-items:center}.ptrow .ptitle{margin-bottom:12px}
+.scanbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;background:var(--s2);color:var(--ink);font-weight:600;font-size:14px;flex:none}
+.scanner{position:fixed;inset:0;z-index:100;background:#000;color:#fff;touch-action:none}
+.scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scan-guides{position:absolute;inset:0;pointer-events:none}
+.scan-box{position:absolute;border:2px solid rgba(255,255,255,.9);border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.28)}
+.scan-guides .scan-box+.scan-box{box-shadow:none}
+.scan-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:calc(10px + var(--safe-t)) 14px 10px;background:linear-gradient(#000a,#0000)}
+.scan-top .seg{margin:0 auto}
+.scan-ic{width:44px;height:44px;border-radius:22px;background:rgba(0,0,0,.45);color:#fff;font-size:26px;line-height:1}
+.scan-pill{min-height:40px;padding:0 14px;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;font-weight:600}
+.scan-pill.on{background:#fac775;color:#2a1d00}
+.scanner .seg{background:rgba(0,0,0,.45)}.scanner .seg button{color:#fff}.scanner .seg button.on{background:#fff;color:#000}
+.scan-bar{position:absolute;left:0;right:0;bottom:0;padding:10px 16px calc(18px + var(--safe-b));background:linear-gradient(#0000,#000c)}
+.scan-left{display:flex;flex-direction:column;gap:4px;min-width:0}.scan-strip{display:flex;gap:5px}.scan-strip:empty{display:none}
+.scan-thumb{width:30px;border-radius:5px;outline:2px solid transparent}.scan-thumb.check{outline-color:#fac775}.scan-thumb.unsure{outline-color:#f09595}
+.scan-row{display:flex;align-items:center;gap:10px}.scan-count{font-size:14px;color:#ddd}.scan-right{display:flex;justify-content:flex-end}
+.scan-shoot{width:74px;height:74px;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.35);background-clip:padding-box;flex:none}
+.scan-shoot:active{transform:scale(.94)}.scan-shoot:disabled{opacity:.5}
+.scan-rev{align-items:center;flex-wrap:wrap}.scan-rev .nm{flex:1 1 0;min-width:0;white-space:normal}.scan-acts{display:flex;align-items:center;gap:4px;flex:none;margin-left:auto}@media (max-width:600px){.scan-acts{width:100%;justify-content:flex-end}}

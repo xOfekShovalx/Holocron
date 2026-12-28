@@ -21,6 +21,7 @@ import { install as installPokemon } from "./pokemon.js";
 import { install as installCyberpunk } from "./cyberpunk.js";
 import { install as installLorcana } from "./lorcana.js";
 import { install as installOffline } from "./offline.js";
+import { install as installScanner } from "./scanner.js";
 import { install as installSync } from "./sync.js";
 import { linkPlan, linkText, asCollection, GAME_NAMES as LINK_GAMES } from "./links.js";
 import { backSteps, depth, topLayer } from "./back.js";
@@ -295,7 +296,11 @@ function render() {
     return;
   }
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
-  redraw(main, other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab](), main.dataset.key === key);
+  // Style A: a big page title on the main tabs (the Shop has its own heading)
+  // (Binders tabs and the other games' Decks tabs have their own heading, styled the same way in app.css)
+  const ptitle = !S.view && !S.needsSetup && (S.tab === "cards" || (S.tab === "decks" && !other))
+    ? `<div class="row ptrow"><h1 class="ptitle grow">${PAGE_TITLES[S.tab]}</h1>${!other && S.tab === "cards" ? SCAN_BTN : ""}</div>` : "";
+  redraw(main, ptitle + (other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]()), main.dataset.key === key);
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
   applySizes(main);
@@ -640,7 +645,11 @@ function modalDetail(m) {
     : cardImg(c, { play: true });
   const sideName = c.type === "Leader" ? ["leader side", "unit side"] : ["front", "back"];
   return `<div class="detail-img ${back ? "portrait" : ""}" ${c.backImage ? `data-act="flipCard"` : ""}>${img}</div>
+    <div class="dname"><h2>${esc(c.name)}</h2>${c.subtitle ? `<div class="dsub">${esc(c.subtitle)}</div>` : ""}
+      <div class="muted">${esc(c.set)} ${esc(c.number)} · ${esc(c.rarity)}${c.variant !== "Normal" ? " · " + esc(c.variant) : ""}</div></div>
     ${c.backImage ? `<div class="row"><span class="muted grow">Showing the ${sideName[back ? 1 : 0]}</span><button class="btn sec" data-act="flipCard">↻ Flip to ${sideName[back ? 0 : 1]}</button></div>` : ""}
+    <div class="prices"><div><span>Cardmarket</span><b>${S.db.eur(c) != null && !S.db.eurExact(c) ? "≈" : ""}${money(S.db.eur(c), "EUR")}</b></div>
+      <div><span>TCGplayer</span><b>${money(c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil, "USD")}</b></div></div>
     <div class="row">${dots(c.aspects)}<span>${esc(stats)}</span></div>
     ${c.traits.length ? `<p class="warn my6">${esc(c.traits.join(", "))}</p>` : ""}
     ${back ? (c.backText ? `<p>${esc(c.backText)}</p>` : "") : c.text ? `<p>${esc(c.text)}</p>` : ""}
@@ -765,7 +774,7 @@ function viewBinder() {
       <button class="icon" data-act="binderMenu" aria-label="Binder options">${ICON.more}</button></div>
     ${valueChart("swu", b.id)}
     <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
-      ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="binderAdd">+ Add cards</button></div>
+      ${priceSwitch()}<span class="grow"></span>${SCAN_BTN}<button class="txt" data-act="binderAdd">+ Add cards</button></div>
     ${aspectFilter(S.view.cols || [])}`;
   const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
   if (q || cols.length) {
@@ -882,22 +891,28 @@ function viewDeck() {
       return side ? body : `<h3>${title} (${count})</h3>${body}`; // the sideboard's heading is drawn above, with its + Add
     }).join("");
   };
+  // Style A header: the name as a big title, what follows " - " under it (deck files name decks "Leader - Subtitle (notes)")
+  const nm = String(d.name || ""), cut = nm.indexOf(" - ");
+  const title = cut > 0 ? nm.slice(0, cut) : nm, sub = cut > 0 ? nm.slice(cut + 3) : "";
   return `<div class="row mt6"><button class="icon" data-act="back" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg></button>
-      <h2 class="grow m0 ell">${esc(d.name)}</h2>
+      <span class="grow"></span>
       <button class="icon" data-act="deckMenu" aria-label="Deck options">${ICON.more}</button></div>
+    <div class="dhead"><div class="muted">${esc(F.name)}</div><h1 class="dtitle">${esc(title)}</h1>${sub ? `<div class="dsub">${esc(sub)}</div>` : ""}</div>
     <div class="lb mt8${F.leaders === 2 ? " lb3" : ""}">
       <div data-act="pickLeader" data-hold="leaderVersion" data-k="leader">${leader1 ? cardImg(leader1, { effects: false }) : `<div class="panel">Choose a leader</div>`}</div>
       ${F.leaders === 2 ? `<div data-act="pickLeader2" data-hold="leaderVersion" data-k="leader2">${leader2 ? cardImg(leader2, { effects: false }) : `<div class="panel">Choose a second leader</div>`}</div>` : ""}
       <div data-act="pickBase" data-hold="leaderVersion" data-k="base">${base ? cardImg(base, { effects: false }) : `<div class="panel">Choose a base</div>`}</div></div>
     <p class="muted">${esc(F.name)} · Tap a leader or the base to change it; press and hold to change its version.</p>
-    <div class="row wrap"><b class="${st.main >= F.min ? "ok" : "warn"}">${st.main}/${F.min}</b><span class="ok">Owned ${st.owned}</span>${st.missing ? `<button class="bad" data-act="showMissing">Missing ${st.missing} ›</button>` : ""}</div>
-    <p class="stat ok dvalue">Deck value ${totalText(tEur, tUsd, "~")}</p>
+    <div class="tiles"><div class="tile"><span>Cards</span><b class="${st.main >= F.min ? "" : "warn"}">${st.main}/${F.min}</b></div>
+      ${st.missing ? `<button class="tile" data-act="showMissing"><span>Missing ›</span><b class="bad">${st.missing}</b></button>` : `<div class="tile"><span>Owned</span><b class="ok">${st.owned}</b></div>`}
+      <div class="tile dvalue"><span>Value</span><b>${totalText(tEur, tUsd, "~")}</b></div></div>
     ${st.missing ? `<button class="btn sec mt8" data-act="addMissing">Add ${st.missing} missing to collection</button>` : ""}
     ${issues.length ? `<div class="issues">${issues.map((i) => "⚠ " + esc(i)).join("<br>")}</div>` : ""}
     <p class="stat">Units ${kinds.units} (ground ${kinds.ground}, space ${kinds.space}) · Events ${kinds.events} · Upgrades ${kinds.upgrades}</p>
     <div class="muted">Cost curve (real costs in this deck)</div>
     <div class="curve">${cv.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
     <div class="row wrap mseg"><div class="seg"><button class="${visual ? "" : "on"}" data-act="deckVisual" data-v="0">List</button><button class="${visual ? "on" : ""}" data-act="deckVisual" data-v="1">Visual</button></div>
+      <button class="bling" data-act="blingOpen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Bling up</button>
       ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="deckAdd" data-side="0">+ Add</button></div>
     ${part(false) || `<p class="muted">No cards yet.</p>`}
     ${F.side || st.side ? `<div class="row mt10"><h3 class="grow">Sideboard (${st.side})</h3>${F.side ? `<button class="txt" data-act="deckAdd" data-side="1">+ Add</button>` : ""}</div>
@@ -961,6 +976,8 @@ async function fillSnapshots() {
 }
 
 const TABS = { cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop };
+const PAGE_TITLES = { cards: "Cards", binders: "Binders", decks: "Decks" };
+const SCAN_BTN = `<button class="scanbtn" data-act="scanOpen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg>Scan</button>`;
 const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup, starters: viewWelcome };
 
 // ------------------------------------------------------------ modals
@@ -2100,7 +2117,10 @@ const SY = installSync({
 // ------------------------------------------------------------ Magic side
 
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
-Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
+Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
+// the card scanner (Star Wars): Scan on the Cards tab and in binders
+const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plural });
+Object.assign(MODALS, SC.modals); Object.assign(A, SC.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
