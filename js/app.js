@@ -1373,7 +1373,16 @@ const A = {
     if (!user.binders.length) { ensureBinder(); user = S.user; }
     const bid = S.modal.binderId && user.binders.some((b) => b.id === S.modal.binderId) ? S.modal.binderId : targetBinder().id;
     S.modal.binderId = bid;
-    await commit(addToBinder(bid, el.dataset.id, Number(el.dataset.d), user));
+    const id = el.dataset.id, d = Number(el.dataset.d);
+    // the copy to take away may be in another binder than the one picked under "Add and remove in": take it from there
+    const has = (b) => b.slots.some((x) => x.id === id);
+    let from = bid;
+    if (d < 0 && !has(user.binders.find((b) => b.id === bid))) {
+      const other = user.binders.find((b) => has(b) && !b.trade) || user.binders.find(has);
+      if (!other) return;
+      from = other.id; toast(`Removed one from ${other.name}`);
+    }
+    await commit(addToBinder(from, id, d, user));
   },
 
   // binders
