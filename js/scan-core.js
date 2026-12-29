@@ -155,3 +155,70 @@ export function guideBoxes(mode, viewW, viewH, top = 0, bottom = 0) {
   if (ch > 0.8) { ch = 0.8; cw = (ch * viewH * cardRatio) / viewW; }
   return [{ x: (1 - cw) / 2, y: (1 - ch) / 2, w: cw, h: ch }];
 }
+
+/**
+ * Finds a 3 x 3 page of cards in a photo (a binder page, or cards laid out on a table) without guides. It tries every grid
+ * of 9 card-shaped boxes (size, gap and place) and keeps the one whose box edges sit on the straightest lines of the photo
+ * (card edges) and whose gaps are quiet while the cards are busy. Empty pockets don't matter: the other cards fix the grid.
+ * rgba is a small copy (about 240 px on its long side). Returns {cells: 9 boxes row by row, in that copy's pixels, score}
+ * or null. Pure, for tests.
+ */
+export function findGrid(rgba, w, h) {
+  const n = w * h, g = new Float32Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) g[i] = luma(rgba[p], rgba[p + 1], rgba[p + 2]);
+  const W1 = w + 1, E = new Float64Array(W1 * (h + 1)), IX = new Float64Array(W1 * (h + 1)), IY = new Float64Array(W1 * (h + 1));
+  const ex = new Float32Array(n), ey = new Float32Array(n), e = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, p = i * 4;
+    if (x > 0) ex[i] = Math.abs(g[i] - g[i - 1]);
+    if (y > 0) ey[i] = Math.abs(g[i] - g[i - w]);
+    if (x < w - 1 && y < h - 1) {
+      const sat = Math.max(rgba[p], rgba[p + 1], rgba[p + 2]) - Math.min(rgba[p], rgba[p + 1], rgba[p + 2]);
+      e[i] = Math.abs(g[i + 1] - g[i]) + Math.abs(g[i + w] - g[i]) + 0.25 * sat;
+    }
+  }
+  // edges blurred a pixel across their line, so a slightly tilted card still counts
+  const bx = new Float32Array(n), by = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    bx[i] = (ex[i] + (x > 0 ? ex[i - 1] : ex[i]) + (x < w - 1 ? ex[i + 1] : ex[i])) / 3;
+    by[i] = (ey[i] + (y > 0 ? ey[i - w] : ey[i]) + (y < h - 1 ? ey[i + w] : ey[i])) / 3;
+  }
+  const integ = (src, I) => { for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x++) { r += src[y * w + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + r; } } };
+  integ(e, E); integ(bx, IX); integ(by, IY);
+  const rs = (I, x0, y0, x1, y1) => I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0];
+  const R = 0.716;
+  // the score of one grid: card edges on lines, busy cards, quiet gaps
+  const score = (X, Y, cw, pf) => {
+    const ch = Math.round(cw / R), m = Math.max(1, Math.floor(cw / 10));
+    const px = Math.round(cw * pf), gp = px - cw, py = ch + gp, bw = 2 * px + cw, bh = 2 * py + ch, gs = Math.max(1, gp);
+    if (X < 0 || Y < 0 || X + bw >= w || Y + bh >= h) return null;
+    let cin = 0, es = 0, gsum = 0;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+      const x0 = X + c * px, y0 = Y + r * py;
+      cin += rs(E, x0 + m, y0 + m, x0 + cw - m, y0 + ch - m);
+      es += rs(IX, x0, y0, x0 + 1, y0 + ch) + rs(IX, x0 + cw - 1, y0, x0 + cw, y0 + ch) + rs(IY, x0, y0, x0 + cw, y0 + 1) + rs(IY, x0, y0 + ch - 1, x0 + cw, y0 + ch);
+    }
+    for (const k of [1, 2]) {
+      const gx = Math.max(0, X + k * px - gs - 1), gy = Math.max(0, Y + k * py - gs - 1);
+      gsum += rs(E, gx, Y, Math.min(w, gx + gs + 2), Y + bh) + rs(E, X, gy, X + bw, Math.min(h, gy + gs + 2));
+    }
+    const cn = 9 * (cw - 2 * m) * (ch - 2 * m), gn = 2 * (gs + 2) * bh + 2 * (gs + 2) * bw, en = 18 * ch + 18 * cw;
+    return { score: es / en + 0.5 * (cin / cn - gsum / gn), X, Y, cw, ch, px, py };
+  };
+  const PF = [1.02, 1.05, 1.08, 1.12];
+  let best = null;
+  const take = (v) => { if (v && (!best || v.score > best.score)) best = v; };
+  // every 2nd size and place first, then every one close to the best
+  for (let cw = Math.floor(w * 0.16); cw <= Math.floor(w * 0.34); cw += 2) for (const pf of PF)
+    for (let Y = 0; Y < h; Y += 2) for (let X = 0; X < w; X += 2) take(score(X, Y, cw, pf));
+  if (best) {
+    const b0 = best;
+    for (let cw = b0.cw - 2; cw <= b0.cw + 2; cw++) for (const pf of PF)
+      for (let Y = b0.Y - 3; Y <= b0.Y + 3; Y++) for (let X = b0.X - 3; X <= b0.X + 3; X++) take(score(X, Y, cw, pf));
+  }
+  if (!best) return null;
+  const cells = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push({ x: best.X + c * best.px, y: best.Y + r * best.py, w: best.cw, h: best.ch });
+  return { cells, score: best.score };
+}

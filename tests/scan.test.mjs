@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H } from "../js/scan-core.js";
+import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid } from "../js/scan-core.js";
 import { splitDeckName } from "../js/style-a.js";
 
 const toB64 = (w) => Buffer.from(Uint8Array.from([...w].flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]))).toString("base64");
@@ -56,4 +56,26 @@ test("the camera guide: one card frame, or a 3x3 grid that fits", () => {
 test("deck names split into title and subtitle", () => {
   assert.deepEqual(splitDeckName("Ahsoka Tano - Fighting for Peace (Upgraded + Bling)"), ["Ahsoka Tano", "Fighting for Peace (Upgraded + Bling)"]);
   assert.deepEqual(splitDeckName("Otters"), ["Otters", ""]);
+});
+
+test("findGrid finds a 3 x 3 page of cards, with empty pockets, on a plain page", () => {
+  const w = 240, h = 320, px = new Uint8ClampedArray(w * h * 4);
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  for (let i = 0; i < w * h; i++) px.set([200, 200, 205, 255], i * 4); // a light page
+  const cw = 60, ch = Math.round(cw / 0.716), gap = 3, X = 22, Y = 30;
+  const empty = new Set([2, 4]);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (empty.has(r * 3 + c)) continue;
+    const x0 = X + c * (cw + gap), y0 = Y + r * (ch + gap);
+    for (let y = y0; y < y0 + ch; y++) for (let x = x0; x < x0 + cw; x++) {
+      const edge = x < x0 + 3 || x >= x0 + cw - 3 || y < y0 + 3 || y >= y0 + ch - 3; // a dark border, busy art inside
+      const v = edge ? 20 : Math.floor(rnd() * 255);
+      px.set([v, edge ? 20 : Math.floor(rnd() * 255), edge ? 20 : Math.floor(rnd() * 255), 255], (y * w + x) * 4);
+    }
+  }
+  const f = findGrid(px, w, h);
+  assert.ok(f);
+  assert.ok(Math.abs(f.cells[0].x - X) <= 3 && Math.abs(f.cells[0].y - Y) <= 3, JSON.stringify(f.cells[0]));
+  assert.ok(Math.abs(f.cells[0].w - cw) <= 3, "card width " + f.cells[0].w);
+  assert.ok(Math.abs(f.cells[8].x - (X + 2 * (cw + gap))) <= 4 && Math.abs(f.cells[8].y - (Y + 2 * (ch + gap))) <= 4, JSON.stringify(f.cells[8]));
 });

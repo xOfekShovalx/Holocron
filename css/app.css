@@ -708,3 +708,8 @@ button.tile:active{background:var(--s2)}
 .scan-shoot{width:74px;height:74px;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.35);background-clip:padding-box;flex:none}
 .scan-shoot:active{transform:scale(.94)}.scan-shoot:disabled{opacity:.5}
 .scan-rev{align-items:center;flex-wrap:wrap}.scan-rev .nm{flex:1 1 0;min-width:0;white-space:normal}.scan-acts{display:flex;align-items:center;gap:4px;flex:none;margin-left:auto}@media (max-width:600px){.scan-acts{width:100%;justify-content:flex-end}}
+
+/* scanner without a camera, and its message */
+.scan-msg{position:absolute;left:24px;right:24px;top:40%;margin:0;text-align:center;color:#fff;background:rgba(0,0,0,.55);padding:14px 16px;border-radius:16px;font-size:15px;line-height:1.4}
+.scanner.nocam .scan-guides{display:none}.scanner.nocam .scan-shoot{opacity:.35}
+.scan-top{gap:8px}.scan-top .seg button{white-space:nowrap;padding-left:12px;padding-right:12px}.scan-pill{white-space:nowrap}

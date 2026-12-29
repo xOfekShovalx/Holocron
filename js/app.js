@@ -2057,6 +2057,14 @@ function showBar(on) {
   if (on === !hidden) return;
   document.body.classList.toggle("hidebar", !on);
 }
+/** The on-screen keyboard is open: the visible area is much shorter than the tallest it has been at this width. */
+var vpTall = { w: 0, h: 0 };
+function keyboardOpen() {
+  const h = window.visualViewport?.height ?? innerHeight, w = innerWidth;
+  if (w !== vpTall.w) vpTall = { w, h: 0 };
+  vpTall.h = Math.max(vpTall.h, h, innerHeight);
+  return h < vpTall.h * 0.8;
+}
 /** The bar hides only on pages with a real scroll, and returns at the top of the list. */
 const barCanHide = () => { const m = $("#main"); return m.scrollHeight - m.clientHeight > $("#top").offsetHeight + 60; };
 function freeBar() { if (document.body.classList.contains("hidebar") && $("#main").scrollTop < 40) { showBar(true); barLastY = $("#main").scrollTop; } }
@@ -2066,8 +2074,12 @@ $("#main").addEventListener("scroll", () => {
   if (Date.now() < barLock) { barLastY = y; return; }
   if (y < 40) { showBar(true); barLastY = y; return; }
   if (Math.abs(d) < 8) return;
-  const typing = document.activeElement?.matches?.("input, select, textarea");
-  if (d < 0) showBar(true); else if (!typing && !dragging && barCanHide()) showBar(false);
+  // typing: the keyboard is open. A search box keeps its cursor after the keyboard closes (Android), so on a scroll down with
+  // the keyboard gone it lets go of the box and the bar hides as usual.
+  const field = document.activeElement?.matches?.("input, select, textarea") ? document.activeElement : null;
+  const typing = field && keyboardOpen();
+  if (d < 0) showBar(true);
+  else if (!typing && !dragging && barCanHide()) { if (field?.closest(".filters")) field.blur(); showBar(false); }
   barLastY = y;
 }, { passive: true });
 addEventListener("resize", () => { setTopHeight(); freeBar(); });

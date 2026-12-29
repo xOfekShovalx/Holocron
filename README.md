@@ -111,15 +111,28 @@ GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. W
 
 ## Card scanner
 
-The Scan button (Cards and binders, Star Wars: Unlimited) opens the camera with a frame for one card or a 3 x 3 grid. Each photo is
-matched on the phone, nothing is uploaded: a 512-bit picture fingerprint (`js/scan-core.js`) is compared with one per card picture
-in `data/swu-hashes.json` (about 450 KB compressed). Foil printings share their picture with the plain one, so the Foil switch picks
-the foil version. Every card goes to a review list ("Other match", Foil, remove) and then to the usual import screen.
+The Scan button (Cards and binders, Star Wars: Unlimited) opens the camera with a frame for one card or a 3 x 3 grid, and a
+**Photos** button for pictures from the gallery: in 3 x 3 mode each photo is a binder page, and the 9 pockets are found on their
+own (no lining up), in 1 card mode each photo is one card. Without a camera (or with it turned down) Photos still works.
+
+Everything is matched on the phone, nothing is uploaded: a 512-bit picture fingerprint (`js/scan-core.js`) is compared with one per
+card picture in `data/swu-hashes.json` (about 450 KB compressed). Foil printings share their picture with the plain one, so the
+Foil switch picks the foil version. Every card goes to a review list ("Other match", Foil, remove) and then to the usual import
+screen. A photo with no card in it (a hand, a table) gives "No card found": a real card's closest picture differs in at most 150
+of the 512 bits, a photo without one in at least 166.
+
+How a page photo is read (`findGrid`, `scanPhoto`): every grid of 9 card-shaped boxes is tried on a small copy, at -4 to 4 degrees,
+and the one whose box edges sit on the straightest lines, with busy cards and quiet gaps, wins. It is then moved one pocket each
+way to keep the place that matches most cards (pages with an empty row), and a pocket that comes back unsure is looked at again a
+little to each side (photos taken at an angle).
 
 `tools/build_hashes.py` makes the fingerprints (Python, same math as the app: `tools/scanhash.py`, checked by `tests/scan.test.mjs`).
-The daily job adds fingerprints for new pictures only. On simulated phone photos (tilt, blur, glare, colour casts) the right card was
-found about 9 times in 10 for a single card and for a grid; matches marked as sure were never wrong. Printings with the same art
-(prestige, serialized, some promos) can't be told apart from the picture, so they are marked to check.
+The daily job adds fingerprints for new pictures only.
+
+Measured on simulated phone photos (tilt, blur, glare, colour casts; binder pages with sleeves, sheen, empty pockets and photos
+taken at an angle): the right card about 9 times in 10 with the camera, and on binder-page photos 91% exactly right (94 to 100% the
+right card, the rest the right card in another version). Printings with the same art (Normal and Hyperspace of some cards,
+Prestige and Serialized, some promos) are hard to tell apart from a photo, so they are marked to check.
 
 ## Updates
 
