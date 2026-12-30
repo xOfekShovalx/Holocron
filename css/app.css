@@ -713,3 +713,9 @@ button.tile:active{background:var(--s2)}
 .scan-msg{position:absolute;left:24px;right:24px;top:40%;margin:0;text-align:center;color:#fff;background:rgba(0,0,0,.55);padding:14px 16px;border-radius:16px;font-size:15px;line-height:1.4}
 .scanner.nocam .scan-guides{display:none}.scanner.nocam .scan-shoot{opacity:.35}
 .scan-top{gap:8px}.scan-top .seg button{white-space:nowrap;padding-left:12px;padding-right:12px}.scan-pill{white-space:nowrap}
+
+/* back to the top: shown while the title bar is away */
+#totop{position:fixed;right:16px;bottom:calc(var(--navh,64px) + 16px);z-index:30;width:48px;height:48px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--pri);color:var(--pri-ink);box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;animation:totopin .18s ease-out}
+#totop[hidden]{display:none}
+@keyframes totopin{from{opacity:0;transform:translateY(8px) scale(.9)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#totop{animation:none}}

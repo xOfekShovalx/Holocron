@@ -2056,6 +2056,24 @@ function showBar(on) {
   const hidden = document.body.classList.contains("hidebar");
   if (on === !hidden) return;
   document.body.classList.toggle("hidebar", !on);
+  toTop().hidden = on;
+}
+/** The round "back to the top" button, shown while the bar is away. */
+function toTop() {
+  let b = $("#totop");
+  if (!b) {
+    b = document.createElement("button");
+    b.id = "totop"; b.type = "button"; b.hidden = true; b.setAttribute("aria-label", "Back to the top");
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5l-7 7m7-7l7 7M12 5v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    b.addEventListener("click", () => {
+      const m = $("#main"); barLock = Date.now() + 900; showBar(true);
+      m.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    document.body.append(b);
+  }
+  const nav = $("#nav");
+  document.documentElement.style.setProperty("--navh", (nav && !nav.hidden ? nav.offsetHeight : 0) + "px");
+  return b;
 }
 /** The on-screen keyboard is open: the visible area is much shorter than the tallest it has been at this width. */
 var vpTall = { w: 0, h: 0 };
@@ -2078,7 +2096,8 @@ $("#main").addEventListener("scroll", () => {
   // the keyboard gone it lets go of the box and the bar hides as usual.
   const field = document.activeElement?.matches?.("input, select, textarea") ? document.activeElement : null;
   const typing = field && keyboardOpen();
-  if (d < 0) showBar(true);
+  // scrolling back up leaves the bar away: it comes back only at the top of the list (or with the to-top button)
+  if (d < 0) return void (barLastY = y);
   else if (!typing && !dragging && barCanHide()) { if (field?.closest(".filters")) field.blur(); showBar(false); }
   barLastY = y;
 }, { passive: true });
