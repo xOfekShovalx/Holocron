@@ -602,14 +602,14 @@ function tabCards() {
   const types = ["Leader", "Base", "Unit", "Event", "Upgrade"];
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
-  // with aspect circles on: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
+  // with aspect circles on or a search typed: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
   // with a price order from the Sort menu: every version of these cards in that order instead
   const any = { ...f, owned: false };
   const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: S.db, all: () => S.db.cards.map((c) => ({ c, k: c.id, p: [S.db.eur(c), swuUsd(c)] })),
     keep: ({ c, k }) => (!f.owned || o[k]) && cardMatches(c, any, o) });
   const verTile = ({ c, k }) => versionTile({ act: "openCard", id: k, pic: cardImg(c, { effects: false }), badge: priceBadge(swuPrice(c)), name: c.fullName, own: o[k], line: [c.variant, `${c.set} ${c.number}`] });
   list = byPrice.list;
-  const side = f.cols.length > 0 && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
+  const side = (f.cols.length > 0 || !!f.q.trim()) && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
   const shownList = list.slice(0, f.limit);
   return `${startPanel(S.user, "swu")}<div class="filters">
