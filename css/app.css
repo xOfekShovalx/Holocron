@@ -719,3 +719,8 @@ button.tile:active{background:var(--s2)}
 #totop[hidden]{display:none}
 @keyframes totopin{from{opacity:0;transform:translateY(8px) scale(.9)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#totop{animation:none}}
+
+/* scanner reading a shot: the shutter turns into a spinner */
+.scanner.busy .scan-shoot{opacity:1;background:transparent;border-color:rgba(255,255,255,.25);border-top-color:#fff;animation:scanspin .8s linear infinite}
+@keyframes scanspin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.scanner.busy .scan-shoot{animation:none}}

@@ -9,6 +9,7 @@
 export function topLayer(S) {
   if (S.menu) return "menu";
   if (S.modal) return "modal";
+  if (S.scanOpen) return "scanner";
   if (S.home === "tree") return S.tree?.g ? "treeGame" : "tree";
   if (S.home) return null;
   if (S.view) return "view";
@@ -16,7 +17,7 @@ export function topLayer(S) {
 }
 /** How many Backs it takes from here to the first screen. */
 export function depth(S) {
-  const over = (S.menu ? 1 : 0) + (S.modal ? 1 : 0);
+  const over = (S.menu ? 1 : 0) + (S.modal ? 1 : 0) + (S.scanOpen ? 1 : 0);
   if (S.home) return over + (S.home === "tree" ? (S.tree?.g ? 2 : 1) : 0);
   return over + (S.view ? 1 : 0) + (S.tab !== "cards" ? 1 : 0) + 1;
 }

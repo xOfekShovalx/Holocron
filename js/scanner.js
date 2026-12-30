@@ -162,17 +162,29 @@ export function install(x) {
 
   async function capture() {
     const video = root.querySelector("video"); if (!video.videoWidth) return;
-    const btn = root.querySelector("[data-scan=shoot]"); btn.disabled = true;
+    const btn = root.querySelector("[data-scan=shoot]"); if (btn.disabled) return;
+    const me = root; btn.disabled = true; me.classList.add("busy");
+    const count = me.querySelector(".scan-count"); count.textContent = "Reading…";
+    // a breath between pockets: the screen draws, and X, Back and the mode switch still answer while the cards are read
+    const breathe = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     try {
       const matcher = await loadMatcher(fetchJson);
-      const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
-      c.getContext("2d").drawImage(video, 0, 0);
+      // the frame, at most 1600 px on its long side: plenty for 9 cards, and phone cameras can give much more
+      const k = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(video.videoWidth * k); c.height = Math.round(video.videoHeight * k);
+      c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
       const st = state(), grid = st.mode === "grid";
-      let found = 0, unsure = 0;
-      let results = boxesOnVideo(video).map((box) => identify(c, box, matcher, { mustHaveCard: !grid, same: sameCard }));
-      // 3 x 3 with few cards in the frames: the page may not be lined up with them, so look for the page on its own too
+      let found = 0, unsure = 0, results = [];
+      for (const box of boxesOnVideo(video)) {
+        await breathe(); if (root !== me) return; // closed meanwhile
+        results.push(identify(c, { x: box.x * k, y: box.y * k, w: box.w * k, h: box.h * k }, matcher, { mustHaveCard: !grid, same: sameCard }));
+      }
+      // 3 x 3 with (almost) nothing in the frames: the page may not be lined up with them, so look for the page on its own
       const sure = (rs) => rs.filter((r) => r && r.conf !== "unsure").length;
-      if (grid && sure(results) < 5) { const p = scanPhoto(c, matcher, { same: sameCard }).cells; if (sure(p) > sure(results)) results = p; }
+      if (grid && results.filter(Boolean).length <= 2) {
+        await breathe(); if (root !== me) return;
+        const p = scanPhoto(c, matcher, { same: sameCard }).cells; if (sure(p) > sure(results)) results = p;
+      }
       for (const r of results) {
         if (!r || !r.best.length) continue;
         st.items.push({ best: r.best, pick: 0, conf: r.conf, foil: st.foil });
@@ -183,7 +195,7 @@ export function install(x) {
       drawBar();
     } catch (e) {
       toast("Couldn't read the card list: " + e.message);
-    } finally { btn.disabled = false; }
+    } finally { btn.disabled = false; me.classList.remove("busy"); if (root === me) drawBar(); }
   }
 
   // no camera: the screen stays, for photos from the gallery
@@ -227,7 +239,9 @@ export function install(x) {
 
   function close() {
     stream?.getTracks().forEach((t) => t.stop()); stream = null;
+    const was = !!root;
     root?.remove(); root = null;
+    S.scanOpen = false; if (was) x.changed?.();
     removeEventListener("resize", drawGuides);
   }
 
@@ -250,6 +264,7 @@ export function install(x) {
           <button class="scan-shoot" data-scan="shoot" aria-label="Scan"></button>
           <span class="grow scan-right"><button class="btn" data-scan="done">Review</button></span></div></div>`;
     document.body.appendChild(root);
+    S.scanOpen = true; x.changed?.(); // Back closes the scanner first
     root.addEventListener("click", (e) => {
       const b = e.target.closest("[data-scan]"); if (!b) return;
       e.stopPropagation();

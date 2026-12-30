@@ -2159,7 +2159,7 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
 // the card scanner (Star Wars): Scan on the Cards tab and in binders
-const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plural });
+const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plural, changed: () => BACK?.changed() });
 Object.assign(MODALS, SC.modals); Object.assign(A, SC.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
@@ -2282,6 +2282,7 @@ document.addEventListener("keydown", (e) => {
 const CLOSE = {
   menu: closeMenu,
   modal: closeModal,
+  scanner: () => SC.close(),
   treeGame: () => A.treeAll(),
   tree: () => A.treeBack(),
   view: () => A.back(),
