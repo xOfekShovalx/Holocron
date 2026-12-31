@@ -759,3 +759,4 @@ button.tile:active{background:var(--s2)}
 .sc-good polygon{stroke:var(--ok)}.sc-good circle{fill:var(--ok)}.sc-check polygon{stroke:var(--warn)}.sc-check circle{fill:var(--warn)}
 .sc-bad polygon{stroke:var(--bad)}.sc-bad circle{fill:var(--bad)}.sc-out polygon{stroke:var(--dim);fill:rgba(0,0,0,.55)}.sc-out circle{fill:var(--dim)}
 .scan-still g.sel polygon{stroke-width:6px;fill:rgba(255,255,255,.14)}
+.scanner.still .scan-msg{display:none} /* "no camera" would cover a photo picked from the gallery */
