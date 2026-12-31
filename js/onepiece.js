@@ -822,7 +822,7 @@ export function install(x) {
   /** What the scanner needs from this game (see pictureGame in scan-game.js). */
   const SCAN = pictureGame({
     db: () => O.db, file: "onepiece/hashes.json", list: "scanList-onepiece", review: "opImport", name: (id) => O.db.cardOf(id)?.name || "",
-    borders: ["light", "dark"], foils: false, version: (id) => O.db.printing(id)?.version || "", rank: (id) => { const p = O.db.printing(id); return p ? O.db.score(p) : 0; },
+    foils: false, version: (id) => O.db.printing(id)?.version || "", rank: (id) => { const p = O.db.printing(id); return p ? O.db.score(p) : 0; },
     show: (id) => { const p = O.db.printing(id); return p && { pic: img({ ...p, foil: false, version: "" }, p.card.name), name: esc(p.card.name) + dots(p.card), line: [setName(p), p.card.number, p.version, p.foil ? "Foil" : ""].filter(Boolean).join(" · ") }; },
   });
   const scan = () => O.db && O.user && SCAN;

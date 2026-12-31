@@ -826,7 +826,7 @@ export function install(x) {
   /** What the scanner needs from this game (see pictureGame in scan-game.js). */
   const SCAN = pictureGame({
     db: () => P.db, file: "pokemon/hashes.json", list: "scanList-pokemon", review: "pkImport", name: (id) => P.db.cardOf(id)?.name || "",
-    borders: ["light", "dark"], alike: 40, foils: true, pick: scanPick, rank: (id) => P.db.set.get(P.db.printing(id)?.set)?.order || 0, // the newest set first
+    alike: 40, foils: true, pick: scanPick, rank: (id) => P.db.set.get(P.db.printing(id)?.set)?.order || 0, // the newest set first
     show: (id) => { const p = P.db.printing(id); return p && { pic: img({ ...p, foil: false, vcode: "n" }, p.card.name), name: esc(p.card.name) + dots(p.card), line: `${setName(p)} ${p.local} · ${p.version}` }; },
   });
   const scan = () => P.db && P.user && SCAN;

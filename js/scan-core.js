@@ -40,6 +40,34 @@ export function grayOf(rgba) {
   return g;
 }
 
+/** A photo in grey at its own size, then at half of it, a quarter and so on: cutOut takes the one that fits, so shrinking stays smooth.
+ *  z: the photo's size here, when it was made smaller first (1: as it was). */
+export function greys(rgba, w, h, z = 1) {
+  let g = new Uint8Array(w * h); for (let i = 0; i < g.length; i++) g[i] = (299 * rgba[i * 4] + 587 * rgba[i * 4 + 1] + 114 * rgba[i * 4 + 2]) / 1000;
+  const out = [{ g, w, h, z }];
+  while (Math.min(w, h) > 120) {
+    const w2 = w >> 1, h2 = h >> 1, b = new Uint8Array(w2 * h2);
+    for (let y = 0, o = 0; y < h2; y++) for (let x = 0, i = y * 2 * w; x < w2; x++, i += 2, o++) b[o] = (g[i] + g[i + 1] + g[i + w] + g[i + w + 1] + 2) >> 2;
+    out.push({ g: (g = b), w: (w = w2), h: (h = h2), z: (z /= 2) });
+  }
+  return out;
+}
+/** The grey rows hashGray takes, cut out of a photo (greys) where a card lies, {x, y, w, h, deg}: upright, black outside the photo.
+ *  skew: how many degrees its long sides lean more than its short ones, as they do when the phone was held at a slant. */
+export function cutOut(levels, { x: mx, y: my, w: cw, h: ch, deg, skew = 0 }) {
+  const { g, w, h, z } = levels[Math.max(0, Math.min(levels.length - 1, Math.round(Math.log2((cw * levels[0].z) / W))))];
+  const t = (deg * Math.PI) / 180, t2 = t + (skew * Math.PI) / 180, ux = (Math.cos(t) * cw * z) / W, uy = (Math.sin(t) * cw * z) / W, vx = (-Math.sin(t2) * ch * z) / H, vy = (Math.cos(t2) * ch * z) / H, out = [];
+  for (let r = 0; r < H; r++) {
+    const row = new Array(W); let x = mx * z - 0.5 + ux * (0.5 - W / 2) + vx * (r + 0.5 - H / 2), y = my * z - 0.5 + uy * (0.5 - W / 2) + vy * (r + 0.5 - H / 2);
+    for (let c = 0; c < W; c++, x += ux, y += uy) {
+      const X = Math.floor(x), Y = Math.floor(y); if (X < 0 || Y < 0 || X >= w - 1 || Y >= h - 1) { row[c] = 0; continue; }
+      const i = Y * w + X, a = x - X, b = y - Y; row[c] = (g[i] * (1 - a) + g[i + 1] * a) * (1 - b) + (g[i + w] * (1 - a) + g[i + w + 1] * a) * b;
+    }
+    out.push(row);
+  }
+  return out;
+}
+
 export function fromB64(s, n = 16) {
   const bin = typeof atob === "function" ? atob(s) : Buffer.from(s, "base64").toString("binary");
   const w = new Uint32Array(n);
@@ -67,17 +95,23 @@ export class Matcher {
     let i = entries.length;
     for (const [set, [nums, b64]] of packs) { this.h.set(fromB64(b64, nums.length * 16), i * 16); for (const n of nums) this.ids[i++] = [`${set}:${n}`]; }
   }
-  /** Like best, for several fingerprints of the same card (crops a little apart): each picture counts its closest one. */
-  bestOf(list, k = 3) {
-    const top = [], some = this.n > MANY && list.length > 4 ? this.shortlist(list, Math.max(400, k * 4)) : null;
+  /** Like best, for several fingerprints of the same card (crops a little apart): each picture counts its closest one.
+   *  limit: further than this is of no interest, which makes it three times as quick. */
+  bestOf(list, k = 3, limit = 513) {
+    const h = this.h, top = [], some = this.n > MANY && list.length > 4 ? this.shortlist(list, Math.max(400, k * 4)) : null;
     for (let x = 0, n = some ? some.length : this.n; x < n; x++) {
       const i = some ? some[x] : x;
-      const o = i * 16; let d = top.length < k * 2 ? 513 : top[top.length - 1].dist; // further than the last one kept doesn't count
-      for (const words of list) {
+      const o = i * 16; let d = top.length < k * 2 ? limit : top[top.length - 1].dist; // further than the last one kept doesn't count
+      const most = d; for (const words of list) {
         let e = 0;
-        for (let w = 0; w < 16 && e < d; w++) e += pop((this.h[o + w] ^ words[w]) >>> 0);
+        if (limit < 513) {
+          e = pop((h[o + 1] ^ words[1]) >>> 0) + pop((h[o + 6] ^ words[6]) >>> 0) + pop((h[o + 11] ^ words[11]) >>> 0) + pop((h[o + 12] ^ words[12]) >>> 0);
+          if (e > 56) continue;
+          for (let w = 0; w < 16 && e < d; w++) if (w !== 1 && w !== 6 && w !== 11 && w !== 12) e += pop((h[o + w] ^ words[w]) >>> 0);
+        } else for (let w = 0; w < 16 && e < d; w++) e += pop((h[o + w] ^ words[w]) >>> 0);
         if (e < d) d = e;
       }
+      if (limit < 513 && d >= most) continue;
       if (top.length < k * 2 || d < top[top.length - 1].dist) {
         top.push({ i, dist: d }); top.sort((a, b) => a.dist - b.dist); if (top.length > k * 2) top.pop();
       }
@@ -365,11 +399,13 @@ export function findCards(rgba, w, h) {
  * outline. Every spot, size and angle is tried for a box of a card's shape whose four sides are edges from dark (a card's border)
  * to lighter (what's around it). Such boxes turn up in patterns too, so each one still has to be read as a card (identifyOutline).
  * A generator that rests between angles, so the screen stays alive; it returns [{x, y, w, h, deg, s}], the likeliest first.
- * h0: how tall the cards already found are, when known. light: the other way round, cards with a light border on something darker.
+ * h0: how tall the cards already found are, when known. any: each side may also go from light to dark: a light border, a sleeve's
+ * shiny rim, a dark card on a dark patch. taken: cards already read, [{x, y, w}]; nothing is looked for there. near: only at about these angles.
+ * ratio: a card's height for its width, less when the phone was held at a slant.
  * Pure, for tests.
  */
-export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5, light = false } = {}) {
-  const n = w * h, g = new Float32Array(n), b = new Float32Array(n), RATIO = 1.39, TURN = Math.PI / 180;
+export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5, any = false, taken = [], near = null, ratio = 1.39 } = {}) {
+  const n = w * h, g = new Float32Array(n), b = new Float32Array(n), RATIO = ratio, TURN = Math.PI / 180;
   for (let i = 0; i < n; i++) g[i] = (rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; b[i] = (4 * g[i] + 2 * (g[i - 1] + g[i + 1] + g[i - w] + g[i + w]) + g[i - w - 1] + g[i - w + 1] + g[i + w - 1] + g[i + w + 1]) / 16; }
   // the edges, one pixel wide, each with the way it gets lighter
@@ -377,20 +413,23 @@ export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5, ligh
   for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; gx[i] = (b[i + 1] - b[i - 1]) / 2; gy[i] = (b[i + w] - b[i - w]) / 2; mag[i] = Math.hypot(gx[i], gy[i]); }
   for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
     const i = y * w + x, d = Math.abs(gx[i]) > Math.abs(gy[i]) ? 1 : w;
-    if (mag[i] >= 6 && mag[i] >= mag[i - d] && mag[i] >= mag[i + d]) { ex.push(x); ey.push(y); ea.push(Math.atan2(gy[i], gx[i]) / TURN + (light ? 180 : 0)); }
+    if (mag[i] >= 6 && mag[i] >= mag[i - d] && mag[i] >= mag[i + d]) { ex.push(x); ey.push(y); ea.push(Math.atan2(gy[i], gx[i]) / TURN); }
   }
   const long = Math.max(w, h), sizes = [];
   for (let s = h0 ? (h0 / RATIO) * 0.78 : long * 0.07; s <= (h0 ? (h0 / RATIO) * 1.28 : long * 0.5) && s * RATIO < long; s *= 1.045) sizes.push(s);
   const D = Math.ceil(Math.hypot(w, h)) + 6, R = D + 1, mid = D / 2, maps = [0, 1, 2, 3].map(() => new Uint16Array(R * R));
+  const full = new Uint8Array(n); // 1 where a card's middle can't be any more
+  for (const t of taken) { const r = t.w * 0.6; for (let y = Math.max(0, Math.ceil(t.y - r)); y < Math.min(h, t.y + r); y++) for (let x = Math.max(0, Math.ceil(t.x - r)); x < Math.min(w, t.x + r); x++) if (Math.hypot(x - t.x, y - t.y) < r) full[y * w + x] = 1; }
   let found = [];
   for (let deg = 0; deg < 180; deg += 3) {
+    if (near && !near.some((a) => Math.abs(((((deg - a) % 90) + 135) % 90) - 45) <= 7)) continue;
     const c = Math.cos(deg * TURN), s = Math.sin(deg * TURN), [A, B, C, E] = maps; for (const m of maps) m.fill(0);
     // in a frame turned by deg: edges getting lighter to the left, right, up and down, then summed along their side
     for (let e = 0; e < ex.length; e++) {
       const a = ((((ea[e] - deg) % 360) + 540) % 360) - 180, k = Math.abs(a) > 168 ? 0 : Math.abs(a) < 12 ? 1 : Math.abs(a + 90) < 12 ? 2 : Math.abs(a - 90) < 12 ? 3 : -1;
       if (k < 0) continue;
       const X = ex[e] - w / 2, Y = ey[e] - h / 2, u = Math.round(X * c + Y * s + mid), v = Math.round(Y * c - X * s + mid);
-      for (let d = -1; d <= 1; d++) maps[k][k < 2 ? (v + 1) * R + u + d : (v + d) * R + u + 1] = 1;
+      for (let d = -1; d <= 1; d++) { const i = k < 2 ? (v + 1) * R + u + d : (v + d) * R + u + 1; maps[k][i] = 1; if (any) maps[k ^ 1][i] = 1; }
     }
     for (let i = R; i < R * R; i++) { A[i] += A[i - R]; B[i] += B[i - R]; }
     for (let v = 0; v < R; v++) for (let i = v * R + 1; i < (v + 1) * R; i++) { C[i] += C[i - 1]; E[i] += E[i - 1]; }
@@ -402,7 +441,9 @@ export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5, ligh
           const sides = A[r1 + u] - A[r0 + u] + B[r1 + u + a] - B[r0 + u + a]; if (sides < lq * (least + 0.1)) continue;
           const ends = C[t0 + u + a - m] - C[t0 + u + m] + E[t1 + u + a - m] - E[t1 + u + m]; if (ends < la * least) continue;
           const like = (sides / lq + ends / la) / 4; if (like < least) continue;
-          const U = u + a / 2 - mid, V = v + q / 2 - mid; found.push({ x: w / 2 + U * c - V * s, y: h / 2 + U * s + V * c, w: cw, h: cw * RATIO, deg, s: like });
+          const U = u + a / 2 - mid, V = v + q / 2 - mid, x = w / 2 + U * c - V * s, y = h / 2 + U * s + V * c;
+          if (x < 0 || y < 0 || x >= w || y >= h || full[Math.floor(y) * w + Math.floor(x)]) continue;
+          found.push({ x, y, w: cw, h: cw * RATIO, deg, s: like });
         }
       }
     }

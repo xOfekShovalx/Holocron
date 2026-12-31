@@ -3,7 +3,7 @@
 // against the game's fingerprints (data/swu-hashes.json from tools/build_hashes.py, <game>/hashes.json from
 // tools/build_game_hashes.py); nothing leaves the phone. scan-core.js has the maths; what differs between the games is in the
 // adapter each of them gives (see install).
-import { Matcher, hashGray, grayOf, findCard, findGrid, findCards, findOutlines, guideBoxes, confidence, AutoPicker, W, H } from "./scan-core.js";
+import { Matcher, hashGray, grayOf, findCard, findGrid, findCards, findOutlines, guideBoxes, confidence, AutoPicker, greys, cutOut, W, H } from "./scan-core.js";
 
 const matchers = new Map(); // fingerprint file -> its Matcher (a promise)
 /** Closest-picture distance (bits of 512) above which an unsure match counts as "no card here". */
@@ -37,18 +37,19 @@ function topOf(src, card) {
   x.translate(w / 2, h / 2); x.scale(w / card.w, h / card.h); x.rotate((-card.deg * Math.PI) / 180); x.translate(-card.x, -card.y); x.drawImage(src, 0, 0);
   return { px: x.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
 }
-/** A card's box after moving, turning and sizing it by at: [size, dx, dy, tilt, tall], as crop() of upright takes them. */
-function moved(card, [k, dx, dy, tilt = 0, tall = 1], flip = false) {
+/** A card's box after moving, turning and sizing it by at: [size, dx, dy, tilt, tall, skew], as crop() of upright takes them (that one without skew, see cutOut). */
+function moved(card, [k, dx, dy, tilt = 0, tall = 1, skew = 0], flip = false) {
   const t = (card.deg * Math.PI) / 180, X = dx * card.w, Y = dy * card.h;
-  return { x: card.x + X * Math.cos(t) - Y * Math.sin(t), y: card.y + X * Math.sin(t) + Y * Math.cos(t), w: card.w * k, h: card.h * k * tall, deg: card.deg + tilt + (flip ? 180 : 0) };
+  return { x: card.x + X * Math.cos(t) - Y * Math.sin(t), y: card.y + X * Math.sin(t) + Y * Math.cos(t), w: card.w * k, h: card.h * k * tall, deg: card.deg + tilt + (flip ? 180 : 0), skew };
 }
 /** Moves, turns and sizes a crop until it fits picture i best. hash(at): the fingerprint there. Returns {at, d}: the place, and how far it still is. */
 function fitTo(matcher, i, hash, at = [1, 0, 0, 0, 1], steps = [[0.04, 0.04, 0.03, 2, 0.04], [0.02, 0.02, 0.015, 1, 0.02]]) {
   let d = matcher.distTo(i, hash(at));
   for (const step of steps) for (let round = 0; round < 3; round++) {
     let better = false;
-    for (let j = 0; j < 5; j++) for (const way of [-1, 1]) { const p = [...at]; p[j] += way * step[j]; const e = matcher.distTo(i, hash(p)); if (e < d) { d = e; at = p; better = true; } }
+    for (let j = 0; j < step.length; j++) for (const way of [-1, 1]) { const p = [...at]; p[j] += way * step[j]; const e = matcher.distTo(i, hash(p)); if (e < d) { d = e; at = p; better = true; } }
     if (!better) break;
+    if (d > FAR + 15) return { at, d }; // still nothing like it
   }
   return { at, d };
 }
@@ -195,34 +196,71 @@ export function looseCards(src) {
  * it yields {cards, note} and returns the cards, [{box, r}] (r null: looks like a card, but can't be read).
  * First by the table's plain colour (looseCards). When something card-sized is left over, or nothing was found, the table isn't
  * plain or cards lie over each other: then by outline, twice, the second time less strict and only for the size of the cards found.
- * borders: what the game's cards have around them, ["dark"], ["light"] or both, the usual one first.
  */
-export function* tableCards(src, matcher, { budget = 7000, borders = ["dark"], ...opts } = {}) {
+export function* tableCards(src, matcher, { budget = 7000, ...opts } = {}) {
   const boxes = looseCards(src), cards = [];
   for (const [i, box] of boxes.entries()) { yield { cards, note: `Reading card ${i + 1} of ${boxes.length}…` }; cards.push({ box, r: identifyLoose(src, box, matcher, opts) }); }
   if (!boxes.more) return cards;
-  const { px, w, h, s } = smallCopy(src), tried = [], end = performance.now() + budget;
+  const { px, w, h, s } = smallCopy(src), tried = [], start = performance.now(), grey = photoGreys(src);
+  let end = start + budget; // while cards keep turning up it goes on a little longer
   // a busy table blurs the shapes found so far too: fit them, so the size to look for is right
-  for (const [i, c] of cards.entries()) { yield { cards, note: "Looking for more cards…" }; const r = c.r && identifyOutline(src, c.box, matcher, opts); if (r && r.best[0].dist < c.r.best[0].dist) cards[i] = { box: r.box, r }; }
-  for (const [least, light] of [0.5, 0.4].flatMap((l) => borders.map((b) => [l, b === "light"]))) {
-    // the cards in one photo are about one size; two that were read well are enough to know it
-    const tall = cards.filter((c) => c.r && c.r.conf !== "unsure").map((c) => c.box.h).sort((x, y) => x - y), h0 = tall.length > 1 ? tall[tall.length >> 1] : 0;
-    if (least < 0.5 && !h0) break;
-    const search = findOutlines(px, w, h, { h0: h0 * s, least, light, top: h0 ? 200 : 120 }); let step, n = 0;
-    while (!(step = search.next()).done) if (!(n++ % 6)) yield { cards, note: "Looking for more cards…" };
-    for (const o of step.value) {
-      const box = { x: o.x / s, y: o.y / s, w: o.w / s, h: o.h / s, deg: o.deg }, i = cards.findIndex((c) => Math.hypot(c.box.x - box.x, c.box.y - box.y) < Math.max(c.box.w, box.w) * 0.5);
+  for (const [i, c] of cards.entries()) { yield { cards, note: "Looking for more cards…" }; const r = c.r && identifyOutline(src, c.box, matcher, { ...opts, grey }); if (r && r.best[0].dist < c.r.best[0].dist) cards[i] = { box: r.box, r }; }
+  const sure = () => cards.filter((c) => c.r && c.r.conf !== "unsure"), late = () => performance.now() > end;
+  // reads the places given, the likeliest first, until there's no time or enough() says so; true when a card was read
+  function* tryAll(places, enough = () => false) {
+    let any = false;
+    for (const box of places) {
+      const i = cards.findIndex((c) => Math.hypot(c.box.x - box.x, c.box.y - box.y) < Math.max(c.box.w, box.w) * 0.5);
       if (cards[i]?.r && cards[i].r.conf !== "unsure" || tried.some((t) => Math.hypot(t.x - box.x, t.y - box.y) < box.w * 0.05 && Math.abs(t.w / box.w - 1) < 0.05 && Math.abs(t.deg - box.deg) < 4)) continue;
-      if (performance.now() > end) return cards;
+      if (late() || enough()) break;
+      if (!within(box, src)) continue;
       tried.push(box); yield { cards, note: "Looking for more cards…" };
-      const r = identifyOutline(src, box, matcher, opts); if (!r || (cards[i]?.r && cards[i].r.best[0].dist <= r.best[0].dist)) continue;
-      cards.splice(i < 0 ? cards.length : i, i < 0 ? 0 : 1, { box: r.box, r });
+      const r = identifyOutline(src, box, matcher, { ...opts, grey, wide: box.wide }); if (!r || (cards[i]?.r && cards[i].r.best[0].dist <= r.best[0].dist)) continue;
+      cards.splice(i < 0 ? cards.length : i, i < 0 ? 0 : 1, { box: r.box, r }); any = true; end = Math.max(end, Math.min(start + 2 * budget, performance.now() + budget / 2));
     }
+    return any;
+  }
+  function* outlines(o) {
+    const search = findOutlines(px, w, h, o); let step, n = 0;
+    while (!(step = search.next()).done) { if (!(n++ % 6)) yield { cards, note: "Looking for more cards…" }; if (late()) return []; }
+    return step.value.map((b) => ({ x: b.x / s, y: b.y / s, w: b.w / s, h: b.h / s, deg: b.deg }));
+  }
+  // the cards in one photo are about one size, so a few that were read are enough to look for the rest in a narrower, quicker way
+  const enough = () => sure().length > 2;
+  // a phone held at a slant makes them look shorter: that's tried when the usual shape gave too little
+  for (const ratio of [1.39, 1.24]) if (!enough() && !late()) yield* tryAll(yield* outlines({ least: 0.38, top: 240, any: true, ratio }), enough);
+  // first at the angles of the cards found, as people lay them alike, then at every other one
+  for (let round = 0, crooked = false; round < 5 && sure().length > 1 && !late(); round++) {
+    while (yield* tryAll(beside(sure().map((c) => c.box), src)));
+    const got = sure().map((c) => c.box), middle = (f) => got.map(f).sort((x, y) => x - y)[got.length >> 1];
+    const more = yield* tryAll(yield* outlines({ h0: middle((c) => c.h) * s, least: 0.4, any: true, top: 160, ratio: Math.min(1.42, Math.max(1.2, middle((c) => c.h / c.w))), near: crooked ? null : got.map((c) => c.deg), taken: got.map((c) => ({ x: c.x * s, y: c.y * s, w: c.w * s })) }));
+    if (!more && crooked) break;
+    crooked = !more;
   }
   return cards;
 }
-function smallCopy(src) {
-  const s = Math.min(1, 400 / Math.max(src.width, src.height)), w = Math.round(src.width * s), h = Math.round(src.height * s);
+/** Where more cards may lie when some are found: people lay them in rows, so a step on from each card, as far as its neighbours are apart. */
+function beside(boxes, src) {
+  const steps = [], out = [], at = (c, x, y) => { const t = (c.deg * Math.PI) / 180, cs = Math.cos(t), sn = Math.sin(t); return [(x * cs + y * sn) / c.w, (y * cs - x * sn) / c.h]; };
+  for (const c of boxes) for (const o of boxes) { const [u, v] = c === o ? [0, 0] : at(c, o.x - c.x, o.y - c.y); if (Math.hypot(u, v) > 0.8 && ((Math.abs(u) < 1.6 && Math.abs(v) < 0.25) || (Math.abs(u) < 0.25 && Math.abs(v) < 1.6))) steps.push([o.x - c.x, o.y - c.y]); }
+  // several cards often point to the same place, each a little off: take the middle of what they say, the most agreed on first
+  for (const c of boxes) for (const [x, y] of steps) for (const way of [1, -1]) {
+    const p = { x: c.x + way * x, y: c.y + way * y, c };
+    if (p.x < 0 || p.y < 0 || p.x > src.width || p.y > src.height || boxes.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < c.w * 0.6)) continue;
+    const g = out.find((o) => Math.hypot(o[0].x - p.x, o[0].y - p.y) < c.w * 0.4); if (g) g.push(p); else out.push([p]);
+  }
+  const mean = (g, f) => g.reduce((a, p) => a + f(p), 0) / g.length;
+  return out.sort((a, b) => b.length - a.length).map((g) => ({ x: mean(g, (p) => p.x), y: mean(g, (p) => p.y), w: mean(g, (p) => p.c.w), h: mean(g, (p) => p.c.h), deg: g[0].c.deg, wide: true }));
+}
+/** Whether nearly all of a box is in the photo: what's cut off can't be read, and the empty part looks like plain cards. */
+function within(box, src) {
+  let n = 0;
+  for (let x = -0.45; x < 0.5; x += 0.15) for (let y = -0.45; y < 0.5; y += 0.15) { const p = moved(box, [1, x, y]); if (p.x > 0 && p.y > 0 && p.x < src.width && p.y < src.height) n++; }
+  return n >= 42; // of 49
+}
+const photoGreys = (src) => { const { px, w, h, s } = smallCopy(src, 1400); return greys(px, w, h, s); }; // plenty: a card is compared 96 pixels wide
+function smallCopy(src, long = 400) {
+  const s = Math.min(1, long / Math.max(src.width, src.height)), w = Math.round(src.width * s), h = Math.round(src.height * s);
   const small = document.createElement("canvas"); small.width = w; small.height = h;
   const sc = small.getContext("2d", { willReadFrequently: true });
   sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high"; sc.drawImage(src, 0, 0, w, h);
@@ -265,22 +303,46 @@ export function identifyLoose(src, card, matcher, opts = {}) {
 /**
  * Recognises a card from its outline (findOutlines), or says it isn't one: null. The outline is only roughly right, so the box is
  * moved, turned and sized until it fits the closest picture best. A real card then comes much closer than a piece of a playmat.
- * Returns {best, conf, box}, box being where it fits.
+ * Returns {best, conf, box}, box being where it fits. wide: the place is a guess, so look further around it.
+ * grey: photoGreys(src), made once when many places in one photo are tried.
  */
 export function identifyOutline(src, card, matcher, opts = {}) {
-  const crop = upright(src, card), quick = [0.93, 0.98, 1.03].flatMap((k) => [[0, 0], [0.035, 0], [-0.035, 0], [0, 0.025], [0, -0.025]].map((d) => crop(k, ...d)));
-  const up = matcher.bestOf(quick.map(hashGray), 1)[0], down = matcher.bestOf(quick.map((g) => hashGray(turn(g))), 1)[0];
-  const flip = down.dist < up.dist, first = flip ? down : up; if (first.dist > 172 - matcher.less) return null;
-  const hash = (p) => { const g = crop(...p); return hashGray(flip ? turn(g) : g); };
-  const { at, d } = fitTo(matcher, first.i, hash); if (d > FIT - matcher.less) return null;
+  const sides = opts.wide ? [-0.1, -0.05, 0, 0.05, 0.1].flatMap((y) => [-0.1, -0.05, 0, 0.05, 0.1].map((x) => [x, y * 0.72])) : [[0, 0], [0.035, 0], [-0.035, 0], [0, 0.025], [0, -0.025]];
+  const grey = opts.grey || photoGreys(src), crop = (...at) => cutOut(grey, moved(card, at)), spots = (opts.wide ? [0.9, 1] : [0.93, 0.98, 1.03]).flatMap((k) => sides.map((d) => [k, ...d, 0, 1, 0])), quick = spots.map((p) => crop(...p));
+  // the closest pictures, either end up; where a card is likely (wide) the next ones get a try too, as a rough crop can favour a wrong one
+  const ways = [quick.map(hashGray), quick.map((g) => hashGray(turn(g)))], near = ways.flatMap((v, k) => matcher.bestOf(v, 8, 200).map((e) => ({ ...e, flip: !!k }))).sort((x, y) => x.dist - y.dist);
+  if (!near.length) return null;
+  let flip, hash, at, d = 513;
+  for (const e of near.slice(0, opts.wide ? 4 : 1)) {
+    if (e.dist > 172 - matcher.less) break;
+    const h = (p) => { const g = crop(...p); return hashGray(e.flip ? turn(g) : g); }, far = ways[+e.flip].map((v) => matcher.distTo(e.i, v));
+    const f = fitTo(matcher, e.i, h, spots[far.indexOf(Math.min(...far))], [[0.04, 0.04, 0.03, 2, 0.04, 3], [0.02, 0.02, 0.015, 1, 0.02, 1.5]]);
+    if (f.d < d) { ({ at, d } = f); flip = e.flip; hash = h; }
+    if (d <= FIT - matcher.less) break;
+  }
+  // Bent, faded or shiny: further off, but no other card comes anywhere near it. By chance the second closest is always close behind.
+  const alone = () => { const all = matcher.bestOf(ways[+flip], 8), other = all.find((e) => !opts.same?.(all[0], e) && e !== all[0]); return !!other && other.dist - all[0].dist >= ALONE; };
+  if (d > FAR || (d > FIT - matcher.less && !alone()) || !within(moved(card, at), src)) return null;
   const v = [at, ...[[0.015, 0, 0], [-0.015, 0, 0], [0, 0.012, 0], [0, -0.012, 0], [0, 0, 0.012], [0, 0, -0.012]].map((o) => at.map((x, j) => x + (o[j] || 0)))].map(hash);
   return { ...answer(matcher, v, opts, () => topOf(src, moved(card, at, flip))), box: moved(card, at) };
 }
 /** How far a fitted outline may still be from its card's picture. */
 const FIT = 135;
+/** The same when the next card is at least ALONE bits further off. */
+const FAR = 145, ALONE = 28;
 
 /** A version's name without its foil: "Hyperspace Foil" and "Hyperspace" are one version, and so are "Foil" and "Normal". */
 export const versionOf = (variant) => (variant || "").replace(/\s*Foil/, "").trim() || "Normal";
+
+/** Names people can tell apart for the phone's cameras: Android's are "camera2 0, facing back", an iPhone's are fine as they are. */
+export function cameraNames(list) {
+  const side = list.map((d) => (/facing back|\bback\b|rear|environment/i.test(d.label) ? "Back" : /facing front|\bfront\b|user/i.test(d.label) ? "Front" : ""));
+  return list.map((d, i) => {
+    const same = side.filter((s) => s === side[i]).length, n = side.slice(0, i + 1).filter((s) => s === side[i]).length;
+    const plain = !d.label || /^camera\d? \d+, facing/i.test(d.label);
+    return { id: d.deviceId, name: plain ? `${side[i] || "Camera"}${side[i] ? " camera" : ""}${same > 1 ? " " + n : ""}` : d.label.replace(/\s*\([0-9a-f:]+\)$/i, "") };
+  });
+}
 
 export function pickId(ids, foil) {
   const f = ids.find((id) => /\dF$/.test(id)), plain = ids.find((id) => !/\dF$/.test(id));
@@ -300,7 +362,6 @@ export function pickId(ids, foil) {
  *   refine        see answer(); left out when pictures are enough
  *   tidy(best)    the order "Other match" goes through them, when closest first isn't the best one (the first stays first)
  *   detail        how wide Auto reads a card, in pixels (240 when left out)
- *   borders       ["light", "dark"] when many cards have a light border (left out: ["dark"])
  *   foils         false: no picture has a foil and a normal copy, so there is no Foil button; true: only on cards that have both
  *   reach         how many of the closest pictures refine gets (12 when left out)
  *   review        the kind of the game's import screen, which gets { result: { lines, cards, add: {id: copies}, unmatched }, scan, newName }
@@ -324,7 +385,7 @@ export function install(x) {
   const put = (items) => { state().items.push(...items); save(); };
 
   const sameCard = (a, b) => G().group(a.ids) === G().group(b.ids);
-  const how = () => ({ same: sameCard, refine: G().refine, tidy: G().tidy, reach: G().reach, borders: G().borders });
+  const how = () => ({ same: sameCard, refine: G().refine, tidy: G().tidy, reach: G().reach });
   const idOf = (it) => G().pick(it.best[it.pick].ids, it.foil);
   const cardOf = (it) => G().show(idOf(it));
   /** Whether Foil changes anything for this card. */
@@ -368,12 +429,11 @@ export function install(x) {
     const st = state();
     if (st.mode === "auto") {
       const it = auto?.mine[auto.mine.length - 1];
-      if (!it) return `<div class="grow"><b>Show one card after another</b><span class="scan-sub">Each one is added on its own when the app is sure of it. Doubtful ones are marked in Review.</span></div>`;
+      if (!it) return "";
       const c = cardOf(it), n = auto.mine.length;
       return cardPanel(it, `${c?.name || ""}${n > 1 ? ` <span class="scan-x">×${n}</span>` : ""}`, btn("plus", "+1 copy") + (foilable(it) ? btn("lastfoil", "Foil", it.foil ? "on" : "") : "") + btn("undo", "Undo"));
     }
-    if (st.mode !== "table") return "";
-    if (!still) return `<div class="grow"><b>One photo of loose cards</b><span class="scan-sub">Spread them on a plain table so none touch, then tap the button. They can lie crooked or upside down.</span></div>`;
+    if (st.mode !== "table" || !still) return "";
     if (still.busy) return `<div class="grow"><b>${esc(still.busy)}</b><span class="scan-sub">Keep the app open.</span></div>`;
     const got = still.cards.filter((c) => c.r && !c.out), doubt = got.filter((c) => c.r.conf !== "good").length, sel = still.cards[still.sel];
     if (sel?.r) return cardPanel({ best: sel.r.best, pick: sel.pick, foil: sel.foil }, "", (sel.r.best.length > 1 ? btn("tnext", "Other match") : "") + (foilable({ best: sel.r.best, pick: sel.pick }) ? btn("tfoil", "Foil", sel.foil ? "on" : "") : "") + btn("tout", sel.out ? "Put back" : "Leave out"));
@@ -383,11 +443,26 @@ export function install(x) {
       <div class="scan-btns">${btn("retake", still.left.length || still.file ? "Skip" : "Retake")}${got.length ? btn("keep", `Keep ${plural(got.length, "card")}`, "main") : ""}</div></div>`;
   }
 
+  // What a mode is for: shown for a few seconds when the scanner opens and when the mode changes, over the picture, so nothing moves.
+  const HINTS = {
+    one: ["One card at a time", "Hold it inside the frame, then tap the button."],
+    grid: ["A binder page of 9 cards", "Fit the page into the frames, then tap the button."],
+    auto: ["Show one card after another", "Each one is added on its own when the app is sure of it. Doubtful ones are marked in Review."],
+    table: ["One photo of loose cards", "Lay them side by side, then tap the button. They can lie crooked or upside down."],
+  };
+  let hintEnd = 0;
+  function hint() {
+    const el = $(".scan-hint"); if (!el) return;
+    const [title, text] = HINTS[state().mode]; el.innerHTML = `<b>${title}</b><span class="scan-sub">${text}</span>`;
+    el.classList.add("on"); clearTimeout(hintEnd); hintEnd = setTimeout(hideHint, 4500);
+  }
+  function hideHint() { clearTimeout(hintEnd); $(".scan-hint")?.classList.remove("on"); }
+
   function drawBar() {
     const st = state(), b = $(".scan-bar"); if (!b) return;
     const n = st.items.length, check = st.items.filter((it) => it.conf !== "good").length, nocam = root.classList.contains("nocam");
     root.dataset.mode = st.mode;
-    $(".scan-count").textContent = n ? plural(n, "card") : loading ? "Loading the card list…" : nocam ? "Tap Photos to pick pictures" : { grid: "Lay up to 9 cards in the frames", one: "Hold the card inside the frame" }[st.mode] || "No cards yet";
+    $(".scan-count").textContent = n ? plural(n, "card") : loading ? "Loading the card list…" : nocam ? "Tap Photos to pick pictures" : "No cards yet";
     $(".scan-check").textContent = check ? `${check} to check` : "";
     $("[data-scan=done]").disabled = !n && !still;
     root.querySelectorAll("[data-scan=mode]").forEach((el) => { const on = el.dataset.v === st.mode; el.classList.toggle("on", on); el.setAttribute("aria-pressed", on); });
@@ -398,7 +473,8 @@ export function install(x) {
     shoot.setAttribute("aria-label", st.mode === "auto" ? (running ? "Pause" : "Start") : "Scan");
     shoot.disabled = nocam || !!still || root.classList.contains("busy");
     const p = $(".scan-panel"), html = panelHtml();
-    p.hidden = !html; if (p.dataset.html !== html) { p.dataset.html = html; p.innerHTML = html; }
+    p.hidden = !html && st.mode !== "auto"; p.classList.toggle("empty", !html); // Auto keeps the room, so the frame doesn't jump at the first card
+    if (p.dataset.html !== html) { p.dataset.html = html; p.innerHTML = html; }
     note();
     const room = insets().join(); if (room !== drawnFor) drawGuides(); // the frame fits in the room the bars leave
   }
@@ -618,7 +694,7 @@ export function install(x) {
   }
 
   function close() {
-    stopAuto(); auto = null; still = null;
+    stopAuto(); hideHint(); auto = null; still = null;
     stream?.getTracks().forEach((t) => t.stop()); stream = null;
     const was = !!root;
     root?.remove(); root = null;
@@ -631,7 +707,7 @@ export function install(x) {
     if (still) { toast(still.busy ? "Still reading the photo." : "Keep this photo's cards or take it again first."); return; }
     st.mode = v; if (v !== "auto") stopAuto();
     drawBar(); if (v === "auto") startAuto();
-    drawGuides();
+    drawGuides(); hint(); cameraList(false);
   }
 
   async function open() {
@@ -645,25 +721,31 @@ export function install(x) {
     root.innerHTML = `<video playsinline muted autoplay></video><div class="scan-guides" aria-hidden="true"></div>
       <div class="scan-top">
         <button class="scan-ic" data-scan="close" aria-label="Close the scanner">×</button><span class="grow"></span>
+        <button class="scan-ic scan-cam" data-scan="cams" aria-label="Choose the camera" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M8.6 12.6a3.6 3.6 0 0 1 6.5-1.4M15.4 14.4a3.6 3.6 0 0 1-6.5 1.4M15.3 9.2v2h-2M8.7 17.8v-2h2"/></svg></button>
         ${G().foils === false ? "" : `<button class="scan-pill" data-scan="foil">Foil</button>`}
         <button class="scan-pill" data-scan="photos" aria-label="Scan photos from the gallery">Photos</button>
         <input type="file" accept="image/*" multiple hidden data-scan-file>
         <div class="scan-notes"><p class="scan-note" role="status" hidden></p></div>
       </div>
+      <div class="scan-cams" role="group" aria-label="Cameras" hidden></div>
       <p class="scan-msg" hidden></p>
       <div class="scan-bar"><div class="scan-panel" hidden></div>
-        <div class="seg scan-modes" role="group" aria-label="What to scan">${mode("one", "1 card")}${mode("grid", "3×3")}${mode("auto", "Auto")}${mode("table", "Table")}</div>
+        <div class="scan-pick"><div class="scan-hint" role="status"></div><div class="seg scan-modes" role="group" aria-label="What to scan">${mode("one", "1 card")}${mode("grid", "3×3")}${mode("auto", "Auto")}${mode("table", "Table")}</div></div>
         <div class="scan-row"><span class="grow scan-left"><span class="scan-strip"></span><span class="scan-count"></span><span class="scan-check"></span></span>
           <button class="scan-shoot" data-scan="shoot" aria-label="Scan"></button>
           <span class="grow scan-right"><button class="btn" data-scan="done">Review</button></span></div></div>`;
     document.body.appendChild(root);
     S.scanOpen = true; x.changed?.(); // Back closes the scanner first
     root.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-scan]"); if (!b) return;
+      const b = e.target.closest("[data-scan]"), k = b?.dataset.scan;
+      if (k !== "cams") cameraList(false); // a tap anywhere else closes the list
+      if (!b) return;
       e.stopPropagation();
-      const st = state(), k = b.dataset.scan;
+      const st = state(); if (k !== "mode") hideHint();
       if (k === "close") close();
       else if (k === "mode") setMode(b.dataset.v);
+      else if (k === "cams") cameraList($(".scan-cams").hidden);
+      else if (k === "cam") pickCamera(b.dataset.id);
       else if (k === "foil") { st.foil = !st.foil; drawBar(); }
       else if (k === "shoot") {
         if (st.mode === "auto") { if (auto && !auto.paused) { stopAuto(); drawBar(); } else startAuto(); }
@@ -679,20 +761,53 @@ export function install(x) {
     });
     root.querySelector("[data-scan-file]").addEventListener("change", (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) fromPhotos(f); });
     addEventListener("resize", drawGuides);
-    drawBar(); drawGuides();
+    drawBar(); drawGuides(); hint();
     if (!state().kept) loadKept().then((n) => { if (n && root === me) { drawBar(); drawGuides(); toast(`${plural(n, "card")} from last time ${n === 1 ? "is" : "are"} still in your list`); } });
     if (!navigator.mediaDevices?.getUserMedia) { noCamera("This browser can't use the camera here. You can still scan photos: tap Photos."); return; }
+    const last = await Promise.resolve(x.prefs?.get("scanCamera")).catch(() => null); if (root !== me) return;
+    await startCamera(last);
+    if (root === me && stream) startAuto(); // when Auto was the mode last used
+  }
+
+  // ---- the camera: the one picked last time, or the phone's own choice of back camera
+  async function startCamera(id) {
+    const me = root;
+    // resizeMode "none": the camera's own frames, never cropped to the asked-for shape (Chrome crops a portrait camera to a square otherwise)
+    const ask = (which) => navigator.mediaDevices.getUserMedia({ video: { ...which, resizeMode: "none", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    const any = { facingMode: { ideal: "environment" } };
     try {
-      // resizeMode "none": the camera's own frames, never cropped to the asked-for shape (Chrome crops a portrait camera to a square otherwise)
-      const got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, resizeMode: "none", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      let got;
+      try { got = await ask(id ? { deviceId: { exact: id } } : any); }
+      catch (e) { if (!id || e.name === "NotAllowedError") throw e; got = await ask(any); } // that camera isn't there any more, or is in use
       if (root !== me) { got.getTracks().forEach((t) => t.stop()); return; }
       stream = got;
-      const v = root.querySelector("video"); v.srcObject = stream; await v.play().catch(() => {});
-      if (root === me) startAuto(); // when Auto was the mode last used
+      const v = $("video"); v.srcObject = stream; await v.play().catch(() => {});
+      await findCameras(); if (root === me) drawGuides();
     } catch (e) {
       if (root !== me) return;
       noCamera(e.name === "NotAllowedError" ? "Camera access was turned down. Allow the camera for this site in the browser's settings, or tap Photos to scan pictures you took." : "Couldn't start the camera (" + e.message + "). You can still tap Photos to scan pictures you took.");
     }
+  }
+  let cams = []; // the cameras the browser lets a page use, [{id, name}]; phones often keep some of their lenses to themselves
+  async function findCameras() {
+    const all = await navigator.mediaDevices.enumerateDevices?.().catch(() => []) || [];
+    cams = cameraNames(all.filter((d) => d.kind === "videoinput" && d.deviceId)).sort((a, b) => /front/i.test(a.name) - /front/i.test(b.name)); // cards are scanned with a back camera
+    const b = $(".scan-cam"); if (b) b.hidden = cams.length < 2;
+  }
+  function cameraList(open) {
+    const el = $(".scan-cams"), b = $(".scan-cam"); if (!el || el.hidden === !open) return;
+    const now = stream?.getVideoTracks()[0]?.getSettings?.().deviceId;
+    el.hidden = !open; b.setAttribute("aria-expanded", open);
+    if (open) { hideHint(); el.innerHTML = cams.map((c) => `<button data-scan="cam" data-id="${esc(c.id)}" class="${c.id === now ? "on" : ""}" aria-pressed="${c.id === now}">${esc(c.name)}</button>`).join(""); }
+  }
+  async function pickCamera(id) {
+    if (still?.busy) { toast("Still reading the photo."); return; }
+    if (stream?.getVideoTracks()[0]?.getSettings?.().deviceId === id) return;
+    const me = root, on = auto && !auto.paused; stopAuto();
+    stream?.getTracks().forEach((t) => t.stop()); stream = null; // a phone opens one camera at a time
+    await startCamera(id); if (root !== me || !stream) return;
+    x.prefs?.set("scanCamera", id)?.catch?.(() => {});
+    if (on) startAuto(); else drawBar();
   }
 
   // ---- review: every card found, with the next guesses, before anything is added

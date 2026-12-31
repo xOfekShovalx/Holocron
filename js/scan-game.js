@@ -11,7 +11,7 @@ const TOSS_UP = 3;
 const TWIN = 10;
 
 /**
- * x: { db(): the game's card list, file, list, review, detail, borders, show: as in scanner.js,
+ * x: { db(): the game's card list, file, list, review, detail, show: as in scanner.js,
  *      name(id): the card's name, or "" when the id isn't known
  *      version(id): the printing's version name; "" when it has none (left out: the printings differ only by set)
  *      rank(id): how likely a printing is, higher first, for a toss-up
@@ -75,7 +75,7 @@ export function pictureGame(x) {
     return best.map((e, i) => [far(e), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((y) => y[2]);
   }
   return {
-    file: x.file, list: x.list, review: x.review, show: x.show, detail: x.detail, reach: x.reach, foils: x.foils, borders: x.borders || ["dark", "light"],
+    file: x.file, list: x.list, review: x.review, show: x.show, detail: x.detail, reach: x.reach, foils: x.foils,
     pick: x.pick || ((ids) => ids[0]), group, key: group, near: (ids) => name(ids[0]) || ids[0], refine, tidy,
   };
 }

@@ -124,6 +124,7 @@ GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. W
 The Scan button (Cards and binders, in every game) opens the camera with four modes: **1 card**, **3x3** (a binder page),
 **Auto** (a stack) and **Table** (loose cards). The **Photos** button takes pictures from the gallery: in 3 x 3 mode each photo is a
 binder page, and the 9 pockets are found on their own (no lining up), in Table mode loose cards, otherwise one card. Without a camera (or with it turned down) Photos still works.
+The camera button lists the cameras the browser gives the page (`findCameras`, shown when there's more than one) and the pick is kept on the device. What a mode is for shows for a few seconds when it changes (`HINTS`).
 
 Everything is matched on the phone, nothing is uploaded: a 512-bit picture fingerprint (`js/scan-core.js`) is compared with one per
 card picture in `data/swu-hashes.json` (about 450 KB compressed). Foil printings share their picture with the plain one, so the
@@ -144,8 +145,10 @@ while it runs.
 **Table** takes one photo. `findCards` fits the table's colour, takes every card-shaped patch that differs from it (looking several times, with thin lines like folds in a cloth rubbed out), at any angle, and
 `identifyLoose` turns each one upright and matches it (whichever end is up). Each card gets an outline: green sure, yellow to check,
 red not read. When the table isn't plain (a playmat, a carpet), or something
-card-sized is left over, `findOutlines` also looks for card shapes by their dark edges, and `identifyOutline` fits each one to its
-closest picture and drops it when it doesn't come close, so patterns aren't taken for cards. Copies laid over each other count once.
+card-sized is left over, `findOutlines` also looks for card shapes by their edges, and `identifyOutline` fits each one (moved, turned,
+stretched and leaned, as a phone is rarely held straight) to its closest picture and drops it when it doesn't come close, so patterns
+aren't taken for cards. Once a few cards are read, the rest are looked for where a row would go on (`beside`) and at the same size and
+angle, which finds cards in sleeves and cards that touch. Copies laid over each other count once.
 On simulated photos (6 to 20 cards, any angle) 98 to 100% of whole cards were read right on plain, dark and wood tables and
 on a creased sheet, 90% on a patterned playmat and about two thirds on a dark carpet, with no card made up.
 
@@ -168,7 +171,6 @@ several sets can't always be told apart; "Other match" goes through them first, 
 is: pictures of one name at most 60 bits apart (40 in Pokémon) are one artwork, and the answer is the closest printing of it, or the likelier one within 3 bits
 (a regular one before a promo, else the newest set). When a printing with another version name (Parallel, Promo, ...) looks the same, the card is marked. "Other match" goes through
 the printings with that artwork first, then the card's other artworks, then other cards. A game where no picture has both a foil and a normal copy (One Piece, Cyberpunk) has no Foil button.
-Pokémon and One Piece cards mostly have light borders, so Table looks for light outlines on a darker table there first (`borders`).
 
 Magic has about 100,000 pictures: its fingerprints are split into one file for each year (`mtg/hashes/`, 6 MB together, loaded when the scanner first opens), so a new set
 brings back only its year, and the matcher makes a shortlist from a quarter of the bits before it looks closely (`shortlist`). On 400 simulated

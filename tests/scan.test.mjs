@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker, pitchColour } from "../js/scan-core.js";
-import { versionOf } from "../js/scanner.js";
+import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker, pitchColour, greys, cutOut } from "../js/scan-core.js";
+import { versionOf, cameraNames } from "../js/scanner.js";
 import { pictureGame, pickFoil } from "../js/scan-game.js";
 import { splitDeckName } from "../js/style-a.js";
 
@@ -136,10 +136,38 @@ test("findOutlines finds cards on a patterned mat, also one lying over another",
   for (const [x, y, cw, deg] of want) assert.ok(r.value.slice(0, 60).some((c) => Math.hypot(c.x - x, c.y - y) < 5 && Math.abs(c.w - cw) < 6 && Math.abs((((c.deg - deg) % 180) + 270) % 180 - 90) < 7), JSON.stringify([x, y]));
 });
 
-test("findOutlines finds cards with a light border on a darker mat when told to", () => {
+test("findOutlines finds cards with a light border on a darker mat when any edge counts", () => {
   const mat = (x, y) => 75 + 45 * Math.sin(x / 17 + Math.sin(y / 23) * 2) * Math.cos(y / 19), want = [[80, 90, 50, 0], [200, 100, 50, 24], [320, 90, 50, -12]];
-  const [px, w, h] = tablePhoto(want, { table: mat, border: 235 }), hits = (light) => { const s = findOutlines(px, w, h, { light }); let r; while (!(r = s.next()).done); return want.filter(([x, y, cw]) => r.value.slice(0, 60).some((c) => Math.hypot(c.x - x, c.y - y) < 5 && Math.abs(c.w - cw) < 6)).length; };
+  const [px, w, h] = tablePhoto(want, { table: mat, border: 235 }), hits = (any) => { const s = findOutlines(px, w, h, { any }); let r; while (!(r = s.next()).done); return want.filter(([x, y, cw]) => r.value.slice(0, 60).some((c) => Math.hypot(c.x - x, c.y - y) < 5 && Math.abs(c.w - cw) < 6)).length; };
   assert.equal(hits(true), 3);
+});
+
+test("findOutlines keeps off the cards already read, and looks only at the angles asked for", () => {
+  const mat = (x, y) => 175 + 35 * Math.sin(x / 17 + Math.sin(y / 23) * 2) * Math.cos(y / 19), want = [[80, 90, 50, 0], [200, 100, 50, 24], [320, 90, 50, 0]];
+  const [px, w, h] = tablePhoto(want, { table: mat }), run = (o) => { const s = findOutlines(px, w, h, { h0: 70, any: true, ...o }); let r; while (!(r = s.next()).done); return r.value; };
+  const at = (l, i) => l.some((c) => Math.hypot(c.x - want[i][0], c.y - want[i][1]) < 5);
+  const all = run({}); assert.ok(at(all, 0) && at(all, 1) && at(all, 2));
+  const left = run({ taken: [{ x: 80, y: 90, w: 50 }], near: [0] }); assert.ok(!left.some((c) => Math.hypot(c.x - 80, c.y - 90) < 25)); assert.ok(at(left, 2)); assert.ok(left.every((c) => Math.min(c.deg % 90, 90 - (c.deg % 90)) <= 7));
+});
+
+test("cutOut stands a turned, leaning card upright, from a photo of any size", () => {
+  // a card with four grey quarters, lying at 30 degrees with sides that lean 5 more
+  const w = 700, h = 700, card = { x: 330, y: 360, w: 280, h: 390, deg: 30, skew: 5 }, px = new Uint8ClampedArray(w * h * 4), t = Math.PI / 6, t2 = t + (5 * Math.PI) / 180, det = Math.cos(t) * Math.cos(t2) + Math.sin(t) * Math.sin(t2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x + 0.5 - card.x, Y = y + 0.5 - card.y, u = (X * Math.cos(t2) + Y * Math.sin(t2)) / det / card.w, v = (Y * Math.cos(t) - X * Math.sin(t)) / det / card.h;
+    px.fill(Math.abs(u) < 0.5 && Math.abs(v) < 0.5 ? (u < 0 ? 60 : 120) + (v < 0 ? 0 : 100) : 10, (y * w + x) * 4, (y * w + x) * 4 + 3);
+  }
+  const spot = (g) => [g[30][24], g[30][72], g[100][24], g[100][72]].map(Math.round), levels = greys(px, w, h);
+  assert.ok(levels.length > 2); assert.deepEqual(spot(cutOut(levels, card)), [60, 120, 160, 220]);
+  assert.deepEqual(spot(cutOut(greys(px, w, h, 0.5), { ...card, x: 660, y: 720, w: 560, h: 780 })), [60, 120, 160, 220]); // the photo was made half as big first
+  assert.equal(cutOut(levels, { ...card, x: -400 })[60][40], 0);
+});
+
+test("the camera list has names people can tell apart", () => {
+  const n = (...labels) => cameraNames(labels.map((label, i) => ({ deviceId: "d" + i, label }))).map((c) => c.name);
+  assert.deepEqual(n("camera2 1, facing front", "camera2 0, facing back", "camera2 2, facing back"), ["Front camera", "Back camera 1", "Back camera 2"]);
+  assert.deepEqual(n("Front Camera", "Back Camera", "Back Ultra Wide Camera"), ["Front Camera", "Back Camera", "Back Ultra Wide Camera"]);
+  assert.deepEqual(n("Logitech HD Webcam (046d:0825)", ""), ["Logitech HD Webcam", "Camera 2"]);
 });
 
 const bits = (seed) => { let s = seed; const w = new Uint32Array(16); for (let i = 0; i < 16; i++) { s = (s * 1103515245 + 12345) >>> 0; w[i] = (s ^ (s >>> 13) ^ (s << 9)) >>> 0; } return w; };

@@ -744,7 +744,16 @@ button.tile:active{background:var(--s2)}
 /* scanner modes in a row above the button (1 card, 3 x 3, Auto, Table), a panel above them, a line above the frame */
 .scan-top{flex-wrap:wrap}.scan-notes{flex:0 0 100%;display:flex;justify-content:center;min-height:0}
 .scan-note{margin:4px 0 0;max-width:100%;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.55);font-size:15px;font-weight:600;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.scan-note[hidden],.scan-panel[hidden]{display:none}
+.scan-note[hidden],.scan-panel[hidden],.scan-cam[hidden],.scan-cams[hidden]{display:none}
+.scan-panel.empty{visibility:hidden}
+/* what a mode is for: over the picture for a few seconds, so the frame doesn't move */
+.scan-pick{position:relative}
+.scan-hint{position:absolute;left:0;right:0;bottom:calc(100% + 12px);margin:0 auto;padding:12px 14px;border-radius:18px;background:rgba(20,28,46,.94);color:var(--ink);pointer-events:none;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s}
+.scan-hint.on{opacity:1;visibility:visible}.scan-hint b{font-size:16px;font-weight:600}
+.scan-cam{display:grid;place-items:center}
+.scan-cams{position:absolute;z-index:2;right:14px;top:calc(64px + var(--safe-t));display:flex;flex-direction:column;gap:4px;min-width:180px;max-width:calc(100% - 28px);max-height:60%;overflow:auto;padding:6px;border-radius:16px;background:rgba(20,28,46,.97)}
+.scan-cams button{min-height:44px;padding:0 14px;border-radius:11px;background:none;color:var(--ink);font-size:15px;text-align:left}.scan-cams button.on{background:#fff;color:#000;font-weight:600}
+@media (prefers-reduced-motion:reduce){.scan-hint{transition:none}}
 .scan-note.got{background:var(--ok);color:#0b1a33}.scan-note.doubt{background:var(--warn);color:#2a1d00}
 .scanner[data-hit=got] .scan-box{border:4px solid var(--ok)}.scanner[data-hit=doubt] .scan-box{border:4px solid var(--warn)}
 .scanner .seg.scan-modes{display:flex;border-radius:14px;margin:0 0 12px;padding:3px;gap:0;border-color:rgba(255,255,255,.18);background:rgba(0,0,0,.55)}
@@ -761,7 +770,7 @@ button.tile:active{background:var(--s2)}
 .scan-shoot.play::before{content:"";margin-left:6px;border:solid transparent;border-width:13px 0 13px 21px;border-left-color:#141c2e}
 .scanner.busy .scan-shoot::before{display:none}
 @media (max-width:600px){.scan-row .btn{padding-left:16px;padding-right:16px}}
-@media (min-width:700px){.scan-panel,.scanner .seg.scan-modes{max-width:480px;margin-left:auto;margin-right:auto}}
+@media (min-width:700px){.scan-panel,.scan-hint,.scanner .seg.scan-modes{max-width:480px;margin-left:auto;margin-right:auto}}
 @media (max-height:640px){.scan-panel{min-height:0;padding:10px}.scan-shoot{width:60px;height:60px}}
 /* a table photo, with every card found outlined */
 .scan-still{position:absolute;left:0;right:0;top:0;bottom:0;touch-action:manipulation}
