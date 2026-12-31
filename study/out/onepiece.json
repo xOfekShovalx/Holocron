@@ -1,0 +1,86 @@
+{
+ "game": "onepiece",
+ "pictures": 7667,
+ "fingerprints": 7414,
+ "failed": 275,
+ "failedExamples": [
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/739387_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/656641_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/656692_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/712840_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/712841_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/735500_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/736761_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://tcgplayer-cdn.tcgplayer.com/product/739786_200w.jpg",
+   "HTTP Error 403: Forbidden"
+  ]
+ ],
+ "MB": 146,
+ "seconds": 187,
+ "sizes": {
+  "(200, 279)": 5079,
+  "(200, 280)": 2130,
+  "(200, 278)": 32,
+  "(200, 115)": 22,
+  "(200, 277)": 21,
+  "(200, 281)": 19
+ },
+ "photos": {
+  "n": 384,
+  "card": 384,
+  "name": 384,
+  "picture": 308,
+  "good": 384,
+  "goodWrongCard": 0,
+  "goodWrongName": 0,
+  "check": 0,
+  "checkWrongCard": 0,
+  "unsure": 0
+ },
+ "distance": [
+  29,
+  50,
+  69,
+  84,
+  95,
+  111,
+  133
+ ],
+ "nearestOtherCard": [
+  70,
+  143,
+  155,
+  163,
+  174,
+  189,
+  213
+ ],
+ "leftPerArt": {
+  "20": 5824,
+  "40": 5511,
+  "60": 5275
+ },
+ "wrong": []
+}
