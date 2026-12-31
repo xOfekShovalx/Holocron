@@ -137,7 +137,7 @@ red not read. When the table isn't plain (a playmat, a carpet), or something
 card-sized is left over, `findOutlines` also looks for card shapes by their dark edges, and `identifyOutline` fits each one to its
 closest picture and drops it when it doesn't come close, so patterns aren't taken for cards. Copies laid over each other count once.
 On simulated photos (6 to 20 cards, any angle) 98 to 100% of whole cards were read right on plain, dark and wood tables and
-on a creased sheet, 90% on a patterned playmat and about 70% on a dark carpet, with no card made up.
+on a creased sheet, 90% on a patterned playmat and about two thirds on a dark carpet, with no card made up.
 
 The list of scanned cards is kept on the device (`scanList` in the preferences) until it's imported into a binder or removed.
 

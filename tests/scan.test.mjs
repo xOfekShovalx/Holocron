@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker } from "../js/scan-core.js";
+import { versionOf } from "../js/scanner.js";
 import { splitDeckName } from "../js/style-a.js";
 
 const toB64 = (w) => Buffer.from(Uint8Array.from([...w].flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]))).toString("base64");
@@ -151,4 +152,10 @@ test("auto scan gives an unsure card more reads, then adds it marked", () => {
   assert.equal(p.feed(r).add.conf, "unsure");
   assert.equal(guideBoxes("table", 390, 700).length, 0);
   assert.equal(guideBoxes("auto", 390, 844, 100, 280).length, 1);
+});
+
+test("a foil and its normal card are one version, so a plain card isn't marked to check", () => {
+  assert.equal(versionOf("Foil"), versionOf("Normal"));
+  assert.equal(versionOf("Hyperspace Foil"), "Hyperspace");
+  assert.notEqual(versionOf("Hyperspace"), versionOf("Normal"));
 });

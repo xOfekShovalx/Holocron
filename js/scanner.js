@@ -219,6 +219,9 @@ export function identifyOutline(src, card, matcher, { same } = {}) {
 /** How far a fitted outline may still be from its card's picture. */
 const FIT = 135;
 
+/** A version's name without its foil: "Hyperspace Foil" and "Hyperspace" are one version, and so are "Foil" and "Normal". */
+export const versionOf = (variant) => (variant || "").replace(/\s*Foil/, "").trim() || "Normal";
+
 export function pickId(ids, foil) {
   const f = ids.find((id) => /\dF$/.test(id)), plain = ids.find((id) => !/\dF$/.test(id));
   return (foil ? f || plain : plain || f) || ids[0];
@@ -243,7 +246,7 @@ export function install(x) {
   const put = (items) => { state().items.push(...items); save(); };
 
   // two answers are the same card when they share a name and a version type (foil twins have their own pictures)
-  const fam = (id) => { const c = S.db.byId.get(id); return c ? c.identity + "|" + c.variant.replace(/\s*Foil/, "").trim() : id; };
+  const fam = (id) => { const c = S.db.byId.get(id); return c ? c.identity + "|" + versionOf(c.variant) : id; };
   const sameCard = (a, b) => fam(a.ids[0]) === fam(b.ids[0]);
   const cardOf = (it) => S.db.byId.get(pickId(it.best[it.pick].ids, it.foil));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
