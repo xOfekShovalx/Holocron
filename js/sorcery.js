@@ -5,6 +5,7 @@ import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { pictureGame, pickFoil } from "./scan-game.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
@@ -284,7 +285,7 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="soBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      ${binderControls({ p: "so", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: elementFilter(els, "soBinderEl"),
+      ${binderControls({ p: "so", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: elementFilter(els, "soBinderEl"), scan: x.scanIcon,
         menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: R.db.cardOf(s.id), print: R.db.printing(s.id) })).filter((y) => y.card), S.view.f, R.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
     if (q || els.length || menusOn(S.view.f)) {
@@ -602,6 +603,7 @@ export function install(x) {
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, R.db);
       closeModal();
       await commit(user, "import collection");
+      x.scanned(m);
       toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     soNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "soCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
@@ -822,6 +824,14 @@ export function install(x) {
   /** The binders or decks and how to save a new order, for dragging rows of a list. */
   const listDragCtx = (kind) => ({ rows: R.user[kind], save: (rows) => commit({ ...R.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
+  /** What the scanner needs from this game (see pictureGame in scan-game.js). */
+  const SCAN = pictureGame({
+    db: () => R.db, file: "sorcery/hashes.json", list: "scanList-sorcery", review: "soImport", name: (id) => R.db.cardOf(id)?.name || "",
+    foils: true, pick: pickFoil((id) => R.db.printing(id)?.finish === "f"), rank: (id) => { const p = R.db.printing(id); return p ? R.db.score(p) : 0; },
+    show: (id) => { const p = R.db.printing(id); return p && { pic: img({ ...p, foil: false, finish: "s" }, p.card.name), name: esc(p.card.name) + dots(p.card), line: label(p) }; },
+  });
+  const scan = () => R.db && R.user && SCAN;
+
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;
   const collection = () => R.db && R.user && {
@@ -839,5 +849,5 @@ export function install(x) {
   }
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
   const clearCards = () => { R.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => R.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => R.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => R.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => R.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

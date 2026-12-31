@@ -5,6 +5,7 @@ import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { pictureGame } from "./scan-game.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
@@ -273,7 +274,7 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="cpBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      ${binderControls({ p: "cp", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(cols, "cpBinderCol"),
+      ${binderControls({ p: "cp", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(cols, "cpBinderCol"), scan: x.scanIcon,
         menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: C.db.cardOf(s.id), print: C.db.printing(s.id) })).filter((y) => y.card), S.view.f, C.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
     if (q || cols.length || menusOn(S.view.f)) {
@@ -593,6 +594,7 @@ export function install(x) {
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, C.db);
       closeModal();
       await commit(user, "import collection");
+      x.scanned(m);
       toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     cpNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "cpCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
@@ -821,6 +823,14 @@ export function install(x) {
   }
   const listDragCtx = (kind) => ({ rows: C.user[kind], save: (rows) => commit({ ...C.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
+  /** What the scanner needs from this game (see pictureGame in scan-game.js). */
+  const SCAN = pictureGame({
+    db: () => C.db, file: "cyberpunk/hashes.json", list: "scanList-cyberpunk", review: "cpImport", name: (id) => C.db.cardOf(id)?.name || "",
+    foils: false, version: (id) => C.db.printing(id)?.version || "", rank: (id) => { const p = C.db.printing(id); return p ? C.db.score(p) : 0; },
+    show: (id) => { const p = C.db.printing(id); return p && { pic: img({ ...p, foil: false, version: "" }, p.card.name), name: esc(p.card.name) + dots(p.card), line: [setName(p), p.number, p.version, p.foil ? "Foil" : ""].filter(Boolean).join(" · ") }; },
+  });
+  const scan = () => C.db && C.user && SCAN;
+
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;
   const collection = () => C.db && C.user && {
@@ -838,5 +848,5 @@ export function install(x) {
   }
   const resetFilters = () => { C.cards = newCards(); C.dq = null; };
   const clearCards = () => { C.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => C.cards, grading, adding, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.cpMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => C.cards, grading, adding, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.cpMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

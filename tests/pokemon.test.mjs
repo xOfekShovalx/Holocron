@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  PokemonDb, group, hasTypes, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodePokemon, decodePokemon, checkPokemon, energy, energies, TYPE_ORDER,
+  scanPick, PokemonDb, group, hasTypes, cardMatches, sortSlots, layoutSlots, addToBinder, ownedByCard, encodePokemon, decodePokemon, checkPokemon, energy, energies, TYPE_ORDER,
 } from "../js/pokemon-logic.js";
 
 const fx = JSON.parse(readFileSync(new URL("./fixtures/pokemon-cards.json", import.meta.url)));
@@ -149,4 +149,13 @@ test("decks: 60 cards, 4 per name, basic Energy free, Standard marks, Expanded b
   // missing cards: any version of the same card counts as owned
   const own = new Map([[ldb.cardOf(k("Combee")).i, 3]]);
   assert.equal(L.deckNeeds(deck, ldb, own).find((y) => y.c.name === "Combee").missing, 1);
+});
+
+test("the scanner adds a plain copy, and Foil switches to the shiny one", () => {
+  assert.equal(scanPick(["a-1~r", "a-1~n", "a-1~n.1"], false), "a-1~n");
+  assert.equal(scanPick(["a-1~n", "a-1~r"], true), "a-1~r");
+  assert.equal(scanPick(["a-1~h.1.sl", "a-1~h.u", "a-1~h.c99"], false), "a-1~h.u");
+  assert.equal(scanPick(["a-1~h", "a-1~r"], false), "a-1~h");
+  assert.equal(scanPick(["a-1~h", "a-1~r"], true), "a-1~r");
+  assert.equal(scanPick(["a-1~h"], true), "a-1~h");
 });

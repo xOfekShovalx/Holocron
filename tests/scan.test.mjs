@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker, pitchColour } from "../js/scan-core.js";
 import { versionOf } from "../js/scanner.js";
+import { pictureGame, pickFoil } from "../js/scan-game.js";
 import { splitDeckName } from "../js/style-a.js";
 
 const toB64 = (w) => Buffer.from(Uint8Array.from([...w].flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]))).toString("base64");
@@ -133,6 +134,49 @@ test("findOutlines finds cards on a patterned mat, also one lying over another",
   assert.equal(findCards(...tablePhoto([[80, 80, 50, 5], [200, 90, 50, 0], [320, 80, 50, 12]])).more, false);
   const search = findOutlines(px, w, h); let r; while (!(r = search.next()).done);
   for (const [x, y, cw, deg] of want) assert.ok(r.value.slice(0, 60).some((c) => Math.hypot(c.x - x, c.y - y) < 5 && Math.abs(c.w - cw) < 6 && Math.abs((((c.deg - deg) % 180) + 270) % 180 - 90) < 7), JSON.stringify([x, y]));
+});
+
+test("findOutlines finds cards with a light border on a darker mat when told to", () => {
+  const mat = (x, y) => 75 + 45 * Math.sin(x / 17 + Math.sin(y / 23) * 2) * Math.cos(y / 19), want = [[80, 90, 50, 0], [200, 100, 50, 24], [320, 90, 50, -12]];
+  const [px, w, h] = tablePhoto(want, { table: mat, border: 235 }), hits = (light) => { const s = findOutlines(px, w, h, { light }); let r; while (!(r = s.next()).done); return want.filter(([x, y, cw]) => r.value.slice(0, 60).some((c) => Math.hypot(c.x - x, c.y - y) < 5 && Math.abs(c.w - cw) < 6)).length; };
+  assert.equal(hits(true), 3);
+});
+
+const bits = (seed) => { let s = seed; const w = new Uint32Array(16); for (let i = 0; i < 16; i++) { s = (s * 1103515245 + 12345) >>> 0; w[i] = (s ^ (s >>> 13) ^ (s << 9)) >>> 0; } return w; };
+const flip = (w, n, from = 0) => { const o = w.slice(); for (let k = 0; k < n; k++) { const b = (from + k * 37) % 512; o[b >> 5] ^= 1 << (b & 31); } return o; };
+
+test("the matcher reads Magic's compact files, and its shortlist finds the same pictures as a full look", () => {
+  const N = 45000, sets = {}; let raw = [], nums = [];
+  for (let i = 0; i < N; i++) { nums.push(String(i % 15000)); raw.push(...bits(i * 7919 + 3)); if (nums.length === 15000) { sets["s" + Object.keys(sets).length] = [nums, toB64(raw)]; nums = []; raw = []; } }
+  const m = new Matcher([], [sets]), some = new Matcher([], [{ s1: sets.s1 }]);
+  assert.equal(m.n, N); assert.deepEqual(m.ids[15002], ["s1:2"]); assert.deepEqual([...m.h.subarray(15002 * 16, 15002 * 16 + 16)], [...bits(15002 * 7919 + 3)]);
+  for (const i of [15002, 20011, 29999]) {
+    const crops = [90, 70, 100, 95, 60, 88].map((n, k) => flip(bits(i * 7919 + 3), n, k * 11)), best = m.bestOf(crops, 4);
+    assert.equal(best[0].ids[0], `s1:${i - 15000}`); assert.equal(best[0].dist, some.bestOf(crops, 4)[0].dist);
+  }
+});
+
+test("games told apart by picture: the likelier printing wins a toss-up, look-alike versions are marked, other cards stay in reach", () => {
+  const art = bits(1), art2 = bits(2), other = bits(3);
+  const list = [["reg", art, "Zoro", ""], ["promo", flip(art, 2), "Zoro", "Promo"], ["reprint", flip(art, 30, 5), "Zoro", ""], ["alt", art2, "Zoro", "Parallel"], ["nami", other, "Nami", ""]];
+  const of = new Map(list.map(([k, , name, version]) => [k, { name, version }])), db = {}, m = new Matcher(list.map(([k, w]) => [toB64(w), [k]]));
+  const g = pictureGame({ db: () => db, name: (id) => of.get(id)?.name || "", version: (id) => of.get(id).version, rank: (id) => (of.get(id).version ? 0 : 1) });
+  const read = (w) => { const r = g.refine(m.bestOf([w], 12), { matcher: m, dist: (i) => m.distTo(i, w) }); return { ...r, order: g.tidy(r.best).map((e) => e.ids[0]) }; };
+  const a = read(flip(art, 2)); // the promo's own picture, two bits from the regular one
+  assert.equal(a.order[0], "reg"); assert.equal(a.mark, true); assert.deepEqual(a.order, ["reg", "promo", "reprint", "alt", "nami"]);
+  const b = read(flip(art2, 20, 3)); assert.equal(b.order[0], "alt"); assert.equal(b.mark, false);
+  assert.equal(g.group(["reg"]), g.group(["reprint"])); assert.notEqual(g.group(["reg"]), g.group(["alt"])); assert.equal(g.near(["alt"]), "Zoro");
+  assert.equal(pickFoil((id) => id.endsWith("f"))(["1n", "1f"], true), "1f"); assert.equal(pickFoil((id) => id.endsWith("f"))(["1f"], false), "1f");
+  // Auto adds such a card marked, not as sure
+  const p = new AutoPicker(g.key, (x, y) => g.group(x.ids) === g.group(y.ids), g.near), feed = () => p.feed({ best: a.best, conf: "check", mark: true });
+  feed(); assert.equal(feed().add.conf, "check");
+});
+
+test("the first full run of fingerprints is there for every game", () => {
+  for (const [g, n] of [["fab", 10000], ["onepiece", 7000], ["pokemon", 19000], ["lorcana", 3500], ["sorcery", 3000], ["cyberpunk", 500]]) {
+    const d = JSON.parse(readFileSync(new URL(`../tools/hashes/${g}.json`, import.meta.url))); assert.ok(d.entries.length > n, g); assert.equal(Buffer.from(d.entries[0][0], "base64").length, 64);
+  }
+  const b = readFileSync(new URL("../tools/hashes/mtg.bin", import.meta.url)); assert.equal(b.length % 70, 0); assert.ok(b.length / 70 > 95000);
 });
 
 test("auto scan adds each new card once, after two reads that agree", () => {

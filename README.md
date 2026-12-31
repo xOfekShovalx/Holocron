@@ -13,7 +13,7 @@ an app, works offline, and Safari keeps your data. On Android, use Chrome's **Ad
 - Binders with 9-pocket pages: sort by set, by aspect (each combination on its own pages), by cost, or drag manually
 - Decks: real costs with the aspect penalty, rules check, owned and missing cards, list and visual views, SWUDB/Karabast JSON import and export
 - Shopping list of missing cards, exportable as a Cardmarket wants list
-- Card scanner (Star Wars: Unlimited): one card at a time, a 3 x 3 binder page, a stack shown card after card (Auto) or one photo of loose cards (Table), with a review list before anything is added
+- Card scanner (all eight games): one card at a time, a 3 x 3 binder page, a stack shown card after card (Auto) or one photo of loose cards (Table), with a review list before anything is added
 - Backup file (optionally encrypted with AES-256-GCM) in the same format as the Android app, plus automatic earlier versions
 
 ## Privacy and security
@@ -121,7 +121,7 @@ GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. W
 
 ## Card scanner
 
-The Scan button (Cards and binders, in Star Wars: Unlimited and Flesh and Blood) opens the camera with four modes: **1 card**, **3x3** (a binder page),
+The Scan button (Cards and binders, in every game) opens the camera with four modes: **1 card**, **3x3** (a binder page),
 **Auto** (a stack) and **Table** (loose cards). The **Photos** button takes pictures from the gallery: in 3 x 3 mode each photo is a
 binder page, and the 9 pockets are found on their own (no lining up), in Table mode loose cards, otherwise one card. Without a camera (or with it turned down) Photos still works.
 
@@ -156,14 +156,26 @@ fingerprint file, how to show a card, which printings count as the same card, an
 
 The other games' fingerprints are `<game>/hashes.json`, made at deploy time by `tools/build_game_hashes.py` from the addresses in
 `tools/game_pictures.py`. A deploy takes over the live site's fingerprints and downloads only new pictures; `tools/hashes/<game>.json`
-is the first full run, for when the site can't be read. Without fingerprints for a game the scanner says it couldn't read the card list; nothing else changes.
+(Magic: `mtg.bin`) is the first full run, for when the site can't be read. A picture that lies on its side gets a fingerprint for each way round,
+and a picture ten or more cards share (the server's "no image yet") gets none. Without fingerprints for a game the scanner says it couldn't read the card list; nothing else changes.
 
 **Flesh and Blood**: red, yellow and blue versions of a card have the same picture, so its fingerprint says which card it is, not which colour.
 `pitchColour` (`js/scan-core.js`) reads the coloured line above the name from the photo, with the cream name bar as the measure of white, and
 `scanOrder` (`js/fab-logic.js`) puts that colour first. When the line can't be read the card is marked. Reprints with the same picture in
 several sets can't always be told apart; "Other match" goes through them first, then the other colours.
 
-The list of scanned cards is kept on the device (`scanList` in the preferences, `scanList-fab` for Flesh and Blood) until it's imported into a binder or removed.
+**Magic, Sorcery, One Piece, Pokémon, Cyberpunk and Lorcana** share `pictureGame` (`js/scan-game.js`). There the hard part isn't the card but which printing it
+is: pictures of one name at most 60 bits apart (40 in Pokémon) are one artwork, and the answer is the closest printing of it, or the likelier one within 3 bits
+(a regular one before a promo, else the newest set). When a printing with another version name (Parallel, Promo, ...) looks the same, the card is marked. "Other match" goes through
+the printings with that artwork first, then the card's other artworks, then other cards. A game where no picture has both a foil and a normal copy (One Piece, Cyberpunk) has no Foil button.
+Pokémon and One Piece cards mostly have light borders, so Table looks for light outlines on a darker table there first (`borders`).
+
+Magic has about 100,000 pictures: its fingerprints are split into one file for each year (`mtg/hashes/`, 6 MB together, loaded when the scanner first opens), so a new set
+brings back only its year, and the matcher makes a shortlist from a quarter of the bits before it looks closely (`shortlist`). On 400 simulated
+photos per game the name was right in all of them (398 in Magic); the exact printing in 97% for Pokémon, 95% for Lorcana, 80% for One Piece and 75% for Magic, as many printings share a picture.
+One Piece's pictures carry Bandai's SAMPLE stamp, which real cards don't have.
+
+The list of scanned cards is kept on the device (`scanList` in the preferences, `scanList-<game>` for the others) until it's imported into a binder or removed.
 
 `tools/build_hashes.py` makes the fingerprints (Python, same math as the app: `tools/scanhash.py`, checked by `tests/scan.test.mjs`).
 The daily job adds fingerprints for new pictures only.

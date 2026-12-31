@@ -5,11 +5,12 @@ import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { pictureGame } from "./scan-game.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
-  PokemonDb, serieName, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
+  scanPick, PokemonDb, serieName, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodePokemon, decodePokemon, checkPokemon, energy, energies, importPokemonCollection, liveLine,
   DECK_SIZE, COPIES, FORMATS, formatOf, formatRule, legalIn, isBasicEnergy, ruleName, deckKey, deckCounts, deckIssues, deckNeeds, deckText, importPokemonDeck,
   FITS, filterMenus,
@@ -294,7 +295,7 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="pkBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      ${binderControls({ p: "pk", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: typeFilter(types, "pkBinderType"),
+      ${binderControls({ p: "pk", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: typeFilter(types, "pkBinderType"), scan: x.scanIcon,
         menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: P.db.cardOf(s.id), print: P.db.printing(s.id) })).filter((y) => y.card), S.view.f, P.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
     if (q || types.length || menusOn(S.view.f)) {
@@ -631,6 +632,7 @@ export function install(x) {
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, P.db);
       closeModal();
       await commit(user, "import collection");
+      x.scanned(m);
       toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     pkNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "pkCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
@@ -821,6 +823,14 @@ export function install(x) {
   }
   const listDragCtx = (kind) => ({ rows: P.user[kind], save: (rows) => commit({ ...P.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
+  /** What the scanner needs from this game (see pictureGame in scan-game.js). */
+  const SCAN = pictureGame({
+    db: () => P.db, file: "pokemon/hashes.json", list: "scanList-pokemon", review: "pkImport", name: (id) => P.db.cardOf(id)?.name || "",
+    borders: ["light", "dark"], alike: 40, foils: true, pick: scanPick, rank: (id) => P.db.set.get(P.db.printing(id)?.set)?.order || 0, // the newest set first
+    show: (id) => { const p = P.db.printing(id); return p && { pic: img({ ...p, foil: false, vcode: "n" }, p.card.name), name: esc(p.card.name) + dots(p.card), line: `${setName(p)} ${p.local} · ${p.version}` }; },
+  });
+  const scan = () => P.db && P.user && SCAN;
+
   /** What the Collection page needs from this game: every version, pictures, prices and the action that opens a card. */
   let printsMemo = null;
   const collection = () => P.db && P.user && {
@@ -838,5 +848,5 @@ export function install(x) {
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
   const resetFilters = () => { P.cards = newCards(); P.dq = null; };
   const clearCards = () => { P.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => P.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => P.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

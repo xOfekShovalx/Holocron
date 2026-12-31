@@ -64,9 +64,14 @@ def pokemon():
 def sorcery():
     data, out = load("sorcery", "cards.json"), {}
     for card in data["cards"]:
-        for key, _finish, _product, _artist, pic in card[12]:
+        groups = {}
+        for key, finish, _product, _artist, pic in card[12]:  # "004-..-b-s" and "004-..-b-f": the plain and the foil copy
+            groups.setdefault(key[:-2] if key[-2:] in ("-s", "-f") else key, []).append((finish == "f", key, pic))
+        for rows in groups.values():
+            rows.sort()
+            pic = next((r[2] for r in rows if r[2]), None)
             if pic:
-                out.setdefault(f"{data['img']}{pic}.webp", []).append(key)
+                out.setdefault(f"{data['img']}{pic}.webp", []).extend(r[1] for r in rows)
     return out
 
 

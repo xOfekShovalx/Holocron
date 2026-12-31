@@ -5,6 +5,7 @@ import { listByPrice, priceOrder, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { pictureGame } from "./scan-game.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
@@ -341,7 +342,7 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart("mtg", b.id)}
-      ${binderControls({ p: "m", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(S.view.cols || [], "mBinderCol"),
+      ${binderControls({ p: "m", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(S.view.cols || [], "mBinderCol"), scan: x.scanIcon,
         menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: M.db.cardOf(s.id), print: printOf(M.db.cardOf(s.id), s.id) })).filter((y) => y.card), S.view.f, M.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
     // text search and colour circles together; picking several colours finds cards that have all of them
@@ -934,6 +935,7 @@ export function install(x) {
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, M.db);
       closeModal();
       await commit(user, "import collection");
+      x.scanned(m);
       toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     mNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "mCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
@@ -1058,6 +1060,20 @@ export function install(x) {
   /** The binders or decks and how to save a new order, for dragging rows of a list. */
   const listDragCtx = (kind) => ({ rows: M.user[kind], save: (rows) => commit({ ...M.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
+  /** What the scanner needs from Magic (see pictureGame in scan-game.js). A printing's picture and finishes are in its set's file,
+   * which loads when the card is first shown. */
+  const SCAN = pictureGame({
+    db: () => M.db, file: "mtg/hashes.json", list: "scanList-mtg", review: "mImport", name: (id) => M.db.cardOf(id)?.name || "",
+    foils: true, reach: 60, rank: (id) => { const s = M.db.set.get(parseSlot(id).set); return s ? s.order + (/^(expansion|core|commander|masters|draft_innovation)$/.test(s.type) ? 1e4 : 0) : 0; }, // a set sold in packs or decks first, then the newest
+    pick: (ids, foil) => { const f = M.db.printing(ids[0])?.finishes || "nf"; return slotId(ids[0], foil ? (f.includes("f") ? "f" : f.includes("e") ? "e" : "n") : f.includes("n") ? "n" : f[0]); },
+    show: (id) => {
+      const { key, set, num, finish } = parseSlot(id), c = M.db.cardOf(key); if (!c) return null;
+      if (!M.db.printing(key) && !failed.has(set)) M.db.load(set, fetchJson).then(() => x.scanDraw(), () => failed.add(set));
+      return { pic: plainImg(key), name: esc(c.name), line: `${M.db.set.get(set)?.name || set.toUpperCase()} ${num}${finish === "n" ? "" : " · " + FINISH_NAMES[finish]}` };
+    },
+  });
+  const scan = () => M.db && M.user && SCAN;
+
   /** What the Collection page needs from Magic: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;
   const collection = () => M.db && M.user && {
@@ -1075,5 +1091,5 @@ export function install(x) {
   }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
   const clearCards = () => { M.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => M.cards, grading, adding, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => M.cards, grading, adding, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

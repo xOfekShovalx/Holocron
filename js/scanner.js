@@ -10,7 +10,9 @@ const matchers = new Map(); // fingerprint file -> its Matcher (a promise)
 export const NO_CARD = 160;
 /** A game's fingerprints, loaded once on first use. */
 export function loadMatcher(fetchJson, file) {
-  if (!matchers.has(file)) matchers.set(file, fetchJson(file).then((d) => new Matcher(d.entries)).catch((e) => { matchers.delete(file); throw e; }));
+  // Magic's are split into one file for each year (parts), so a new card brings back only the files it's in
+  const read = async (d) => new Matcher(d.entries, d.parts ? (await Promise.all(d.parts.map((p) => fetchJson(p)))).map((p) => p.sets) : []);
+  if (!matchers.has(file)) matchers.set(file, fetchJson(file).then(read).catch((e) => { matchers.delete(file); throw e; }));
   return matchers.get(file);
 }
 /**
@@ -18,13 +20,14 @@ export function loadMatcher(fetchJson, file) {
  * their picture gives refine: it gets the closest pictures and a look at the card itself (top: the pixels of its top fifth), and
  * answers with the list in its own order. where(i): where the card lies when it's picture i, called only when needed.
  */
-function answer(matcher, v, { same, refine, tidy }, where) {
-  let best = matcher.bestOf(v, refine ? 12 : 4), vague = false;
-  if (refine && best.length && best[0].dist <= NO_CARD) {
+function answer(matcher, v, { same, refine, tidy, reach = 12 }, where) {
+  let best = matcher.bestOf(v, refine ? reach : 4), vague = false, mark = false;
+  if (refine && best.length && best[0].dist <= NO_CARD - matcher.less) {
     const r = refine(best, { matcher, dist: (i) => Math.min(...v.map((w) => matcher.distTo(i, w))), top: () => where(best[0].i) });
-    best = r.best; vague = !!r.vague;
+    best = r.best; vague = !!r.vague; mark = !!r.mark;
   }
-  return { best: tidy ? tidy(best) : best, conf: confidence(best, same), ...(vague ? { vague } : {}) };
+  const conf = confidence(best, same, matcher.less);
+  return { best: tidy ? tidy(best) : best, conf: mark && conf === "good" ? "check" : conf, ...(vague ? { vague } : {}), ...(mark ? { mark } : {}), ...(matcher.less ? { less: matcher.less } : {}) };
 }
 /** The top fifth of a card, upright, 300 pixels wide. card: its middle, size and turn in src's pixels. */
 function topOf(src, card) {
@@ -61,7 +64,7 @@ function fittedTop(src, card, matcher, i, v, crops, crop, flip) {
  * Recognises the card inside box (pixels of the source canvas): finds the card's edges, turns it upright and compares it.
  * Returns {best: [{ids, dist}], conf} or null for an empty box (grid mode).
  */
-export function identify(src, box, matcher, { mustHaveCard = false, same, refine, tidy, light = false } = {}) {
+export function identify(src, box, matcher, { mustHaveCard = false, same, refine, tidy, reach, light = false } = {}) {
   // a little room around the guide, as cards are rarely laid exactly on it
   const mx = box.w * 0.08, my = box.h * 0.06;
   const bx = Math.max(0, Math.round(box.x - mx)), by = Math.max(0, Math.round(box.y - my));
@@ -97,24 +100,33 @@ export function identify(src, box, matcher, { mustHaveCard = false, same, refine
       places.push({ x: vx + vw / 2, y: vy + vh / 2, w: land ? vh : vw, h: land ? vw : vh, deg: land ? -90 : 0 });
     }
   }
-  const r = answer(matcher, variants, { same, refine, tidy }, (i) => {
+  const r = answer(matcher, variants, { same, refine, tidy, reach }, (i) => {
     const d = variants.map((w) => matcher.distTo(i, w)), card = places[d.indexOf(Math.min(...d))], crop = upright(src, card);
     return fittedTop(src, card, matcher, i, [variants[0]], [[1, 0, 0]], crop, false);
   }), { best, conf } = r;
   // No card at all (a leg, a table): measured on simulated photos, a real card's closest picture differs in at most 150 of the
   // 512 bits, while photos without a card never came closer than 166, and were never sure of their answer.
-  if (!best.length || (best[0].dist > NO_CARD && conf === "unsure")) return null;
+  if (!best.length || (best[0].dist > NO_CARD - matcher.less && conf === "unsure")) return null;
   return r;
 }
 
-/** One card in a photo: as identify, and when that isn't sure (uneven light, a card off the frame) by its shape on the table. */
-export function identifyOne(src, box, matcher, opts = {}) {
+/** One card in a photo: as identify, and when that isn't sure (uneven light, a card off the frame) by its shape on the table, and in a
+ *  photo from the gallery (photo: true), where nobody lined it up, in the middle and by its outline too. */
+export function identifyOne(src, box, matcher, { photo = false, ...opts } = {}) {
   let r = identify(src, box, matcher, { ...opts, mustHaveCard: true });
   if (r && r.conf !== "unsure") return r;
   for (const card of looseCards(src).sort((a, b) => b.h - a.h).slice(0, 2)) {
     const r2 = identifyLoose(src, card, matcher, opts);
     if (r2 && (!r || r2.best[0].dist < r.best[0].dist)) r = r2;
   }
+  if (!photo || (r && r.conf !== "unsure")) return r;
+  for (const k of [0.72, 0.86]) { // in the middle, with table around it
+    const r2 = identify(src, { x: box.x + (box.w * (1 - k)) / 2, y: box.y + (box.h * (1 - k)) / 2, w: box.w * k, h: box.h * k }, matcher, { ...opts, mustHaveCard: true });
+    if (r2 && (!r || r2.best[0].dist < r.best[0].dist)) r = r2;
+  }
+  if (r && r.conf !== "unsure") return r;
+  const look = tableCards(src, matcher, { ...opts, budget: 3000 }); let step; while (!(step = look.next()).done);
+  for (const c of step.value) if (c.r && (!r || c.r.best[0].dist < r.best[0].dist)) r = c.r;
   return r;
 }
 /**
@@ -183,19 +195,20 @@ export function looseCards(src) {
  * it yields {cards, note} and returns the cards, [{box, r}] (r null: looks like a card, but can't be read).
  * First by the table's plain colour (looseCards). When something card-sized is left over, or nothing was found, the table isn't
  * plain or cards lie over each other: then by outline, twice, the second time less strict and only for the size of the cards found.
+ * borders: what the game's cards have around them, ["dark"], ["light"] or both, the usual one first.
  */
-export function* tableCards(src, matcher, { budget = 7000, ...opts } = {}) {
+export function* tableCards(src, matcher, { budget = 7000, borders = ["dark"], ...opts } = {}) {
   const boxes = looseCards(src), cards = [];
   for (const [i, box] of boxes.entries()) { yield { cards, note: `Reading card ${i + 1} of ${boxes.length}…` }; cards.push({ box, r: identifyLoose(src, box, matcher, opts) }); }
   if (!boxes.more) return cards;
   const { px, w, h, s } = smallCopy(src), tried = [], end = performance.now() + budget;
   // a busy table blurs the shapes found so far too: fit them, so the size to look for is right
   for (const [i, c] of cards.entries()) { yield { cards, note: "Looking for more cards…" }; const r = c.r && identifyOutline(src, c.box, matcher, opts); if (r && r.best[0].dist < c.r.best[0].dist) cards[i] = { box: r.box, r }; }
-  for (const least of [0.5, 0.4]) {
+  for (const [least, light] of [0.5, 0.4].flatMap((l) => borders.map((b) => [l, b === "light"]))) {
     // the cards in one photo are about one size; two that were read well are enough to know it
     const tall = cards.filter((c) => c.r && c.r.conf !== "unsure").map((c) => c.box.h).sort((x, y) => x - y), h0 = tall.length > 1 ? tall[tall.length >> 1] : 0;
     if (least < 0.5 && !h0) break;
-    const search = findOutlines(px, w, h, { h0: h0 * s, least, top: h0 ? 200 : 120 }); let step, n = 0;
+    const search = findOutlines(px, w, h, { h0: h0 * s, least, light, top: h0 ? 200 : 120 }); let step, n = 0;
     while (!(step = search.next()).done) if (!(n++ % 6)) yield { cards, note: "Looking for more cards…" };
     for (const o of step.value) {
       const box = { x: o.x / s, y: o.y / s, w: o.w / s, h: o.h / s, deg: o.deg }, i = cards.findIndex((c) => Math.hypot(c.box.x - box.x, c.box.y - box.y) < Math.max(c.box.w, box.w) * 0.5);
@@ -247,7 +260,7 @@ export function identifyLoose(src, card, matcher, opts = {}) {
   // a black border on a dark table disappears, and the shape found is only the inside of the card: look a little wider
   if (matcher.bestOf(v, 1)[0].dist > 100) v = v.concat(around([0.91, 1.09, 1.14]));
   const r = answer(matcher, v, opts, (i) => fittedTop(src, card, matcher, i, v, crops, crop, flip));
-  return r.best[0].dist > NO_CARD && r.conf === "unsure" ? null : r;
+  return r.best[0].dist > NO_CARD - matcher.less && r.conf === "unsure" ? null : r;
 }
 /**
  * Recognises a card from its outline (findOutlines), or says it isn't one: null. The outline is only roughly right, so the box is
@@ -257,9 +270,9 @@ export function identifyLoose(src, card, matcher, opts = {}) {
 export function identifyOutline(src, card, matcher, opts = {}) {
   const crop = upright(src, card), quick = [0.93, 0.98, 1.03].flatMap((k) => [[0, 0], [0.035, 0], [-0.035, 0], [0, 0.025], [0, -0.025]].map((d) => crop(k, ...d)));
   const up = matcher.bestOf(quick.map(hashGray), 1)[0], down = matcher.bestOf(quick.map((g) => hashGray(turn(g))), 1)[0];
-  const flip = down.dist < up.dist, first = flip ? down : up; if (first.dist > 172) return null;
+  const flip = down.dist < up.dist, first = flip ? down : up; if (first.dist > 172 - matcher.less) return null;
   const hash = (p) => { const g = crop(...p); return hashGray(flip ? turn(g) : g); };
-  const { at, d } = fitTo(matcher, first.i, hash); if (d > FIT) return null;
+  const { at, d } = fitTo(matcher, first.i, hash); if (d > FIT - matcher.less) return null;
   const v = [at, ...[[0.015, 0, 0], [-0.015, 0, 0], [0, 0.012, 0], [0, -0.012, 0], [0, 0, 0.012], [0, 0, -0.012]].map((o) => at.map((x, j) => x + (o[j] || 0)))].map(hash);
   return { ...answer(matcher, v, opts, () => topOf(src, moved(card, at, flip))), box: moved(card, at) };
 }
@@ -287,6 +300,9 @@ export function pickId(ids, foil) {
  *   refine        see answer(); left out when pictures are enough
  *   tidy(best)    the order "Other match" goes through them, when closest first isn't the best one (the first stays first)
  *   detail        how wide Auto reads a card, in pixels (240 when left out)
+ *   borders       ["light", "dark"] when many cards have a light border (left out: ["dark"])
+ *   foils         false: no picture has a foil and a normal copy, so there is no Foil button; true: only on cards that have both
+ *   reach         how many of the closest pictures refine gets (12 when left out)
  *   review        the kind of the game's import screen, which gets { result: { lines, cards, add: {id: copies}, unmatched }, scan, newName }
  */
 export function install(x) {
@@ -294,7 +310,7 @@ export function install(x) {
   let stream = null, root = null;
   let auto = null; // auto scan while it's on: {picker, paused, mine: the copies of the last card, note, kind, run}
   let still = null; // the table photo on screen: {canvas, cards: [{box, r, pick, foil, out}], sel, left: files still to read, busy}
-  let awake = null, drawnFor = "";
+  let awake = null, drawnFor = "", loading = false; // loading: the fingerprints are on their way (a few seconds the first time, 6 MB for Magic)
 
   // each game has its own list of scanned cards
   const G = () => x.game();
@@ -308,9 +324,11 @@ export function install(x) {
   const put = (items) => { state().items.push(...items); save(); };
 
   const sameCard = (a, b) => G().group(a.ids) === G().group(b.ids);
-  const how = () => ({ same: sameCard, refine: G().refine, tidy: G().tidy });
+  const how = () => ({ same: sameCard, refine: G().refine, tidy: G().tidy, reach: G().reach, borders: G().borders });
   const idOf = (it) => G().pick(it.best[it.pick].ids, it.foil);
   const cardOf = (it) => G().show(idOf(it));
+  /** Whether Foil changes anything for this card. */
+  const foilable = (it) => { const g = G(), ids = it.best[it.pick].ids; return g.foils === undefined || (g.foils && g.pick(ids, true) !== g.pick(ids, false)); };
   const matcherOf = () => loadMatcher(fetchJson, G().file);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // a breath between cards: the screen draws, and X, Back and the mode switch still answer while cards are read
@@ -352,13 +370,13 @@ export function install(x) {
       const it = auto?.mine[auto.mine.length - 1];
       if (!it) return `<div class="grow"><b>Show one card after another</b><span class="scan-sub">Each one is added on its own when the app is sure of it. Doubtful ones are marked in Review.</span></div>`;
       const c = cardOf(it), n = auto.mine.length;
-      return cardPanel(it, `${c?.name || ""}${n > 1 ? ` <span class="scan-x">×${n}</span>` : ""}`, btn("plus", "+1 copy") + btn("lastfoil", "Foil", it.foil ? "on" : "") + btn("undo", "Undo"));
+      return cardPanel(it, `${c?.name || ""}${n > 1 ? ` <span class="scan-x">×${n}</span>` : ""}`, btn("plus", "+1 copy") + (foilable(it) ? btn("lastfoil", "Foil", it.foil ? "on" : "") : "") + btn("undo", "Undo"));
     }
     if (st.mode !== "table") return "";
     if (!still) return `<div class="grow"><b>One photo of loose cards</b><span class="scan-sub">Spread them on a plain table so none touch, then tap the button. They can lie crooked or upside down.</span></div>`;
     if (still.busy) return `<div class="grow"><b>${esc(still.busy)}</b><span class="scan-sub">Keep the app open.</span></div>`;
     const got = still.cards.filter((c) => c.r && !c.out), doubt = got.filter((c) => c.r.conf !== "good").length, sel = still.cards[still.sel];
-    if (sel?.r) return cardPanel({ best: sel.r.best, pick: sel.pick, foil: sel.foil }, "", (sel.r.best.length > 1 ? btn("tnext", "Other match") : "") + btn("tfoil", "Foil", sel.foil ? "on" : "") + btn("tout", sel.out ? "Put back" : "Leave out"));
+    if (sel?.r) return cardPanel({ best: sel.r.best, pick: sel.pick, foil: sel.foil }, "", (sel.r.best.length > 1 ? btn("tnext", "Other match") : "") + (foilable({ best: sel.r.best, pick: sel.pick }) ? btn("tfoil", "Foil", sel.foil ? "on" : "") : "") + btn("tout", sel.out ? "Put back" : "Leave out"));
     const missed = still.cards.filter((c) => !c.r).length;
     return `<div class="grow"><b>${plural(got.length, "card")} found${doubt ? `, ${doubt} to check` : ""}</b>
       <span class="scan-sub">${sel ? "This one couldn't be read. Scan it on its own." : missed ? `${missed} couldn't be read (red). Tap a card to fix it.` : got.length ? "Tap a card to fix it or leave it out." : "Use a plain table and leave a gap between the cards."}</span>
@@ -369,11 +387,11 @@ export function install(x) {
     const st = state(), b = $(".scan-bar"); if (!b) return;
     const n = st.items.length, check = st.items.filter((it) => it.conf !== "good").length, nocam = root.classList.contains("nocam");
     root.dataset.mode = st.mode;
-    $(".scan-count").textContent = n ? plural(n, "card") : nocam ? "Tap Photos to pick pictures" : { grid: "Lay up to 9 cards in the frames", one: "Hold the card inside the frame" }[st.mode] || "No cards yet";
+    $(".scan-count").textContent = n ? plural(n, "card") : loading ? "Loading the card list…" : nocam ? "Tap Photos to pick pictures" : { grid: "Lay up to 9 cards in the frames", one: "Hold the card inside the frame" }[st.mode] || "No cards yet";
     $(".scan-check").textContent = check ? `${check} to check` : "";
     $("[data-scan=done]").disabled = !n && !still;
     root.querySelectorAll("[data-scan=mode]").forEach((el) => { const on = el.dataset.v === st.mode; el.classList.toggle("on", on); el.setAttribute("aria-pressed", on); });
-    $("[data-scan=foil]").classList.toggle("on", st.foil);
+    $("[data-scan=foil]")?.classList.toggle("on", st.foil);
     $(".scan-strip").innerHTML = st.items.slice(-3).reverse().map((it) => { const c = cardOf(it); return `<div class="scan-thumb ${it.conf}">${c?.pic || ""}</div>`; }).join("");
     const shoot = $("[data-scan=shoot]"), running = st.mode === "auto" && auto && !auto.paused;
     shoot.classList.toggle("pause", !!running); shoot.classList.toggle("play", st.mode === "auto" && !running);
@@ -583,7 +601,7 @@ export function install(x) {
         toast(files.length > 1 ? `Reading photo ${n + 1} of ${files.length}…` : "Reading the photo…");
         await wait(30); // let the message show before the work starts
         const c = await photoCanvas(file, 1600); if (!c) { empty++; continue; }
-        const results = grid ? scanPhoto(c, matcher, how()).cells : [identifyOne(c, { x: 0, y: 0, w: c.width, h: c.height }, matcher, how())];
+        const results = grid ? scanPhoto(c, matcher, how()).cells : [identifyOne(c, { x: 0, y: 0, w: c.width, h: c.height }, matcher, { ...how(), photo: true })];
         const add = [];
         for (const r of results) {
           if (!r || !r.best.length) continue;
@@ -618,15 +636,16 @@ export function install(x) {
 
   async function open() {
     if (!G()) return;
-    matcherOf().catch(() => {}); // start loading while the camera starts
+    const list = matcherOf(); // start loading while the camera starts
     close();
     const me = root = document.createElement("div");
+    loading = true; list.catch(() => {}).then(() => { if (root === me) { loading = false; drawBar(); } });
     root.className = "scanner"; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Card scanner");
     const mode = (v, text) => `<button data-scan="mode" data-v="${v}">${text}</button>`;
     root.innerHTML = `<video playsinline muted autoplay></video><div class="scan-guides" aria-hidden="true"></div>
       <div class="scan-top">
         <button class="scan-ic" data-scan="close" aria-label="Close the scanner">×</button><span class="grow"></span>
-        <button class="scan-pill" data-scan="foil">Foil</button>
+        ${G().foils === false ? "" : `<button class="scan-pill" data-scan="foil">Foil</button>`}
         <button class="scan-pill" data-scan="photos" aria-label="Scan photos from the gallery">Photos</button>
         <input type="file" accept="image/*" multiple hidden data-scan-file>
         <div class="scan-notes"><p class="scan-note" role="status" hidden></p></div>
@@ -685,7 +704,7 @@ export function install(x) {
       return `<div class="drow scan-rev"><span class="w56">${c?.pic || ""}</span>
         <span class="nm grow"><b>${c?.name || esc(idOf(it))}</b><br><span class="set">${esc(c?.line || "")}</span> ${label}</span>
         <span class="scan-acts">${it.best.length > 1 ? `<button class="txt" data-act="scanNext" data-i="${i}">Other match</button>` : ""}
-        <button class="txt" data-act="scanFoil" data-i="${i}">${it.foil ? "Not foil" : "Foil"}</button>
+        ${foilable(it) ? `<button class="txt" data-act="scanFoil" data-i="${i}">${it.foil ? "Not foil" : "Foil"}</button>` : ""}
         <button class="icon" data-act="scanDel" data-i="${i}" aria-label="Remove">×</button></span></div>`;
     }).join("");
     return `<h2>Scanned cards</h2>
@@ -715,6 +734,8 @@ export function install(x) {
   /** An import screen's cards are in a binder now: if they came from the scanner, its list starts empty. */
   const added = (m) => { if (m.scan && m.scan === m.result) { state().items = []; save(); } };
   /** Newer fingerprints arrived: read them the next time the scanner is used. */
-  const refresh = (path) => { for (const f of [...matchers.keys()]) if (path.endsWith("/" + f)) matchers.delete(f); };
-  return { open, close, added, refresh, actions, modals: { scanReview: reviewModal } };
+  const refresh = (path) => { for (const f of [...matchers.keys()]) if (path.replace(/\/\d+\.json$/, ".json").endsWith("/" + f)) matchers.delete(f); };
+  /** A card's picture or name just arrived (Magic's sets load when first needed): draw the list again. */
+  const redraw = () => { if (root) drawBar(); else if (S.modal?.kind === "scanReview") renderModal(); };
+  return { open, close, added, refresh, redraw, actions, modals: { scanReview: reviewModal } };
 }

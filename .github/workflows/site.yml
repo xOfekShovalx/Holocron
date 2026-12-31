@@ -92,10 +92,6 @@ jobs:
       - name: Build the Flesh and Blood card data (The FaB Cube, Cardmarket prices)
         # a failure here leaves Flesh and Blood without data this time, but doesn't stop the other games' update
         run: python3 -I tools/build_fab.py || { echo "::warning::Flesh and Blood data build failed"; mkdir -p fab; }
-      - name: Scanner fingerprints for Flesh and Blood
-        # taken over from the live site; only pictures that are new since the last deploy are downloaded
-        run: |
-          python3 -m pip install --quiet "pillow==13.0.0" && python3 -I tools/build_game_hashes.py fab || echo "::warning::Flesh and Blood scanner fingerprints not built"
       - name: Build the Sorcery card data (Sorcery's public API, Cardmarket prices)
         run: python3 -I tools/build_sorcery.py || { echo "::warning::Sorcery data build failed"; mkdir -p sorcery; }
       - name: Build the One Piece card data (TCGplayer via tcgcsv.com, Cardmarket prices)
@@ -115,6 +111,13 @@ jobs:
         run: python3 -I tools/build_cyberpunk.py || { echo "::warning::Cyberpunk data build failed"; mkdir -p cyberpunk; }
       - name: Build the Lorcana card data (TCGplayer via tcgcsv.com, Cardmarket prices)
         run: python3 -I tools/build_lorcana.py || { echo "::warning::Lorcana data build failed"; mkdir -p lorcana; }
+      - name: Scanner fingerprints for every game but Star Wars (its own come with the daily data)
+        # taken over from the live site; only pictures that are new since the last deploy are downloaded
+        run: |
+          python3 -m pip install --quiet "pillow==13.0.0"
+          for g in mtg fab sorcery onepiece pokemon cyberpunk lorcana; do
+            python3 -I tools/build_game_hashes.py "$g" --minutes 1.5 || echo "::warning::$g scanner fingerprints not built"
+          done
       - name: Fetch the Magic, Sorcery, One Piece, Pokémon and Cyberpunk logos from their publishers' sites
         # Star Wars Unlimited and Flesh and Blood logos are committed in logos/; a failure here only means the tile
         # shows the game's written name

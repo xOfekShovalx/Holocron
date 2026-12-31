@@ -187,6 +187,17 @@ export function addToBinder(user, binderId, id, delta, db) {
   };
 }
 
+// ---------------------------------------------------------------- the scanner (js/scanner.js)
+
+/** Which copy of a scanned picture to add: Normal, Holo and Reverse Holo share one. Plain copies before stamped and 1st edition ones.
+ * foil turns Normal into Holo (else Reverse Holo), and Holo into Reverse Holo where there is no Normal one. */
+export function scanPick(ids, foil) {
+  const code = (id) => id.split("~").pop(), normal = ids.some((id) => code(id)[0] === "n");
+  const order = foil ? (normal ? "hrlmn" : "rlmhn") : "nhrlm";
+  const rank = (id) => { const c = code(id), at = order.indexOf(c[0]); return (at < 0 ? 9 : at) + (/^.(\.(u|c99))*$/.test(c) ? 0 : 20); };
+  return [...ids].sort((a, b) => rank(a) - rank(b))[0];
+}
+
 // ---------------------------------------------------------------- saved data
 // {"format":"collector-pokemon","version":1,"binders":[{id,name,trade,sort,slots}],"decks":[{id,name,format,cards}]}
 const clip = (s, n) => String(s ?? "").slice(0, n);

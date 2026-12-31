@@ -40,28 +40,39 @@ export function grayOf(rgba) {
   return g;
 }
 
-export function fromB64(s) {
+export function fromB64(s, n = 16) {
   const bin = typeof atob === "function" ? atob(s) : Buffer.from(s, "base64").toString("binary");
-  const w = new Uint32Array(16);
-  for (let i = 0; i < 16; i++) w[i] = ((bin.charCodeAt(i * 4) << 24) | (bin.charCodeAt(i * 4 + 1) << 16) | (bin.charCodeAt(i * 4 + 2) << 8) | bin.charCodeAt(i * 4 + 3)) >>> 0;
+  const w = new Uint32Array(n);
+  for (let i = 0; i < n; i++) w[i] = ((bin.charCodeAt(i * 4) << 24) | (bin.charCodeAt(i * 4 + 1) << 16) | (bin.charCodeAt(i * 4 + 2) << 8) | bin.charCodeAt(i * 4 + 3)) >>> 0;
   return w;
 }
 
 const pop = (x) => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
 
+/** Above this many pictures the matcher makes a shortlist first. */
+const MANY = 40000;
 /** The fingerprints of every card, ready to search. entries: [[base64, [ids]]] from data/swu-hashes.json. */
 export class Matcher {
-  constructor(entries) {
-    this.n = entries.length;
+  /** sets: the compact way, for games with many cards (Magic): { set: [[number, ...], all their fingerprints in one base64 text] },
+   *  where a card's id is set:number. Several of those can be given, one for each file. */
+  constructor(entries = [], sets = []) {
+    const packs = sets.flatMap((o) => Object.entries(o));
+    this.n = entries.length + packs.reduce((a, [, [nums]]) => a + nums.length, 0);
     this.h = new Uint32Array(this.n * 16);
     this.ids = new Array(this.n);
     entries.forEach(([b64, ids], i) => { this.h.set(fromB64(b64), i * 16); this.ids[i] = ids; });
+    /** The more pictures, the more likely that one looks a little like anything: every limit on how far a match may be is this much
+     *  lower. The limits were measured with about 10,000 pictures; 3 for Pokémon's 20,000, 13 for Magic's 100,000. */
+    this.less = Math.max(0, Math.round(4 * Math.log2(this.n / 11000)));
+    let i = entries.length;
+    for (const [set, [nums, b64]] of packs) { this.h.set(fromB64(b64, nums.length * 16), i * 16); for (const n of nums) this.ids[i++] = [`${set}:${n}`]; }
   }
   /** Like best, for several fingerprints of the same card (crops a little apart): each picture counts its closest one. */
   bestOf(list, k = 3) {
-    const top = [];
-    for (let i = 0; i < this.n; i++) {
-      const o = i * 16; let d = 513;
+    const top = [], some = this.n > MANY && list.length > 4 ? this.shortlist(list, Math.max(400, k * 4)) : null;
+    for (let x = 0, n = some ? some.length : this.n; x < n; x++) {
+      const i = some ? some[x] : x;
+      const o = i * 16; let d = top.length < k * 2 ? 513 : top[top.length - 1].dist; // further than the last one kept doesn't count
       for (const words of list) {
         let e = 0;
         for (let w = 0; w < 16 && e < d; w++) e += pop((this.h[o + w] ^ words[w]) >>> 0);
@@ -75,8 +86,31 @@ export class Matcher {
     for (const t of top) { const key = this.ids[t.i].join(); if (seen.has(key)) continue; seen.add(key); out.push({ ids: this.ids[t.i], dist: t.dist, i: t.i }); if (out.length === k) break; }
     return out;
   }
+  /** For a very long list (Magic: 100,000 pictures), the pictures worth a full look: every third crop is compared, and a quarter of
+   *  the bits (spread over the card) already rules most pictures out. Found the same cards as a full look on 400 simulated photos. */
+  shortlist(list, most) {
+    const h = this.h, crops = list.filter((_, j) => j % 3 === 1), count = new Int32Array(513), dist = new Uint16Array(this.n).fill(513);
+    let limit = 512, kept = 0; // limit: at least "most" pictures are this close or closer
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 16; let d = limit;
+      for (const q of crops) {
+        let e = pop((h[o + 1] ^ q[1]) >>> 0) + pop((h[o + 6] ^ q[6]) >>> 0) + pop((h[o + 11] ^ q[11]) >>> 0) + pop((h[o + 12] ^ q[12]) >>> 0);
+        if (e > 56) continue;
+        for (let w = 0; w < 16 && e < d; w++) if (w !== 1 && w !== 6 && w !== 11 && w !== 12) e += pop((h[o + w] ^ q[w]) >>> 0);
+        if (e < d) d = e;
+      }
+      if (d >= limit) continue;
+      dist[i] = d; count[d]++; kept++;
+      while (kept - count[limit] >= most) { kept -= count[limit]; limit--; }
+    }
+    const out = [];
+    for (let i = 0; i < this.n; i++) if (dist[i] <= limit) out.push(i);
+    return out;
+  }
   /** How far one fingerprint is from picture i (bestOf gives i). */
   distTo(i, words) { let d = 0; for (let w = 0; w < 16; w++) d += pop((this.h[i * 16 + w] ^ words[w]) >>> 0); return d; }
+  /** How far picture i is from picture j. */
+  apart(i, j) { let d = 0; for (let w = 0; w < 16; w++) d += pop((this.h[i * 16 + w] ^ this.h[j * 16 + w]) >>> 0); return d; }
   /** The k closest pictures: [{ids, dist}] (dist: differing bits out of 512), one per picture. */
   best(words, k = 3) {
     const top = [];
@@ -97,13 +131,14 @@ export class Matcher {
  * How sure a match is: "good", "check" or "unsure", from how much closer it is than the nearest *different* card.
  * same(a, b) says two answers are the same card (a foil printing with its own picture is the same card). Measured on 357
  * simulated phone photos: a gap of 10+ bits (and at most 150 differing) was never wrong; every mistake had a gap under 8.
+ * less: the matcher's.
  */
-export function confidence(best, same = () => false) {
+export function confidence(best, same = () => false, less = 0) {
   if (!best.length) return "unsure";
   const d = best[0].dist, other = best.slice(1).find((b) => !same(best[0], b));
   const gap = (other?.dist ?? 512) - d;
-  if (d <= 150 && gap >= 10) return "good";
-  if (d <= 170 && gap >= 5) return "check";
+  if (d <= 150 - less && gap >= 10) return "good";
+  if (d <= 170 - less && gap >= 5) return "check";
   return "unsure";
 }
 
@@ -330,9 +365,10 @@ export function findCards(rgba, w, h) {
  * outline. Every spot, size and angle is tried for a box of a card's shape whose four sides are edges from dark (a card's border)
  * to lighter (what's around it). Such boxes turn up in patterns too, so each one still has to be read as a card (identifyOutline).
  * A generator that rests between angles, so the screen stays alive; it returns [{x, y, w, h, deg, s}], the likeliest first.
- * h0: how tall the cards already found are, when known. Pure, for tests.
+ * h0: how tall the cards already found are, when known. light: the other way round, cards with a light border on something darker.
+ * Pure, for tests.
  */
-export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5 } = {}) {
+export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5, light = false } = {}) {
   const n = w * h, g = new Float32Array(n), b = new Float32Array(n), RATIO = 1.39, TURN = Math.PI / 180;
   for (let i = 0; i < n; i++) g[i] = (rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; b[i] = (4 * g[i] + 2 * (g[i - 1] + g[i + 1] + g[i - w] + g[i + w]) + g[i - w - 1] + g[i - w + 1] + g[i + w - 1] + g[i + w + 1]) / 16; }
@@ -341,7 +377,7 @@ export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5 } = {
   for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; gx[i] = (b[i + 1] - b[i - 1]) / 2; gy[i] = (b[i + w] - b[i - w]) / 2; mag[i] = Math.hypot(gx[i], gy[i]); }
   for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
     const i = y * w + x, d = Math.abs(gx[i]) > Math.abs(gy[i]) ? 1 : w;
-    if (mag[i] >= 6 && mag[i] >= mag[i - d] && mag[i] >= mag[i + d]) { ex.push(x); ey.push(y); ea.push(Math.atan2(gy[i], gx[i]) / TURN); }
+    if (mag[i] >= 6 && mag[i] >= mag[i - d] && mag[i] >= mag[i + d]) { ex.push(x); ey.push(y); ea.push(Math.atan2(gy[i], gx[i]) / TURN + (light ? 180 : 0)); }
   }
   const long = Math.max(w, h), sizes = [];
   for (let s = h0 ? (h0 / RATIO) * 0.78 : long * 0.07; s <= (h0 ? (h0 / RATIO) * 1.28 : long * 0.5) && s * RATIO < long; s *= 1.045) sizes.push(s);
@@ -466,16 +502,16 @@ export class AutoPicker {
     const near = this.nearOf(r.best[0].ids), key = r.vague ? null : this.keyOf(r.best[0].ids), alike = this.last?.near === near;
     if (alike && (!key || !this.last.key || key === this.last.key)) { this.run = []; return { wait: "same" }; }
     if (this.run.some((x) => x.near !== near || (key && x.key && x.key !== key))) this.run = [];
-    this.run.push({ key, near, best: r.best });
+    this.run.push({ key, near, best: r.best, mark: r.mark });
     const clear = this.run.filter((x) => x.key), use = clear.length ? clear : this.run;
     if (clear.length < (alike ? 3 : 2) && this.run.length < 4) return { wait: "hold" };
     // the reads together: each picture counts its closest one
     const by = new Map();
     for (const x of use) for (const b of x.best) { const k = b.ids.join(), was = by.get(k); if (!was || b.dist < was.dist) by.set(k, b); }
     const best = [...by.values()].sort((a, b) => a.dist - b.dist).slice(0, Math.max(4, ...use.map((x) => x.best.length)));
-    let conf = confidence(best, this.same);
+    let conf = confidence(best, this.same, r.less);
     if (conf === "unsure" && this.run.length < 4) return { wait: "hold" };
-    if (conf === "good" && clear.length < 2) conf = "check";
+    if (conf === "good" && (clear.length < 2 || use.some((x) => x.mark))) conf = "check";
     this.last = { key: clear[0]?.key || null, near }; this.run = [];
     return { add: { best, conf } };
   }
