@@ -112,6 +112,16 @@ test("findCards leaves out what isn't a card, and an empty table", () => {
   assert.equal(findCards(px, w, h).length, 3);
 });
 
+test("findCards isn't thrown by folds in a cloth that run into the cards", () => {
+  const [px, w, h] = tablePhoto([[80, 80, 50, 5], [200, 90, 50, 0], [320, 80, 50, 12]]);
+  // dark lines 2 px wide, from the photo's edge to the first and second card, and between the second and third
+  const line = (x0, y0, x1, y1) => { for (let k = 0; k <= 600; k++) for (const d of [0, 1]) { const x = Math.round(x0 + ((x1 - x0) * k) / 600), i = ((Math.round(y0 + ((y1 - y0) * k) / 600) + d) * w + x) * 4; px.set([250, 250, 250, 255], i); } };
+  line(10, 200, 80, 90); line(200, 95, 180, 290); line(200, 100, 320, 70);
+  const got = findCards(px, w, h);
+  assert.deepEqual(got.map((c) => [80, 200, 320].findIndex((x) => Math.abs(c.x - x) < 3)), [0, 1, 2]);
+  for (const c of got) assert.ok(Math.abs(c.w - 50) < 4, JSON.stringify(c));
+});
+
 test("auto scan adds each new card once, after two reads that agree", () => {
   const read = (id, dist = 60, other = 120) => ({ best: [{ ids: [id], dist }, { ids: ["Z"], dist: other }], conf: "good" });
   const p = new AutoPicker((ids) => ids[0], () => false), added = [];

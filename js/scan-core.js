@@ -253,24 +253,19 @@ export function findCards(rgba, w, h) {
   }
   // how rough the table itself is (wood grain): its own differences don't count as card
   const rough = edge.map((e) => diff[e[2]]).sort((a, b) => a - b), cut = Math.min(40, Math.max(20, rough[Math.floor(rough.length * 0.8)] * 1.6));
-  const on = new Uint8Array(n);
-  for (let i = 0; i < n; i++) on[i] = diff[i] > cut ? 1 : 0;
-  // everything the table reaches from the photo's edge is table; plain patches inside a card stay part of the card
-  const table = new Uint8Array(n), stack = [];
-  const seep = (i) => { if (!table[i] && !on[i]) { table[i] = 1; stack.push(i); } };
-  for (const e of edge) seep(e[2]);
-  while (stack.length) { const i = stack.pop(), x = i % w; if (x) seep(i - 1); if (x < w - 1) seep(i + 1); if (i >= w) seep(i - w); if (i < n - w) seep(i + w); }
-  const seen = new Uint8Array(n), out = [];
-  for (let s = 0; s < n; s++) {
-    if (table[s] || seen[s]) continue;
-    const blob = []; seen[s] = 1; stack.push(s);
-    const grow = (i) => { if (!table[i] && !seen[i]) { seen[i] = 1; stack.push(i); } };
-    while (stack.length) { const i = stack.pop(), x = i % w; blob.push(i); if (x) grow(i - 1); if (x < w - 1) grow(i + 1); if (i >= w) grow(i - w); if (i < n - w) grow(i + w); }
-    if (blob.length < n * 0.0025) continue;
-    const box = tightBox(outline(blob, table, w, h));
-    const fill = blob.length / (box.w * box.h), ratio = box.w / box.h;
-    if (ratio > 0.6 && ratio < 0.85 && fill > 0.82) out.push(box);
+  // One look rarely suits every card: a fold in a cloth or a shadow runs into one card, pale art fades into the table on another.
+  // So look several times, stricter and looser about colour, and with thin lines rubbed out, and keep the best shape in each place.
+  const seen = [];
+  for (const k of [1, 0.65, 1.6]) {
+    let solid = notTable(diff, cut * k, w, h, edge);
+    for (const rub of [0, 1, 1, 2]) {
+      if (rub) solid = rubbed(solid, w, h, rub);
+      for (const b of shapes(solid, w, h)) seen.push(b);
+    }
   }
+  seen.sort((a, b) => b.like - a.like);
+  const out = [];
+  for (const b of seen) if (!out.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < Math.max(o.w, b.w) * 0.6)) out.push(b);
   // cards in one photo are one size: a much smaller or bigger shape is something else
   if (out.length > 2) {
     const mid = out.map((b) => b.h).sort((a, b) => a - b)[out.length >> 1];
@@ -281,9 +276,44 @@ export function findCards(rgba, w, h) {
   out.sort((a, b) => a.y - b.y);
   let line = 0;
   out.forEach((b, i) => { if (i && b.y - out[i - 1].y > row) line++; b.line = line; });
-  return out.sort((a, b) => a.line - b.line || a.x - b.x).map(({ line: _, ...b }) => b);
+  return out.sort((a, b) => a.line - b.line || a.x - b.x).map(({ x, y, w, h, deg }) => ({ x, y, w, h, deg }));
 }
 
+/** 1 where the photo isn't table: everything the table's colour reaches from the photo's edge is table, so a plain patch inside a card stays card. */
+function notTable(diff, cut, w, h, edge) {
+  const n = w * h, solid = new Uint8Array(n).fill(1), stack = [];
+  const seep = (i) => { if (solid[i] && diff[i] <= cut) { solid[i] = 0; stack.push(i); } };
+  for (const e of edge) seep(e[2]);
+  while (stack.length) { const i = stack.pop(), x = i % w; if (x) seep(i - 1); if (x < w - 1) seep(i + 1); if (i >= w) seep(i - w); if (i < n - w) seep(i + w); }
+  return solid;
+}
+/** Without lines thinner than about 2 r + 1 pixels: r pixels off every side, then back on. */
+function rubbed(a, w, h, r) {
+  const pass = (src, want) => { // a pixel turns to want when it or a neighbour is want
+    const mid = new Uint8Array(src), out = new Uint8Array(w * h);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if ((x && src[i - 1] === want) || (x < w - 1 && src[i + 1] === want)) mid[i] = want;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) out[i] = (y && mid[i - w] === want) || (y < h - 1 && mid[i + w] === want) ? want : mid[i];
+    return out;
+  };
+  for (let k = 0; k < r; k++) a = pass(a, 0);
+  for (let k = 0; k < r; k++) a = pass(a, 1);
+  return a;
+}
+/** The card-shaped blobs of a mask, each with like: how much it looks like a whole card. */
+function shapes(solid, w, h) {
+  const n = w * h, seen = new Uint8Array(n), stack = [], out = [];
+  for (let s = 0; s < n; s++) {
+    if (!solid[s] || seen[s]) continue;
+    const blob = []; seen[s] = 1; stack.push(s);
+    const grow = (i) => { if (solid[i] && !seen[i]) { seen[i] = 1; stack.push(i); } };
+    while (stack.length) { const i = stack.pop(), x = i % w; blob.push(i); if (x) grow(i - 1); if (x < w - 1) grow(i + 1); if (i >= w) grow(i - w); if (i < n - w) grow(i + w); }
+    if (blob.length < n * 0.0025) continue;
+    const box = tightBox(outline(blob, solid, w, h));
+    const fill = blob.length / (box.w * box.h), ratio = box.w / box.h;
+    if (ratio > 0.6 && ratio < 0.85 && fill > 0.82) out.push({ ...box, like: fill - 2 * Math.abs(ratio - 0.716) });
+  }
+  return out;
+}
 /** Least squares v = a + b x + c y over [[x, y, ...]]. */
 function fitPlane(pts, val) {
   let n = 0, sx = 0, sy = 0, xx = 0, xy = 0, yy = 0, v0 = 0, vx = 0, vy = 0;
@@ -296,9 +326,9 @@ function fitPlane(pts, val) {
     (n * (xx * vy - xy * vx) - sx * (sx * vy - vx * sy) + v0 * (sx * xy - xx * sy)) / det,
   ];
 }
-function outline(blob, table, w, h) {
+function outline(blob, solid, w, h) {
   const pts = [];
-  for (const i of blob) { const x = i % w, y = (i - x) / w; if (!x || !y || x === w - 1 || y === h - 1 || table[i - 1] || table[i + 1] || table[i - w] || table[i + w]) pts.push([x, y]); }
+  for (const i of blob) { const x = i % w, y = (i - x) / w; if (!x || !y || x === w - 1 || y === h - 1 || !solid[i - 1] || !solid[i + 1] || !solid[i - w] || !solid[i + w]) pts.push([x, y]); }
   return pts;
 }
 /** The smallest box around the points, turned as needed, standing up (w <= h, deg -45 to 135). */

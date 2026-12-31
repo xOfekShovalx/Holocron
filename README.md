@@ -131,10 +131,10 @@ after two reads in a row that agree (four when unsure). The card just added neve
 on the first looks the same as one card held still: the +1 copy button adds copies, Undo takes the last one back. The screen stays on
 while it runs.
 
-**Table** takes one photo. `findCards` fits the table's colour, takes every card-shaped patch that differs from it, at any angle, and
+**Table** takes one photo. `findCards` fits the table's colour, takes every card-shaped patch that differs from it (looking several times, with thin lines like folds in a cloth rubbed out), at any angle, and
 `identifyLoose` turns each one upright and matches it (whichever end is up). Each card gets an outline: green sure, yellow to check,
 red not read. Cards that touch or overlap, and black borders on a black table, can be missed. On simulated photos (12 to 20 cards, any
-angle, grey, blue, white, dark and wood tables) 98 to 100% of whole cards were found and read as the right card, on black about 90%.
+angle, grey, blue, white, dark and wood tables) 98 to 100% of whole cards were found and read as the right card, on a creased sheet 94%.
 
 The list of scanned cards is kept on the device (`scanList` in the preferences) until it's imported into a binder or removed.
 
