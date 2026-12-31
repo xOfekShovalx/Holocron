@@ -1,7 +1,7 @@
 // The card scanner (Star Wars first): the camera with four modes (one card, a 3 x 3 binder page, Auto for a stack shown card
 // after card, Table for one photo of loose cards), and a review list before anything is added. Cards are recognised on the device by their picture, against the
 // fingerprints in data/swu-hashes.json (tools/build_hashes.py); nothing leaves the phone. scan-core.js has the maths.
-import { Matcher, hashGray, grayOf, findCard, findGrid, findCards, guideBoxes, confidence, AutoPicker, W, H } from "./scan-core.js";
+import { Matcher, hashGray, grayOf, findCard, findGrid, findCards, findOutlines, guideBoxes, confidence, AutoPicker, W, H } from "./scan-core.js";
 
 let matcherP = null;
 /** Closest-picture distance (bits of 512) above which an unsure match counts as "no card here". */
@@ -118,16 +118,49 @@ export function scanPhoto(src, matcher, { same } = {}) {
  * A photo of loose cards: where they are (findCards on a small copy), in the photo's own pixels, row by row.
  */
 export function looseCards(src) {
-  const s = Math.min(1, 400 / Math.max(src.width, src.height)), sw = Math.round(src.width * s), sh = Math.round(src.height * s);
-  const small = document.createElement("canvas"); small.width = sw; small.height = sh;
-  const sc = small.getContext("2d", { willReadFrequently: true });
-  sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high"; sc.drawImage(src, 0, 0, sw, sh);
-  return findCards(sc.getImageData(0, 0, sw, sh).data, sw, sh).map((b) => ({ x: b.x / s, y: b.y / s, w: b.w / s, h: b.h / s, deg: b.deg }));
+  const { px, w, h, s } = smallCopy(src), cards = findCards(px, w, h);
+  return Object.assign(cards.map((b) => ({ x: b.x / s, y: b.y / s, w: b.w / s, h: b.h / s, deg: b.deg })), { more: cards.more });
 }
-
-/** Recognises one loose card from looseCards, whichever end is up. Returns {best, conf} or null when it can't be read. */
-export function identifyLoose(src, card, matcher, { same } = {}) {
-  // the card turned upright on a small patch, with room around it
+/**
+ * Finds and reads every card in a photo of a table. A generator that rests between steps, so the screen can show how far it is:
+ * it yields {cards, note} and returns the cards, [{box, r}] (r null: looks like a card, but can't be read).
+ * First by the table's plain colour (looseCards). When something card-sized is left over, or nothing was found, the table isn't
+ * plain or cards lie over each other: then by outline, twice, the second time less strict and only for the size of the cards found.
+ */
+export function* tableCards(src, matcher, { same, budget = 7000 } = {}) {
+  const boxes = looseCards(src), cards = [];
+  for (const [i, box] of boxes.entries()) { yield { cards, note: `Reading card ${i + 1} of ${boxes.length}…` }; cards.push({ box, r: identifyLoose(src, box, matcher, { same }) }); }
+  if (!boxes.more) return cards;
+  const { px, w, h, s } = smallCopy(src), tried = [], end = performance.now() + budget;
+  // a busy table blurs the shapes found so far too: fit them, so the size to look for is right
+  for (const [i, c] of cards.entries()) { yield { cards, note: "Looking for more cards…" }; const r = c.r && identifyOutline(src, c.box, matcher, { same }); if (r && r.best[0].dist < c.r.best[0].dist) cards[i] = { box: r.box, r: { best: r.best, conf: r.conf } }; }
+  for (const least of [0.5, 0.4]) {
+    // the cards in one photo are about one size; two that were read well are enough to know it
+    const tall = cards.filter((c) => c.r && c.r.conf !== "unsure").map((c) => c.box.h).sort((x, y) => x - y), h0 = tall.length > 1 ? tall[tall.length >> 1] : 0;
+    if (least < 0.5 && !h0) break;
+    const search = findOutlines(px, w, h, { h0: h0 * s, least, top: h0 ? 200 : 120 }); let step, n = 0;
+    while (!(step = search.next()).done) if (!(n++ % 6)) yield { cards, note: "Looking for more cards…" };
+    for (const o of step.value) {
+      const box = { x: o.x / s, y: o.y / s, w: o.w / s, h: o.h / s, deg: o.deg }, i = cards.findIndex((c) => Math.hypot(c.box.x - box.x, c.box.y - box.y) < Math.max(c.box.w, box.w) * 0.5);
+      if (cards[i]?.r && cards[i].r.conf !== "unsure" || tried.some((t) => Math.hypot(t.x - box.x, t.y - box.y) < box.w * 0.05 && Math.abs(t.w / box.w - 1) < 0.05 && Math.abs(t.deg - box.deg) < 4)) continue;
+      if (performance.now() > end) return cards;
+      tried.push(box); yield { cards, note: "Looking for more cards…" };
+      const r = identifyOutline(src, box, matcher, { same }); if (!r || (cards[i]?.r && cards[i].r.best[0].dist <= r.best[0].dist)) continue;
+      cards.splice(i < 0 ? cards.length : i, i < 0 ? 0 : 1, { box: r.box, r: { best: r.best, conf: r.conf } });
+    }
+  }
+  return cards;
+}
+function smallCopy(src) {
+  const s = Math.min(1, 400 / Math.max(src.width, src.height)), w = Math.round(src.width * s), h = Math.round(src.height * s);
+  const small = document.createElement("canvas"); small.width = w; small.height = h;
+  const sc = small.getContext("2d", { willReadFrequently: true });
+  sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high"; sc.drawImage(src, 0, 0, w, h);
+  return { px: sc.getImageData(0, 0, w, h).data, w, h, s };
+}
+const turn = (g) => g.map((row) => [...row].reverse()).reverse();
+/** One loose card turned upright on a small patch, with room around it; crop(k, dx, dy, tilt, tall) cuts it out a little bigger, aside or turned. */
+function upright(src, card) {
   const cw = W * 1.5, ch = cw / 0.716, pw = Math.round(cw * 1.5), ph = Math.round(ch * 1.5);
   const patch = document.createElement("canvas"); patch.width = pw; patch.height = ph;
   const pc = patch.getContext("2d", { willReadFrequently: true });
@@ -137,8 +170,17 @@ export function identifyLoose(src, card, matcher, { same } = {}) {
   const out = document.createElement("canvas"); out.width = W; out.height = H;
   const oc = out.getContext("2d", { willReadFrequently: true });
   oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = "high";
-  const crop = (k, dx, dy) => { const w = cw * k, h = ch * k; oc.drawImage(patch, (pw - w) / 2 + dx * cw, (ph - h) / 2 + dy * ch, w, h, 0, 0, W, H); return grayOf(oc.getImageData(0, 0, W, H).data); };
-  const turn = (g) => g.map((row) => [...row].reverse()).reverse();
+  return (k, dx, dy, tilt = 0, tall = 1) => {
+    const w = cw * k, h = ch * k * tall;
+    oc.setTransform(1, 0, 0, 1, 0, 0);
+    if (tilt) { oc.translate(W / 2, H / 2); oc.scale(W / w, H / h); oc.rotate((-tilt * Math.PI) / 180); oc.translate(-pw / 2 - dx * cw, -ph / 2 - dy * ch); oc.drawImage(patch, 0, 0); }
+    else oc.drawImage(patch, (pw - w) / 2 + dx * cw, (ph - h) / 2 + dy * ch, w, h, 0, 0, W, H);
+    return grayOf(oc.getImageData(0, 0, W, H).data);
+  };
+}
+/** Recognises one loose card from looseCards, whichever end is up. Returns {best, conf} or null when it can't be read. */
+export function identifyLoose(src, card, matcher, { same } = {}) {
+  const crop = upright(src, card);
   // which end is up, from a quick look
   const quick = [0.95, 1, 1.05].map((k) => crop(k, 0, 0));
   const up = matcher.bestOf(quick.map(hashGray), 1)[0].dist, down = matcher.bestOf(quick.map((g) => hashGray(turn(g))), 1)[0].dist;
@@ -150,6 +192,32 @@ export function identifyLoose(src, card, matcher, { same } = {}) {
   const conf = confidence(best, same);
   return best[0].dist > NO_CARD && conf === "unsure" ? null : { best, conf };
 }
+/**
+ * Recognises a card from its outline (findOutlines), or says it isn't one: null. The outline is only roughly right, so the box is
+ * moved, turned and sized until it fits the closest picture best. A real card then comes much closer than a piece of a playmat.
+ * Returns {best, conf, box}, box being where it fits.
+ */
+export function identifyOutline(src, card, matcher, { same } = {}) {
+  const crop = upright(src, card), quick = [0.93, 0.98, 1.03].flatMap((k) => [[0, 0], [0.035, 0], [-0.035, 0], [0, 0.025], [0, -0.025]].map((d) => crop(k, ...d)));
+  const up = matcher.bestOf(quick.map(hashGray), 1)[0], down = matcher.bestOf(quick.map((g) => hashGray(turn(g))), 1)[0];
+  const flip = down.dist < up.dist, first = flip ? down : up; if (first.dist > 172) return null;
+  const hash = (p) => { const g = crop(...p); return hashGray(flip ? turn(g) : g); };
+  const fit = (i) => {
+    let at = [1, 0, 0, 0, 1], d = matcher.distTo(i, hash(at));
+    for (const step of [[0.04, 0.04, 0.03, 2, 0.04], [0.02, 0.02, 0.015, 1, 0.02]]) for (let round = 0; round < 3; round++) {
+      let moved = false;
+      for (let j = 0; j < 5; j++) for (const way of [-1, 1]) { const p = [...at]; p[j] += way * step[j]; const e = matcher.distTo(i, hash(p)); if (e < d) { d = e; at = p; moved = true; } }
+      if (!moved) break;
+    }
+    return { at, d };
+  };
+  const { at, d } = fit(first.i); if (d > FIT) return null;
+  const v = [at, ...[[0.015, 0, 0], [-0.015, 0, 0], [0, 0.012, 0], [0, -0.012, 0], [0, 0, 0.012], [0, 0, -0.012]].map((o) => at.map((x, j) => x + (o[j] || 0)))].map(hash), best = matcher.bestOf(v, 4);
+  const [k, dx, dy, tilt, tall] = at, t = (card.deg * Math.PI) / 180, X = dx * card.w, Y = dy * card.h;
+  return { best, conf: confidence(best, same), box: { x: card.x + X * Math.cos(t) - Y * Math.sin(t), y: card.y + X * Math.sin(t) + Y * Math.cos(t), w: card.w * k, h: card.h * k * tall, deg: card.deg + tilt } };
+}
+/** How far a fitted outline may still be from its card's picture. */
+const FIT = 135;
 
 export function pickId(ids, foil) {
   const f = ids.find((id) => /\dF$/.test(id)), plain = ids.find((id) => !/\dF$/.test(id));
@@ -328,11 +396,16 @@ export function install(x) {
     me.classList.add("busy"); drawStill(); drawBar(); drawGuides();
     try {
       const matcher = await loadMatcher(fetchJson); await breathe(); if (!live()) return;
-      const boxes = looseCards(canvas);
-      for (const [i, box] of boxes.entries()) {
-        mine.busy = `Reading card ${i + 1} of ${boxes.length}…`; drawBar(); await breathe(); if (!live()) return;
-        mine.cards.push({ box, r: identifyLoose(canvas, box, matcher, { same: sameCard }), pick: 0, foil: st.foil, out: false }); drawStill();
+      // each card found shows at once; what the person sees is only drawn again when there's something new
+      const search = tableCards(canvas, matcher, { same: sameCard }); let step;
+      const show = (cards) => { mine.cards = cards.map((c) => mine.cards.find((o) => o.from === c) || { box: c.box, r: c.r, from: c, pick: 0, foil: st.foil, out: false }); drawStill(); };
+      while (!(step = search.next()).done) {
+        const { cards, note } = step.value;
+        if (cards.length !== mine.cards.length || cards.some((c, i) => mine.cards[i].from !== c)) show(cards);
+        if (note !== mine.busy) { mine.busy = note; drawBar(); }
+        await breathe(); if (!live()) return;
       }
+      show(step.value);
       navigator.vibrate?.(mine.cards.some((c) => c.r) ? 40 : [20, 60, 20]);
     } catch (e) { toast("Couldn't read the card list: " + e.message); if (live()) still = null; }
     finally { mine.busy = ""; if (root === me) { me.classList.remove("busy"); drawStill(); drawBar(); drawGuides(); } }

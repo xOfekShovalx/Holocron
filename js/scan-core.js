@@ -72,9 +72,11 @@ export class Matcher {
       }
     }
     const seen = new Set(), out = [];
-    for (const t of top) { const key = this.ids[t.i].join(); if (seen.has(key)) continue; seen.add(key); out.push({ ids: this.ids[t.i], dist: t.dist }); if (out.length === k) break; }
+    for (const t of top) { const key = this.ids[t.i].join(); if (seen.has(key)) continue; seen.add(key); out.push({ ids: this.ids[t.i], dist: t.dist, i: t.i }); if (out.length === k) break; }
     return out;
   }
+  /** How far one fingerprint is from picture i (bestOf gives i). */
+  distTo(i, words) { let d = 0; for (let w = 0; w < 16; w++) d += pop((this.h[i * 16 + w] ^ words[w]) >>> 0); return d; }
   /** The k closest pictures: [{ids, dist}] (dist: differing bits out of 512), one per picture. */
   best(words, k = 3) {
     const top = [];
@@ -255,12 +257,13 @@ export function findCards(rgba, w, h) {
   const rough = edge.map((e) => diff[e[2]]).sort((a, b) => a - b), cut = Math.min(40, Math.max(20, rough[Math.floor(rough.length * 0.8)] * 1.6));
   // One look rarely suits every card: a fold in a cloth or a shadow runs into one card, pale art fades into the table on another.
   // So look several times, stricter and looser about colour, and with thin lines rubbed out, and keep the best shape in each place.
-  const seen = [];
+  const seen = []; let lying = null;
   for (const k of [1, 0.65, 1.6]) {
     let solid = notTable(diff, cut * k, w, h, edge);
     for (const rub of [0, 1, 1, 2]) {
       if (rub) solid = rubbed(solid, w, h, rub);
       for (const b of shapes(solid, w, h)) seen.push(b);
+      if (k === 1 && rub === 1) lying = solid;
     }
   }
   seen.sort((a, b) => b.like - a.like);
@@ -276,7 +279,68 @@ export function findCards(rgba, w, h) {
   out.sort((a, b) => a.y - b.y);
   let line = 0;
   out.forEach((b, i) => { if (i && b.y - out[i - 1].y > row) line++; b.line = line; });
-  return out.sort((a, b) => a.line - b.line || a.x - b.x).map(({ x, y, w, h, deg }) => ({ x, y, w, h, deg }));
+  const cards = out.sort((a, b) => a.line - b.line || a.x - b.x).map(({ x, y, w, h, deg }) => ({ x, y, w, h, deg }));
+  // more: the table isn't plain, something as big as a card lies outside the cards found, or nothing was found: then findOutlines is worth its time
+  const inside = (x, y) => cards.some((b) => { const t = (b.deg * Math.PI) / 180, X = x - b.x, Y = y - b.y; return Math.abs(X * Math.cos(t) + Y * Math.sin(t)) < b.w * 0.56 && Math.abs(Y * Math.cos(t) - X * Math.sin(t)) < b.h * 0.56; });
+  let left = 0; for (let i = 0; i < n; i++) if (lying[i] && !inside(i % w, Math.floor(i / w))) left++;
+  cards.more = !cards.length || rough[rough.length >> 1] > 20 || left > 0.5 * cards[0].w * cards[0].h;
+  return cards;
+}
+
+/**
+ * The second way to find cards, for a table that isn't plain (a playmat, a carpet) and cards that lie over each other: by their
+ * outline. Every spot, size and angle is tried for a box of a card's shape whose four sides are edges from dark (a card's border)
+ * to lighter (what's around it). Such boxes turn up in patterns too, so each one still has to be read as a card (identifyOutline).
+ * A generator that rests between angles, so the screen stays alive; it returns [{x, y, w, h, deg, s}], the likeliest first.
+ * h0: how tall the cards already found are, when known. Pure, for tests.
+ */
+export function* findOutlines(rgba, w, h, { h0 = 0, top = 120, least = 0.5 } = {}) {
+  const n = w * h, g = new Float32Array(n), b = new Float32Array(n), RATIO = 1.39, TURN = Math.PI / 180;
+  for (let i = 0; i < n; i++) g[i] = (rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; b[i] = (4 * g[i] + 2 * (g[i - 1] + g[i + 1] + g[i - w] + g[i + w]) + g[i - w - 1] + g[i - w + 1] + g[i + w - 1] + g[i + w + 1]) / 16; }
+  // the edges, one pixel wide, each with the way it gets lighter
+  const gx = new Float32Array(n), gy = new Float32Array(n), mag = new Float32Array(n), ex = [], ey = [], ea = [];
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; gx[i] = (b[i + 1] - b[i - 1]) / 2; gy[i] = (b[i + w] - b[i - w]) / 2; mag[i] = Math.hypot(gx[i], gy[i]); }
+  for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
+    const i = y * w + x, d = Math.abs(gx[i]) > Math.abs(gy[i]) ? 1 : w;
+    if (mag[i] >= 6 && mag[i] >= mag[i - d] && mag[i] >= mag[i + d]) { ex.push(x); ey.push(y); ea.push(Math.atan2(gy[i], gx[i]) / TURN); }
+  }
+  const long = Math.max(w, h), sizes = [];
+  for (let s = h0 ? (h0 / RATIO) * 0.78 : long * 0.07; s <= (h0 ? (h0 / RATIO) * 1.28 : long * 0.5) && s * RATIO < long; s *= 1.045) sizes.push(s);
+  const D = Math.ceil(Math.hypot(w, h)) + 6, R = D + 1, mid = D / 2, maps = [0, 1, 2, 3].map(() => new Uint16Array(R * R));
+  let found = [];
+  for (let deg = 0; deg < 180; deg += 3) {
+    const c = Math.cos(deg * TURN), s = Math.sin(deg * TURN), [A, B, C, E] = maps; for (const m of maps) m.fill(0);
+    // in a frame turned by deg: edges getting lighter to the left, right, up and down, then summed along their side
+    for (let e = 0; e < ex.length; e++) {
+      const a = ((((ea[e] - deg) % 360) + 540) % 360) - 180, k = Math.abs(a) > 168 ? 0 : Math.abs(a) < 12 ? 1 : Math.abs(a + 90) < 12 ? 2 : Math.abs(a - 90) < 12 ? 3 : -1;
+      if (k < 0) continue;
+      const X = ex[e] - w / 2, Y = ey[e] - h / 2, u = Math.round(X * c + Y * s + mid), v = Math.round(Y * c - X * s + mid);
+      for (let d = -1; d <= 1; d++) maps[k][k < 2 ? (v + 1) * R + u + d : (v + d) * R + u + 1] = 1;
+    }
+    for (let i = R; i < R * R; i++) { A[i] += A[i - R]; B[i] += B[i - R]; }
+    for (let v = 0; v < R; v++) for (let i = v * R + 1; i < (v + 1) * R; i++) { C[i] += C[i - 1]; E[i] += E[i - 1]; }
+    for (const cw of sizes) {
+      const a = Math.round(cw), q = Math.round(cw * RATIO), m = Math.max(1, Math.round(cw * 0.05)), la = a - 2 * m, lq = q - 2 * m;
+      for (let v = 2; v + q < D - 2; v++) {
+        const r0 = (v + m) * R, r1 = (v + q - m) * R, t0 = v * R, t1 = (v + q) * R;
+        for (let u = 2; u + a < D - 2; u++) {
+          const sides = A[r1 + u] - A[r0 + u] + B[r1 + u + a] - B[r0 + u + a]; if (sides < lq * (least + 0.1)) continue;
+          const ends = C[t0 + u + a - m] - C[t0 + u + m] + E[t1 + u + a - m] - E[t1 + u + m]; if (ends < la * least) continue;
+          const like = (sides / lq + ends / la) / 4; if (like < least) continue;
+          const U = u + a / 2 - mid, V = v + q / 2 - mid; found.push({ x: w / 2 + U * c - V * s, y: h / 2 + U * s + V * c, w: cw, h: cw * RATIO, deg, s: like });
+        }
+      }
+    }
+    if (found.length > 9000) found = found.sort((x, y) => y.s - x.s).slice(0, 3000);
+    yield;
+  }
+  const out = [];
+  for (const f of found.sort((x, y) => y.s - x.s)) {
+    if (out.length >= top) break;
+    if (!out.some((o) => Math.hypot(o.x - f.x, o.y - f.y) < f.w * 0.15 && Math.abs(o.w / f.w - 1) < 0.1 && Math.abs(((o.deg - f.deg + 270) % 180) - 90) < 7)) out.push(f);
+  }
+  return out;
 }
 
 /** 1 where the photo isn't table: everything the table's colour reaches from the photo's edge is table, so a plain patch inside a card stays card. */

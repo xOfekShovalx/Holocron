@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, AutoPicker } from "../js/scan-core.js";
+import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker } from "../js/scan-core.js";
 import { splitDeckName } from "../js/style-a.js";
 
 const toB64 = (w) => Buffer.from(Uint8Array.from([...w].flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]))).toString("base64");
@@ -106,7 +106,7 @@ test("findCards finds loose cards turned any way, row by row, under uneven light
 });
 
 test("findCards leaves out what isn't a card, and an empty table", () => {
-  assert.deepEqual(findCards(...tablePhoto([])), []);
+  assert.equal(findCards(...tablePhoto([])).length, 0);
   const [px, w, h] = tablePhoto([[80, 80, 50, 5], [200, 90, 50, 0], [320, 80, 50, 12]]);
   for (let y = 220; y < 236; y++) for (let x = 100; x < 260; x++) px.set([250, 250, 250, 255], (y * w + x) * 4); // a pen
   assert.equal(findCards(px, w, h).length, 3);
@@ -120,6 +120,18 @@ test("findCards isn't thrown by folds in a cloth that run into the cards", () =>
   const got = findCards(px, w, h);
   assert.deepEqual(got.map((c) => [80, 200, 320].findIndex((x) => Math.abs(c.x - x) < 3)), [0, 1, 2]);
   for (const c of got) assert.ok(Math.abs(c.w - 50) < 4, JSON.stringify(c));
+});
+
+test("findOutlines finds cards on a patterned mat, also one lying over another", () => {
+  // big light and dark blotches, so no single colour is the table's
+  const mat = (x, y) => 135 + 45 * Math.sin(x / 17 + Math.sin(y / 23) * 2) * Math.cos(y / 19);
+  const want = [[80, 90, 50, 0], [200, 100, 50, 24], [320, 90, 50, -12], [320, 205, 50, 90]];
+  const under = [80, 78, 50, 0]; // shows only its top edge
+  const [px, w, h] = tablePhoto([want[0], ...want.slice(1), under].reverse(), { table: mat, border: 20 });
+  assert.equal(findCards(px, w, h).more, true);
+  assert.equal(findCards(...tablePhoto([[80, 80, 50, 5], [200, 90, 50, 0], [320, 80, 50, 12]])).more, false);
+  const search = findOutlines(px, w, h); let r; while (!(r = search.next()).done);
+  for (const [x, y, cw, deg] of want) assert.ok(r.value.slice(0, 60).some((c) => Math.hypot(c.x - x, c.y - y) < 5 && Math.abs(c.w - cw) < 6 && Math.abs((((c.deg - deg) % 180) + 270) % 180 - 90) < 7), JSON.stringify([x, y]));
 });
 
 test("auto scan adds each new card once, after two reads that agree", () => {
