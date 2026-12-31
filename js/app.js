@@ -1337,6 +1337,7 @@ const A = {
     for (const [id, n] of Object.entries(r.add)) user = addToBinder(bid, id, n, user);
     closeModal();
     await commit(user, "import collection");
+    if (m.scan && m.scan === r) SC.added(); // the scanner's list, now in a binder
     toast(`Imported ${plural(sum(r.add), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
   },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
@@ -2159,7 +2160,8 @@ const SY = installSync({
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
 // the card scanner (Star Wars): Scan on the Cards tab and in binders
-const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plural, changed: () => BACK?.changed() });
+const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plural, changed: () => BACK?.changed(),
+  list: { get: () => store.getPref("scanList"), set: (v) => store.setPref("scanList", v) } });
 Object.assign(MODALS, SC.modals); Object.assign(A, SC.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid } from "../js/scan-core.js";
+import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, AutoPicker } from "../js/scan-core.js";
 import { splitDeckName } from "../js/style-a.js";
 
 const toB64 = (w) => Buffer.from(Uint8Array.from([...w].flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]))).toString("base64");
@@ -78,4 +78,55 @@ test("findGrid finds a 3 x 3 page of cards, with empty pockets, on a plain page"
   assert.ok(Math.abs(f.cells[0].x - X) <= 3 && Math.abs(f.cells[0].y - Y) <= 3, JSON.stringify(f.cells[0]));
   assert.ok(Math.abs(f.cells[0].w - cw) <= 3, "card width " + f.cells[0].w);
   assert.ok(Math.abs(f.cells[8].x - (X + 2 * (cw + gap))) <= 4 && Math.abs(f.cells[8].y - (Y + 2 * (ch + gap))) <= 4, JSON.stringify(f.cells[8]));
+});
+
+// ---- table photos: loose cards anywhere, turned any way
+function tablePhoto(cards, { w = 400, h = 300, table = (x) => 90 + x / 10, border = 15 } = {}) {
+  const px = new Uint8ClampedArray(w * h * 4);
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = table(x, y) + (rnd() - 0.5) * 8, c = null;
+    for (const [cx, cy, cw, deg] of cards) {
+      const t = (deg * Math.PI) / 180, u = (x - cx) * Math.cos(t) + (y - cy) * Math.sin(t), q = (y - cy) * Math.cos(t) - (x - cx) * Math.sin(t), ch = cw / 0.716;
+      if (Math.abs(u) <= cw / 2 && Math.abs(q) <= ch / 2) c = Math.abs(u) > cw / 2 - 3 || Math.abs(q) > ch / 2 - 3 ? border : 110 + rnd() * 140;
+    }
+    px.set([c ?? v, c ?? v, c ?? v, 255], (y * w + x) * 4);
+  }
+  return [px, w, h];
+}
+
+test("findCards finds loose cards turned any way, row by row, under uneven light", () => {
+  const want = [[60, 70, 50, 0], [170, 75, 50, 20], [300, 68, 50, -35], [80, 210, 50, 90], [230, 215, 50, 170]];
+  const got = findCards(...tablePhoto(want));
+  assert.equal(got.length, 5);
+  want.forEach(([x, y, cw, deg], i) => {
+    const g = got[i], off = Math.abs((((g.deg - deg) % 180) + 270) % 180 - 90); // either end up
+    assert.ok(Math.abs(g.x - x) < 3 && Math.abs(g.y - y) < 3 && Math.abs(g.w - cw) < 4 && off < 4, JSON.stringify([want[i], g]));
+  });
+});
+
+test("findCards leaves out what isn't a card, and an empty table", () => {
+  assert.deepEqual(findCards(...tablePhoto([])), []);
+  const [px, w, h] = tablePhoto([[80, 80, 50, 5], [200, 90, 50, 0], [320, 80, 50, 12]]);
+  for (let y = 220; y < 236; y++) for (let x = 100; x < 260; x++) px.set([250, 250, 250, 255], (y * w + x) * 4); // a pen
+  assert.equal(findCards(px, w, h).length, 3);
+});
+
+test("auto scan adds each new card once, after two reads that agree", () => {
+  const read = (id, dist = 60, other = 120) => ({ best: [{ ids: [id], dist }, { ids: ["Z"], dist: other }], conf: "good" });
+  const p = new AutoPicker((ids) => ids[0], () => false), added = [];
+  const show = (...reads) => reads.map((r) => { const o = p.feed(r); if (o.add) added.push(o.add.best[0].ids[0]); return o.add ? "add" : o.wait; });
+  assert.deepEqual(show(null, read("A"), read("A"), read("A")), ["look", "hold", "add", "same"]);
+  // one wrong read, a hand, or an empty frame doesn't add the same card again
+  assert.deepEqual(show(read("B"), read("A"), null, null, null, read("A"), read("A")), ["hold", "same", "look", "look", "look", "same", "same"]);
+  show(read("B"), read("B"), read("C"), read("C"), read("A"), read("A"));
+  assert.deepEqual(added, ["A", "B", "C", "A"]);
+});
+
+test("auto scan gives an unsure card more reads, then adds it marked", () => {
+  const p = new AutoPicker((ids) => ids[0], () => false), r = { best: [{ ids: ["A"], dist: 100 }, { ids: ["B"], dist: 102 }], conf: "unsure" };
+  assert.deepEqual([1, 2, 3].map(() => p.feed(r).wait), ["hold", "hold", "hold"]);
+  assert.equal(p.feed(r).add.conf, "unsure");
+  assert.equal(guideBoxes("table", 390, 700).length, 0);
+  assert.equal(guideBoxes("auto", 390, 844, 100, 280).length, 1);
 });

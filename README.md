@@ -13,7 +13,7 @@ an app, works offline, and Safari keeps your data. On Android, use Chrome's **Ad
 - Binders with 9-pocket pages: sort by set, by aspect (each combination on its own pages), by cost, or drag manually
 - Decks: real costs with the aspect penalty, rules check, owned and missing cards, list and visual views, SWUDB/Karabast JSON import and export
 - Shopping list of missing cards, exportable as a Cardmarket wants list
-- Card scanner (Star Wars: Unlimited): one card at a time or a 3 x 3 binder page, with a review list before anything is added
+- Card scanner (Star Wars: Unlimited): one card at a time, a 3 x 3 binder page, a stack shown card after card (Auto) or one photo of loose cards (Table), with a review list before anything is added
 - Backup file (optionally encrypted with AES-256-GCM) in the same format as the Android app, plus automatic earlier versions
 
 ## Privacy and security
@@ -111,9 +111,9 @@ GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. W
 
 ## Card scanner
 
-The Scan button (Cards and binders, Star Wars: Unlimited) opens the camera with a frame for one card or a 3 x 3 grid, and a
-**Photos** button for pictures from the gallery: in 3 x 3 mode each photo is a binder page, and the 9 pockets are found on their
-own (no lining up), in 1 card mode each photo is one card. Without a camera (or with it turned down) Photos still works.
+The Scan button (Cards and binders, Star Wars: Unlimited) opens the camera with four modes: **1 card**, **3x3** (a binder page),
+**Auto** (a stack) and **Table** (loose cards). The **Photos** button takes pictures from the gallery: in 3 x 3 mode each photo is a
+binder page, and the 9 pockets are found on their own (no lining up), in Table mode loose cards, otherwise one card. Without a camera (or with it turned down) Photos still works.
 
 Everything is matched on the phone, nothing is uploaded: a 512-bit picture fingerprint (`js/scan-core.js`) is compared with one per
 card picture in `data/swu-hashes.json` (about 450 KB compressed). Foil printings share their picture with the plain one, so the
@@ -125,6 +125,18 @@ How a page photo is read (`findGrid`, `scanPhoto`): every grid of 9 card-shaped 
 and the one whose box edges sit on the straightest lines, with busy cards and quiet gaps, wins. It is then moved one pocket each
 way to keep the place that matches most cards (pages with an empty row), and a pocket that comes back unsure is looked at again a
 little to each side (photos taken at an angle).
+
+**Auto** reads the frame a few times a second (`autoLoop`) and `AutoPicker` in `js/scan-core.js` decides what's new: a card is added
+after two reads in a row that agree (four when unsure). The card just added never counts again on its own, because a second copy laid
+on the first looks the same as one card held still: the +1 copy button adds copies, Undo takes the last one back. The screen stays on
+while it runs.
+
+**Table** takes one photo. `findCards` fits the table's colour, takes every card-shaped patch that differs from it, at any angle, and
+`identifyLoose` turns each one upright and matches it (whichever end is up). Each card gets an outline: green sure, yellow to check,
+red not read. Cards that touch or overlap, and black borders on a black table, can be missed. On simulated photos (12 to 20 cards, any
+angle, grey, blue, white, dark and wood tables) 98 to 100% of whole cards were found and read as the right card, on black about 90%.
+
+The list of scanned cards is kept on the device (`scanList` in the preferences) until it's imported into a binder or removed.
 
 `tools/build_hashes.py` makes the fingerprints (Python, same math as the app: `tools/scanhash.py`, checked by `tests/scan.test.mjs`).
 The daily job adds fingerprints for new pictures only.

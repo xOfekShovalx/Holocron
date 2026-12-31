@@ -172,7 +172,9 @@ body.hidebar .filters{transform:translateY(calc(-100% - 8px - var(--toph,64px)))
 .issues{color:var(--warn);font-size:14px;margin:6px 4px}
 
 /* toast */
-#toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translateX(-50%);background:#e8ecf5;color:#0b1220;padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translateX(-50%);background:#e8ecf5;color:#0b1220;padding:10px 16px;border-radius:12px;font-size:14px;z-index:120;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+/* while scanning: above the scanner, and clear of its buttons */
+body:has(>.scanner) #toast{z-index:120;bottom:auto;top:calc(70px + var(--safe-t))}
 #toast.on{opacity:1}
 .upd-bar{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;width:min(92vw,420px);padding:8px 8px 8px 16px;border-radius:14px;background:var(--s2);color:var(--ink);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:15px}
 .upd-bar .btn{width:auto;min-height:36px;padding:6px 14px;margin:0}
@@ -724,3 +726,36 @@ button.tile:active{background:var(--s2)}
 .scanner.busy .scan-shoot{opacity:1;background:transparent;border-color:rgba(255,255,255,.25);border-top-color:#fff;animation:scanspin .8s linear infinite}
 @keyframes scanspin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.scanner.busy .scan-shoot{animation:none}}
+
+/* scanner modes in a row above the button (1 card, 3 x 3, Auto, Table), a panel above them, a line above the frame */
+.scan-top{flex-wrap:wrap}.scan-notes{flex:0 0 100%;display:flex;justify-content:center;min-height:0}
+.scan-note{margin:4px 0 0;max-width:100%;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.55);font-size:15px;font-weight:600;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scan-note[hidden],.scan-panel[hidden]{display:none}
+.scan-note.got{background:var(--ok);color:#0b1a33}.scan-note.doubt{background:var(--warn);color:#2a1d00}
+.scanner[data-hit=got] .scan-box{border:4px solid var(--ok)}.scanner[data-hit=doubt] .scan-box{border:4px solid var(--warn)}
+.scanner .seg.scan-modes{display:flex;border-radius:14px;margin:0 0 12px;padding:3px;gap:0;border-color:rgba(255,255,255,.18);background:rgba(0,0,0,.55)}
+.scan-modes button{flex:1 1 0;min-height:40px;padding:0 4px;border-radius:11px;white-space:nowrap}.scan-modes button.on{font-weight:600}
+.scan-panel{display:flex;align-items:flex-start;gap:12px;min-height:112px;margin:0 0 12px;padding:12px;border-radius:18px;background:rgba(20,28,46,.94);color:var(--ink)}
+.scan-panel b{font-size:16px;line-height:1.3;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}
+.scan-sub{display:block;color:var(--dim);font-size:13px;line-height:1.35;margin-top:2px}.scan-x{color:var(--ok)}
+.scan-pic{flex:none;width:63px}.scan-pic .cimg{width:63px}
+.scan-btns{display:flex;gap:8px;margin-top:8px}.scan-btns button{flex:1 1 0;min-height:42px;padding:0 6px;border-radius:12px;background:var(--s3);color:var(--ink);font-size:14.5px;font-weight:600;white-space:nowrap}
+.scan-btns button.on{background:#fac775;color:#2a1d00}.scan-btns button.main{flex:2 1 0;background:var(--pri);color:var(--pri-ink)}.scan-btns button:active{opacity:.75}
+.scan-check{font-size:13px;font-weight:500;color:var(--warn)}.scan-check:empty{display:none}.scan-left{gap:2px}.scan-strip{margin-bottom:2px}
+.scan-shoot{display:grid;place-items:center}
+.scan-shoot.pause::before{content:"";width:18px;height:24px;border:solid #141c2e;border-width:0 7px}
+.scan-shoot.play::before{content:"";margin-left:6px;border:solid transparent;border-width:13px 0 13px 21px;border-left-color:#141c2e}
+.scanner.busy .scan-shoot::before{display:none}
+@media (max-width:600px){.scan-row .btn{padding-left:16px;padding-right:16px}}
+@media (min-width:700px){.scan-panel,.scanner .seg.scan-modes{max-width:480px;margin-left:auto;margin-right:auto}}
+@media (max-height:640px){.scan-panel{min-height:0;padding:10px}.scan-shoot{width:60px;height:60px}}
+/* a table photo, with every card found outlined */
+.scan-still{position:absolute;left:0;right:0;top:0;bottom:0;touch-action:manipulation}
+.scanner.still video{visibility:hidden}
+.scan-still canvas,.scan-still svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.scan-still g{cursor:pointer}.scan-still polygon{fill:transparent;stroke-width:3px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.scan-still path{fill:none;stroke:#0b1a33;stroke-width:2.4px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.scan-still text{fill:#0b1a33;font-weight:700;text-anchor:middle}
+.sc-good polygon{stroke:var(--ok)}.sc-good circle{fill:var(--ok)}.sc-check polygon{stroke:var(--warn)}.sc-check circle{fill:var(--warn)}
+.sc-bad polygon{stroke:var(--bad)}.sc-bad circle{fill:var(--bad)}.sc-out polygon{stroke:var(--dim);fill:rgba(0,0,0,.55)}.sc-out circle{fill:var(--dim)}
+.scan-still g.sel polygon{stroke-width:6px;fill:rgba(255,255,255,.14)}

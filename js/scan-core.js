@@ -134,8 +134,10 @@ export function findCard(rgba, w, h) {
   return { x: xs[0], y: ys[0], w: xs[1] - xs[0], h: ys[1] - ys[0] };
 }
 
-/** The guide boxes on the camera picture for a mode: one card, or a 3 x 3 grid. Each is {x, y, w, h} in 0..1 units of the view. */
+/** The guide boxes on the camera picture for a mode: one card (also in auto), a 3 x 3 grid, or none for a table photo. Each is
+    {x, y, w, h} in 0..1 units of the view. */
 export function guideBoxes(mode, viewW, viewH, top = 0, bottom = 0) {
+  if (mode === "table") return [];
   // top / bottom: pixels kept clear for the scanner's buttons; the frames fit in the band between them
   if (top || bottom) {
     const band = viewH - top - bottom;
@@ -152,7 +154,8 @@ export function guideBoxes(mode, viewW, viewH, top = 0, bottom = 0) {
     return out;
   }
   let cw = 0.72, ch = (cw * viewW) / cardRatio / viewH;
-  if (ch > 0.8) { ch = 0.8; cw = (ch * viewH * cardRatio) / viewW; }
+  const most = mode === "auto" ? 0.94 : 0.8; // Auto has more buttons, so its frame uses the room between them
+  if (ch > most) { ch = most; cw = (ch * viewH * cardRatio) / viewW; }
   return [{ x: (1 - cw) / 2, y: (1 - ch) / 2, w: cw, h: ch }];
 }
 
@@ -221,4 +224,122 @@ export function findGrid(rgba, w, h) {
   const cells = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push({ x: best.X + c * best.px, y: best.Y + r * best.py, w: best.cw, h: best.ch });
   return { cells, score: best.score };
+}
+
+/**
+ * Finds loose cards anywhere in a photo, turned any way, as long as they don't touch and the table is fairly plain.
+ * The table's colour is a smooth slope fitted to the photo's edge (light falls off across a table); whatever differs from it
+ * and has a card's shape is a card. rgba is a small copy (about 400 px on its long side). Returns [{x, y, w, h, deg}]: the
+ * card's middle, its short and long side, and how far it's turned, row by row. Which end is up isn't known. Pure, for tests.
+ */
+export function findCards(rgba, w, h) {
+  const n = w * h, diff = new Float32Array(n);
+  const edge = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < 4 || y < 4 || x >= w - 4 || y >= h - 4) edge.push([x / w - 0.5, y / h - 0.5, y * w + x]);
+  for (let c = 0; c < 3; c++) {
+    let keep = edge, p = [0, 0, 0];
+    { const v = edge.map((e) => rgba[e[2] * 4 + c]).sort((a, b) => a - b); p = [v[v.length >> 1], 0, 0]; }
+    // fit, leaving out what isn't table (a card or a hand at the photo's edge), three times
+    for (let k = 0; k < 3; k++) {
+      const near = edge.filter((e) => Math.abs(rgba[e[2] * 4 + c] - (p[0] + p[1] * e[0] + p[2] * e[1])) < (k ? 25 : 45));
+      if (near.length < edge.length * 0.3) break;
+      keep = near;
+      p = fitPlane(keep, (e) => rgba[e[2] * 4 + c]) || p;
+    }
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const d = Math.abs(rgba[i * 4 + c] - (p[0] + p[1] * (x / w - 0.5) + p[2] * (y / h - 0.5)));
+      if (d > diff[i]) diff[i] = d;
+    }
+  }
+  // how rough the table itself is (wood grain): its own differences don't count as card
+  const rough = edge.map((e) => diff[e[2]]).sort((a, b) => a - b), cut = Math.min(40, Math.max(20, rough[Math.floor(rough.length * 0.8)] * 1.6));
+  const on = new Uint8Array(n);
+  for (let i = 0; i < n; i++) on[i] = diff[i] > cut ? 1 : 0;
+  // everything the table reaches from the photo's edge is table; plain patches inside a card stay part of the card
+  const table = new Uint8Array(n), stack = [];
+  const seep = (i) => { if (!table[i] && !on[i]) { table[i] = 1; stack.push(i); } };
+  for (const e of edge) seep(e[2]);
+  while (stack.length) { const i = stack.pop(), x = i % w; if (x) seep(i - 1); if (x < w - 1) seep(i + 1); if (i >= w) seep(i - w); if (i < n - w) seep(i + w); }
+  const seen = new Uint8Array(n), out = [];
+  for (let s = 0; s < n; s++) {
+    if (table[s] || seen[s]) continue;
+    const blob = []; seen[s] = 1; stack.push(s);
+    const grow = (i) => { if (!table[i] && !seen[i]) { seen[i] = 1; stack.push(i); } };
+    while (stack.length) { const i = stack.pop(), x = i % w; blob.push(i); if (x) grow(i - 1); if (x < w - 1) grow(i + 1); if (i >= w) grow(i - w); if (i < n - w) grow(i + w); }
+    if (blob.length < n * 0.0025) continue;
+    const box = tightBox(outline(blob, table, w, h));
+    const fill = blob.length / (box.w * box.h), ratio = box.w / box.h;
+    if (ratio > 0.6 && ratio < 0.85 && fill > 0.82) out.push(box);
+  }
+  // cards in one photo are one size: a much smaller or bigger shape is something else
+  if (out.length > 2) {
+    const mid = out.map((b) => b.h).sort((a, b) => a - b)[out.length >> 1];
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].h < mid * 0.65 || out[i].h > mid * 1.5) out.splice(i, 1);
+  }
+  // top to bottom, left to right
+  const row = out.length ? Math.max(...out.map((b) => b.h)) * 0.5 : 1;
+  out.sort((a, b) => a.y - b.y);
+  let line = 0;
+  out.forEach((b, i) => { if (i && b.y - out[i - 1].y > row) line++; b.line = line; });
+  return out.sort((a, b) => a.line - b.line || a.x - b.x).map(({ line: _, ...b }) => b);
+}
+
+/** Least squares v = a + b x + c y over [[x, y, ...]]. */
+function fitPlane(pts, val) {
+  let n = 0, sx = 0, sy = 0, xx = 0, xy = 0, yy = 0, v0 = 0, vx = 0, vy = 0;
+  for (const p of pts) { const [x, y] = p, v = val(p); n++; sx += x; sy += y; xx += x * x; xy += x * y; yy += y * y; v0 += v; vx += v * x; vy += v * y; }
+  const det = n * (xx * yy - xy * xy) - sx * (sx * yy - xy * sy) + sy * (sx * xy - xx * sy);
+  if (Math.abs(det) < 1e-9) return null;
+  return [
+    (v0 * (xx * yy - xy * xy) - sx * (vx * yy - xy * vy) + sy * (vx * xy - xx * vy)) / det,
+    (n * (vx * yy - vy * xy) - v0 * (sx * yy - xy * sy) + sy * (sx * vy - vx * sy)) / det,
+    (n * (xx * vy - xy * vx) - sx * (sx * vy - vx * sy) + v0 * (sx * xy - xx * sy)) / det,
+  ];
+}
+function outline(blob, table, w, h) {
+  const pts = [];
+  for (const i of blob) { const x = i % w, y = (i - x) / w; if (!x || !y || x === w - 1 || y === h - 1 || table[i - 1] || table[i + 1] || table[i - w] || table[i + w]) pts.push([x, y]); }
+  return pts;
+}
+/** The smallest box around the points, turned as needed, standing up (w <= h, deg -45 to 135). */
+function tightBox(pts) {
+  let best = null;
+  const at = (deg) => {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [x, y] of pts) { const u = x * c + y * s, v = y * c - x * s; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    const bw = u1 - u0 + 1, bh = v1 - v0 + 1;
+    if (!best || bw * bh < best.area) { const u = (u0 + u1) / 2, v = (v0 + v1) / 2; best = { area: bw * bh, deg, w: bw, h: bh, x: u * c - v * s + 0.5, y: u * s + v * c + 0.5 }; }
+  };
+  for (let d = -45; d < 45; d += 3) at(d);
+  const d0 = best.deg; for (let d = d0 - 2; d <= d0 + 2; d++) at(d);
+  const { area: _, ...b } = best;
+  return b.w <= b.h ? b : { ...b, w: b.h, h: b.w, deg: b.deg + 90 };
+}
+
+/**
+ * Auto scan: decides from a run of reads when a new card is in the frame. Feed it every read ({best, conf} or null) and it
+ * answers {add: {best, conf}} once per card, or {wait}: "look" (nothing there), "hold" (reading), "same" (the card just added
+ * is still there, or is back). keyOf(ids) names a card, the same for all its versions.
+ * One read can be wrong (a blurred frame, a hand), so a card counts after two reads in a row that agree, and after four when
+ * they're unsure. The card just added never counts again on its own: a second copy laid on the first looks exactly like the
+ * first one held still, so copies are added by hand (+1 copy).
+ */
+export class AutoPicker {
+  constructor(keyOf, same) { this.keyOf = keyOf; this.same = same; this.last = null; this.run = []; }
+  feed(r) {
+    if (!r || !r.best.length) { this.run = []; return { wait: "look" }; }
+    const key = this.keyOf(r.best[0].ids);
+    if (key === this.last) { this.run = []; return { wait: "same" }; }
+    if (this.run.length && this.run[0].key !== key) this.run = [];
+    this.run.push({ key, best: r.best });
+    if (this.run.length < 2) return { wait: "hold" };
+    // the reads together: each picture counts its closest one
+    const by = new Map();
+    for (const x of this.run) for (const b of x.best) { const k = b.ids.join(), was = by.get(k); if (!was || b.dist < was.dist) by.set(k, b); }
+    const best = [...by.values()].sort((a, b) => a.dist - b.dist).slice(0, 4), conf = confidence(best, this.same);
+    if (conf === "unsure" && this.run.length < 4) return { wait: "hold" };
+    this.last = key; this.run = [];
+    return { add: { best, conf } };
+  }
 }

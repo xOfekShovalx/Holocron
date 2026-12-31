@@ -1,7 +1,7 @@
-// The card scanner (Star Wars first): the camera, a guide for one card or a 3 x 3 grid (a binder page, or cards laid out on a
-// table), and a review list before anything is added. Cards are recognised on the device by their picture, against the
+// The card scanner (Star Wars first): the camera with four modes (one card, a 3 x 3 binder page, Auto for a stack shown card
+// after card, Table for one photo of loose cards), and a review list before anything is added. Cards are recognised on the device by their picture, against the
 // fingerprints in data/swu-hashes.json (tools/build_hashes.py); nothing leaves the phone. scan-core.js has the maths.
-import { Matcher, hashGray, grayOf, findCard, findGrid, guideBoxes, confidence, W, H } from "./scan-core.js";
+import { Matcher, hashGray, grayOf, findCard, findGrid, findCards, guideBoxes, confidence, AutoPicker, W, H } from "./scan-core.js";
 
 let matcherP = null;
 /** Closest-picture distance (bits of 512) above which an unsure match counts as "no card here". */
@@ -114,50 +114,268 @@ export function scanPhoto(src, matcher, { same } = {}) {
   return { box, grid, deg: found.deg, cells };
 }
 
+/**
+ * A photo of loose cards: where they are (findCards on a small copy), in the photo's own pixels, row by row.
+ */
+export function looseCards(src) {
+  const s = Math.min(1, 400 / Math.max(src.width, src.height)), sw = Math.round(src.width * s), sh = Math.round(src.height * s);
+  const small = document.createElement("canvas"); small.width = sw; small.height = sh;
+  const sc = small.getContext("2d", { willReadFrequently: true });
+  sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = "high"; sc.drawImage(src, 0, 0, sw, sh);
+  return findCards(sc.getImageData(0, 0, sw, sh).data, sw, sh).map((b) => ({ x: b.x / s, y: b.y / s, w: b.w / s, h: b.h / s, deg: b.deg }));
+}
+
+/** Recognises one loose card from looseCards, whichever end is up. Returns {best, conf} or null when it can't be read. */
+export function identifyLoose(src, card, matcher, { same } = {}) {
+  // the card turned upright on a small patch, with room around it
+  const cw = W * 1.5, ch = cw / 0.716, pw = Math.round(cw * 1.5), ph = Math.round(ch * 1.5);
+  const patch = document.createElement("canvas"); patch.width = pw; patch.height = ph;
+  const pc = patch.getContext("2d", { willReadFrequently: true });
+  pc.fillStyle = "#000"; pc.fillRect(0, 0, pw, ph); pc.imageSmoothingEnabled = true; pc.imageSmoothingQuality = "high";
+  pc.translate(pw / 2, ph / 2); pc.scale(cw / card.w, ch / card.h); pc.rotate((-card.deg * Math.PI) / 180); pc.translate(-card.x, -card.y);
+  pc.drawImage(src, 0, 0);
+  const out = document.createElement("canvas"); out.width = W; out.height = H;
+  const oc = out.getContext("2d", { willReadFrequently: true });
+  oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = "high";
+  const crop = (k, dx, dy) => { const w = cw * k, h = ch * k; oc.drawImage(patch, (pw - w) / 2 + dx * cw, (ph - h) / 2 + dy * ch, w, h, 0, 0, W, H); return grayOf(oc.getImageData(0, 0, W, H).data); };
+  const turn = (g) => g.map((row) => [...row].reverse()).reverse();
+  // which end is up, from a quick look
+  const quick = [0.95, 1, 1.05].map((k) => crop(k, 0, 0));
+  const up = matcher.bestOf(quick.map(hashGray), 1)[0].dist, down = matcher.bestOf(quick.map((g) => hashGray(turn(g))), 1)[0].dist;
+  const hash = up <= down ? hashGray : (g) => hashGray(turn(g));
+  const around = (ks) => { const v = []; for (const k of ks) for (const dy of [-0.025, 0, 0.025]) for (const dx of [-0.025, 0, 0.025]) v.push(hash(crop(k, dx, dy))); return v; };
+  let v = around([0.96, 1, 1.04]), best = matcher.bestOf(v, 4);
+  // a black border on a dark table disappears, and the shape found is only the inside of the card: look a little wider
+  if (best[0].dist > 100) { v = v.concat(around([0.91, 1.09, 1.14])); best = matcher.bestOf(v, 4); }
+  const conf = confidence(best, same);
+  return best[0].dist > NO_CARD && conf === "unsure" ? null : { best, conf };
+}
+
 export function pickId(ids, foil) {
   const f = ids.find((id) => /\dF$/.test(id)), plain = ids.find((id) => !/\dF$/.test(id));
   return (foil ? f || plain : plain || f) || ids[0];
 }
 
-/** Sets up the scanner on the page. x: { S, esc, toast, renderModal, fetchJson, cardImg, plural } */
+/** Sets up the scanner on the page. x: { S, esc, toast, renderModal, fetchJson, cardImg, plural, changed, list: {get, set} } */
 export function install(x) {
   const { S, esc, toast, renderModal, fetchJson, cardImg, plural } = x;
   let stream = null, root = null;
+  let auto = null; // auto scan while it's on: {picker, paused, mine: the copies of the last card, note, kind, run}
+  let still = null; // the table photo on screen: {canvas, cards: [{box, r, pick, foil, out}], sel, left: files still to read, busy}
+  let awake = null, drawnFor = "";
 
   const state = () => S.scan || (S.scan = { mode: "one", foil: false, items: [] });
+  // The list is kept on the device, so a long stack isn't lost when the app closes. It's read once, before anything is written.
+  let kept = null;
+  const loadKept = () => kept || (kept = Promise.resolve(x.list?.get()).catch(() => null).then((v) => {
+    const old = (Array.isArray(v) ? v : []).filter((it) => it?.best?.[it.pick]?.ids?.length);
+    const st = state(); st.items = [...old, ...st.items]; return old.length;
+  }));
+  const save = () => { state().sure = false; return loadKept().then(() => x.list?.set(state().items)).catch(() => {}); };
+  const put = (items) => { state().items.push(...items); save(); };
+
   // two answers are the same card when they share a name and a version type (foil twins have their own pictures)
   const fam = (id) => { const c = S.db.byId.get(id); return c ? c.identity + "|" + c.variant.replace(/\s*Foil/, "").trim() : id; };
   const sameCard = (a, b) => fam(a.ids[0]) === fam(b.ids[0]);
+  const cardOf = (it) => S.db.byId.get(pickId(it.best[it.pick].ids, it.foil));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a breath between cards: the screen draws, and X, Back and the mode switch still answer while cards are read
+  const breathe = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const $ = (q) => root?.querySelector(q);
 
   // room kept clear of the frames for the top buttons and the shutter bar
-  const insets = () => [root?.querySelector(".scan-top")?.offsetHeight || 0, root?.querySelector(".scan-bar")?.offsetHeight || 0];
+  const insets = () => [$(".scan-top")?.offsetHeight || 0, $(".scan-bar")?.offsetHeight || 0];
 
+  // how the video sits on the screen: it fills it, cropped like object-fit: cover
+  function videoFit(video) {
+    const r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight, k = Math.max(r.width / vw, r.height / vh);
+    return { r, k, ox: (r.width - vw * k) / 2, oy: (r.height - vh * k) / 2 };
+  }
   function boxesOnVideo(video) {
-    // the guide boxes in the video's own pixels (the video fills the screen, cropped like object-fit: cover)
-    const r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
-    const k = Math.max(r.width / vw, r.height / vh), ox = (r.width - vw * k) / 2, oy = (r.height - vh * k) / 2;
+    // the guide boxes in the video's own pixels
+    const { r, k, ox, oy } = videoFit(video);
     return guideBoxes(state().mode, r.width, r.height, ...insets()).map((b) => ({ x: (b.x * r.width - ox) / k, y: (b.y * r.height - oy) / k, w: (b.w * r.width) / k, h: (b.h * r.height) / k }));
   }
 
   function drawGuides() {
-    const g = root?.querySelector(".scan-guides"); if (!g) return;
-    const r = g.getBoundingClientRect();
-    g.innerHTML = guideBoxes(state().mode, r.width, r.height, ...insets()).map((b) => `<div class="scan-box" data-x="${b.x}" data-y="${b.y}" data-w="${b.w}" data-h="${b.h}"></div>`).join("");
+    const g = $(".scan-guides"); if (!g) return;
+    const r = g.getBoundingClientRect(), [top, bottom] = insets(); drawnFor = [top, bottom].join();
+    g.innerHTML = guideBoxes(state().mode, r.width, r.height, top, bottom).map((b) => `<div class="scan-box" data-x="${b.x}" data-y="${b.y}" data-w="${b.w}" data-h="${b.h}"></div>`).join("");
     g.querySelectorAll(".scan-box").forEach((el) => {
       el.style.left = el.dataset.x * 100 + "%"; el.style.top = el.dataset.y * 100 + "%";
       el.style.width = el.dataset.w * 100 + "%"; el.style.height = el.dataset.h * 100 + "%";
     });
+    const s = $(".scan-still"); if (s) { s.style.top = top + "px"; s.style.bottom = bottom + "px"; }
+  }
+
+  // ---- the bar at the bottom: a panel (Auto and Table), the modes, the list so far, the button, Review
+  const btn = (k, text, cls = "") => `<button class="${cls}" data-scan="${k}">${text}</button>`;
+  const cardPanel = (it, title, btns) => { const c = cardOf(it); return `<span class="scan-pic">${c ? cardImg(c, { effects: false }) : ""}</span>
+      <div class="grow"><b>${title || esc(c?.fullName || "")}</b><span class="scan-sub">${esc(c ? `${c.set} ${c.number} · ${c.variant}` : "")}</span><div class="scan-btns">${btns}</div></div>`; };
+  function panelHtml() {
+    const st = state();
+    if (st.mode === "auto") {
+      const it = auto?.mine[auto.mine.length - 1];
+      if (!it) return `<div class="grow"><b>Show one card after another</b><span class="scan-sub">Each one is added on its own when the app is sure of it. Doubtful ones are marked in Review.</span></div>`;
+      const c = cardOf(it), n = auto.mine.length;
+      return cardPanel(it, `${esc(c?.fullName || "")}${n > 1 ? ` <span class="scan-x">×${n}</span>` : ""}`, btn("plus", "+1 copy") + btn("lastfoil", "Foil", it.foil ? "on" : "") + btn("undo", "Undo"));
+    }
+    if (st.mode !== "table") return "";
+    if (!still) return `<div class="grow"><b>One photo of loose cards</b><span class="scan-sub">Spread them on a plain table so none touch, then tap the button. They can lie crooked or upside down.</span></div>`;
+    if (still.busy) return `<div class="grow"><b>${esc(still.busy)}</b><span class="scan-sub">Keep the app open.</span></div>`;
+    const got = still.cards.filter((c) => c.r && !c.out), doubt = got.filter((c) => c.r.conf !== "good").length, sel = still.cards[still.sel];
+    if (sel?.r) return cardPanel({ best: sel.r.best, pick: sel.pick, foil: sel.foil }, "", (sel.r.best.length > 1 ? btn("tnext", "Other match") : "") + btn("tfoil", "Foil", sel.foil ? "on" : "") + btn("tout", sel.out ? "Put back" : "Leave out"));
+    const missed = still.cards.filter((c) => !c.r).length;
+    return `<div class="grow"><b>${plural(got.length, "card")} found${doubt ? `, ${doubt} to check` : ""}</b>
+      <span class="scan-sub">${sel ? "This one couldn't be read. Scan it on its own." : missed ? `${missed} couldn't be read (red). Tap a card to fix it.` : got.length ? "Tap a card to fix it or leave it out." : "Use a plain table and leave a gap between the cards."}</span>
+      <div class="scan-btns">${btn("retake", still.left.length || still.file ? "Skip" : "Retake")}${got.length ? btn("keep", `Keep ${plural(got.length, "card")}`, "main") : ""}</div></div>`;
   }
 
   function drawBar() {
-    const st = state(), b = root?.querySelector(".scan-bar"); if (!b) return;
-    const n = st.items.length;
-    b.querySelector(".scan-count").textContent = n ? plural(n, "card") : root.classList.contains("nocam") ? "Tap Photos to pick pictures" : st.mode === "grid" ? "Lay up to 9 cards in the frames" : "Hold the card inside the frame";
-    b.querySelector("[data-scan=done]").disabled = !n;
-    root.querySelectorAll("[data-scan=mode]").forEach((el) => el.classList.toggle("on", el.dataset.v === st.mode));
-    root.querySelector("[data-scan=foil]").classList.toggle("on", st.foil);
-    const strip = root.querySelector(".scan-strip");
-    strip.innerHTML = st.items.slice(-3).reverse().map((it) => { const c = S.db.byId.get(pickId(it.best[it.pick].ids, it.foil)); return `<div class="scan-thumb ${it.conf}">${c ? cardImg(c, { effects: false }) : ""}</div>`; }).join("");
+    const st = state(), b = $(".scan-bar"); if (!b) return;
+    const n = st.items.length, check = st.items.filter((it) => it.conf !== "good").length, nocam = root.classList.contains("nocam");
+    root.dataset.mode = st.mode;
+    $(".scan-count").textContent = n ? plural(n, "card") : nocam ? "Tap Photos to pick pictures" : { grid: "Lay up to 9 cards in the frames", one: "Hold the card inside the frame" }[st.mode] || "No cards yet";
+    $(".scan-check").textContent = check ? `${check} to check` : "";
+    $("[data-scan=done]").disabled = !n && !still;
+    root.querySelectorAll("[data-scan=mode]").forEach((el) => { const on = el.dataset.v === st.mode; el.classList.toggle("on", on); el.setAttribute("aria-pressed", on); });
+    $("[data-scan=foil]").classList.toggle("on", st.foil);
+    $(".scan-strip").innerHTML = st.items.slice(-3).reverse().map((it) => { const c = cardOf(it); return `<div class="scan-thumb ${it.conf}">${c ? cardImg(c, { effects: false }) : ""}</div>`; }).join("");
+    const shoot = $("[data-scan=shoot]"), running = st.mode === "auto" && auto && !auto.paused;
+    shoot.classList.toggle("pause", !!running); shoot.classList.toggle("play", st.mode === "auto" && !running);
+    shoot.setAttribute("aria-label", st.mode === "auto" ? (running ? "Pause" : "Start") : "Scan");
+    shoot.disabled = nocam || !!still || root.classList.contains("busy");
+    const p = $(".scan-panel"), html = panelHtml();
+    p.hidden = !html; if (p.dataset.html !== html) { p.dataset.html = html; p.innerHTML = html; }
+    note();
+    const room = insets().join(); if (room !== drawnFor) drawGuides(); // the frame fits in the room the bars leave
+  }
+  // the line above the frame, and the frame's colour (Auto and Table)
+  function note() {
+    const el = $(".scan-note"); if (!el) return;
+    const st = state(), on = st.mode === "auto" && !root.classList.contains("nocam");
+    el.hidden = !on; if (!on) { root.dataset.hit = ""; return; }
+    const kind = auto?.paused ? "" : auto?.kind || "";
+    el.textContent = auto?.paused ? "Paused" : auto?.note || "Starting…"; el.className = "scan-note " + kind; root.dataset.hit = kind;
+  }
+
+  // ---- auto scan: reads the frame a few times a second and adds each new card once
+  function keepAwake(on) {
+    if (on && !awake) { awake = navigator.wakeLock?.request("screen").catch(() => null) || null; awake?.then((l) => l?.addEventListener?.("release", () => { awake = null; })); }
+    else if (!on && awake) { awake.then((l) => l?.release()).catch(() => {}); awake = null; }
+  }
+  function startAuto() {
+    if (state().mode !== "auto" || !stream || !root) return;
+    const name = (ids) => S.db.byId.get(ids[0])?.identity || ids[0];
+    auto = { picker: auto?.picker || new AutoPicker(name, sameCard), mine: auto?.mine || [], paused: false, note: "Hold the card inside the frame", kind: "" };
+    keepAwake(true); drawBar(); autoLoop(auto, root);
+  }
+  function stopAuto() { if (auto) auto.paused = true; keepAwake(false); }
+  async function autoLoop(me, on) {
+    const live = () => auto === me && root === on && !me.paused;
+    let matcher;
+    try { matcher = await loadMatcher(fetchJson); } catch (e) { if (live()) { stopAuto(); drawBar(); toast("Couldn't read the card list: " + e.message); } return; }
+    const video = $("video"), c = document.createElement("canvas"), ctx = c.getContext("2d", { willReadFrequently: true });
+    let held = 0;
+    const say = (text, kind = "") => { if (me.note !== text || me.kind !== kind) { me.note = text; me.kind = kind; note(); } };
+    while (live()) {
+      const t = performance.now(), box = video.videoWidth && !document.hidden ? boxesOnVideo(video)[0] : null;
+      if (box) {
+        keepAwake(true); // the lock is lost when the app was in the background
+        // only the frame and a little around it, small enough to read quickly
+        const mx = box.w * 0.1, my = box.h * 0.08, k = Math.min(1, 240 / box.w);
+        c.width = Math.round((box.w + 2 * mx) * k); c.height = Math.round((box.h + 2 * my) * k);
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(video, box.x - mx, box.y - my, box.w + 2 * mx, box.h + 2 * my, 0, 0, c.width, c.height);
+        const r = me.picker.feed(identify(c, { x: mx * k, y: my * k, w: box.w * k, h: box.h * k }, matcher, { mustHaveCard: true, same: sameCard, light: true }));
+        if (r.add) {
+          const it = { best: r.add.best, pick: 0, conf: r.add.conf, foil: state().foil }, good = it.conf === "good";
+          me.mine = [it]; put([it]); held = 0;
+          navigator.vibrate?.(good ? 40 : [40, 70, 40]);
+          say(good ? "Added. Show the next card" : "Added, marked to check. Next card", good ? "got" : "doubt"); drawBar();
+        } else if (r.wait === "look") { if (++held > 2 || !me.mine.length) say(me.mine.length ? "Show the next card" : "Hold the card inside the frame"); }
+        else if (r.wait === "same") { if (held > 2) say("Same card. Tap +1 copy for another"); }
+        else if (++held > 12) say("Can't read it. Hold it still, avoid glare");
+      }
+      // as much rest as work, so the picture stays smooth and the phone cool
+      await wait(Math.min(700, Math.max(120, performance.now() - t)));
+    }
+  }
+  function autoButton(k) {
+    const st = state(), it = auto?.mine[auto.mine.length - 1]; if (!it) return;
+    if (k === "plus") { const more = { ...it }; auto.mine.push(more); put([more]); navigator.vibrate?.(20); }
+    else if (k === "lastfoil") { it.foil = !it.foil; save(); }
+    else { // undo: the last copy; the card itself isn't added again by still being in the frame
+      const i = st.items.lastIndexOf(it); if (i >= 0) st.items.splice(i, 1);
+      auto.mine.pop(); save(); if (!auto.mine.length) { auto.note = "Removed. Show the next card"; auto.kind = ""; }
+    }
+    drawBar();
+  }
+
+  // ---- table photo: one picture of loose cards, each one outlined before it goes to the list
+  function shootTable() {
+    const video = $("video"); if (!video.videoWidth || still) return;
+    // what the person sees: the part of the video that fills the screen
+    const { r, k, ox, oy } = videoFit(video), sw = r.width / k, sh = r.height / k;
+    const c = document.createElement("canvas"); c.width = Math.round(sw); c.height = Math.round(sh);
+    c.getContext("2d").drawImage(video, -ox / k, -oy / k, sw, sh, 0, 0, c.width, c.height);
+    navigator.vibrate?.(20);
+    return readTable(c, { left: [] });
+  }
+  async function readTable(canvas, { left, file = false }) {
+    const me = root, st = state(), mine = still = { canvas, cards: [], sel: -1, left, file, busy: "Looking for cards…" };
+    const live = () => root === me && still === mine;
+    me.classList.add("busy"); drawStill(); drawBar(); drawGuides();
+    try {
+      const matcher = await loadMatcher(fetchJson); await breathe(); if (!live()) return;
+      const boxes = looseCards(canvas);
+      for (const [i, box] of boxes.entries()) {
+        mine.busy = `Reading card ${i + 1} of ${boxes.length}…`; drawBar(); await breathe(); if (!live()) return;
+        mine.cards.push({ box, r: identifyLoose(canvas, box, matcher, { same: sameCard }), pick: 0, foil: st.foil, out: false }); drawStill();
+      }
+      navigator.vibrate?.(mine.cards.some((c) => c.r) ? 40 : [20, 60, 20]);
+    } catch (e) { toast("Couldn't read the card list: " + e.message); if (live()) still = null; }
+    finally { mine.busy = ""; if (root === me) { me.classList.remove("busy"); drawStill(); drawBar(); drawGuides(); } }
+  }
+  function drawStill() {
+    let el = $(".scan-still"); if (!root) return;
+    if (!still) { el?.remove(); root.classList.remove("still"); return; }
+    root.classList.add("still");
+    if (!el) { el = document.createElement("div"); el.className = "scan-still"; $(".scan-guides").after(el); }
+    if (el.firstChild !== still.canvas) { el.replaceChildren(still.canvas); el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${still.canvas.width} ${still.canvas.height}" preserveAspectRatio="xMidYMid meet"></svg>`); }
+    const u = Math.max(still.canvas.width, still.canvas.height) / 100; // the marks keep one size whatever the photo's
+    el.querySelector("svg").innerHTML = still.cards.map((c, i) => {
+      const t = (c.box.deg * Math.PI) / 180, cs = Math.cos(t), sn = Math.sin(t), a = c.box.w / 2 + u * 0.3, b = c.box.h / 2 + u * 0.3;
+      const at = (p, q) => [c.box.x + p * cs - q * sn, c.box.y + p * sn + q * cs], pts = [at(-a, -b), at(a, -b), at(a, b), at(-a, b)];
+      const [mx, my] = pts.reduce((m, p) => (p[0] - p[1] > m[0] - m[1] ? p : m)), kind = !c.r ? "bad" : c.out ? "out" : c.r.conf === "good" ? "good" : "check";
+      const m = { good: `M${mx - u * 0.75} ${my}l${u * 0.55} ${u * 0.55}l${u * 0.95} ${-u * 1.05}`, bad: `M${mx - u * 0.6} ${my - u * 0.6}l${u * 1.2} ${u * 1.2}m0 ${-u * 1.2}l${-u * 1.2} ${u * 1.2}`, out: `M${mx - u * 0.7} ${my}h${u * 1.4}` }[kind];
+      return `<g class="sc-${kind}${i === still.sel ? " sel" : ""}" data-scan="tpick" data-i="${i}"><polygon points="${pts.map((p) => p.map((v) => v.toFixed(1)).join()).join(" ")}"/><circle cx="${mx}" cy="${my}" r="${u * 1.6}"/>${m ? `<path d="${m}"/>` : `<text x="${mx}" y="${my + u * 0.8}" font-size="${u * 2.3}">?</text>`}</g>`;
+    }).join("");
+  }
+  function tableButton(k, el) {
+    if (!still || still.busy) return;
+    const c = still.cards[still.sel];
+    if (k === "tpick") { const i = +el.dataset.i; still.sel = still.sel === i ? -1 : i; }
+    else if (k === "tnext" && c?.r) { c.pick = (c.pick + 1) % c.r.best.length; c.r.conf = "good"; }
+    else if (k === "tfoil" && c) c.foil = !c.foil;
+    else if (k === "tout" && c) { c.out = !c.out; still.sel = -1; }
+    else if (k === "keep") { keepTable(); return nextPhoto(); }
+    else if (k === "retake") return nextPhoto();
+    drawStill(); drawBar(); drawGuides();
+  }
+  function keepTable() {
+    const got = still?.cards.filter((c) => c.r && !c.out) || [];
+    put(got.map((c) => ({ best: c.r.best, pick: c.pick, conf: c.r.conf, foil: c.foil })));
+    if (got.length) toast(`${plural(got.length, "card")} added to the list`);
+  }
+  // the next picked photo, or the camera again
+  async function nextPhoto() {
+    const left = still?.left || []; still = null; drawStill(); drawBar(); drawGuides();
+    while (left.length) {
+      const c = await photoCanvas(left.shift(), 2000); if (!root) return;
+      if (c) return readTable(c, { left, file: true });
+      toast("That photo couldn't be opened.");
+    }
   }
 
   async function capture() {
@@ -165,8 +383,6 @@ export function install(x) {
     const btn = root.querySelector("[data-scan=shoot]"); if (btn.disabled) return;
     const me = root; btn.disabled = true; me.classList.add("busy");
     const count = me.querySelector(".scan-count"); count.textContent = "Reading…";
-    // a breath between pockets: the screen draws, and X, Back and the mode switch still answer while the cards are read
-    const breathe = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     try {
       const matcher = await loadMatcher(fetchJson);
       // the frame, at most 1600 px on its long side: plenty for 9 cards, and phone cameras can give much more
@@ -185,14 +401,15 @@ export function install(x) {
         await breathe(); if (root !== me) return;
         const p = scanPhoto(c, matcher, { same: sameCard }).cells; if (sure(p) > sure(results)) results = p;
       }
+      const add = [];
       for (const r of results) {
         if (!r || !r.best.length) continue;
-        st.items.push({ best: r.best, pick: 0, conf: r.conf, foil: st.foil });
+        add.push({ best: r.best, pick: 0, conf: r.conf, foil: st.foil });
         found++; if (r.conf === "unsure") unsure++;
       }
+      put(add);
       navigator.vibrate?.(found ? 30 : [20, 60, 20]);
       toast(found ? `${plural(found, "card")} added to the list${unsure ? ` · ${unsure} to check` : ""}` : "No card found. Use a plain background and keep the cards inside the guide.");
-      drawBar();
     } catch (e) {
       toast("Couldn't read the card list: " + e.message);
     } finally { btn.disabled = false; me.classList.remove("busy"); if (root === me) drawBar(); }
@@ -202,35 +419,42 @@ export function install(x) {
   function noCamera(text) {
     if (!root) return;
     const m = root.querySelector(".scan-msg"); m.textContent = text; m.hidden = false;
-    root.querySelector("[data-scan=shoot]").disabled = true; root.classList.add("nocam"); drawBar();
+    root.classList.add("nocam"); drawBar(); drawGuides();
   }
 
-  // Photos from the gallery: in 3 x 3 mode each one is a binder page (the pockets are found on their own), in 1 card mode
-  // each is one card. Big photos are shrunk to 1600 px first: plenty for 9 cards, and quick.
+  // a photo from the gallery, shrunk to at most max px on its long side; null when it can't be opened
+  async function photoCanvas(file, max) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { return null; }
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    return c;
+  }
+
+  // Photos from the gallery: in 3 x 3 mode each one is a binder page (the pockets are found on their own), in Table mode loose
+  // cards, otherwise one card. Big photos are shrunk to 1600 px first: plenty for 9 cards, and quick.
   async function fromPhotos(files) {
     const st = state(), grid = st.mode === "grid", btn = root?.querySelector("[data-scan=photos]");
+    if (st.mode === "table") { still = { left: files }; return nextPhoto(); }
     if (btn) btn.disabled = true;
     let found = 0, unsure = 0, empty = 0;
     try {
       const matcher = await loadMatcher(fetchJson);
       for (const [n, file] of files.entries()) {
         toast(files.length > 1 ? `Reading photo ${n + 1} of ${files.length}…` : "Reading the photo…");
-        await new Promise((r) => setTimeout(r, 30)); // let the message show before the work starts
-        let bmp;
-        try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { empty++; continue; }
-        const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
-        c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-        c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+        await wait(30); // let the message show before the work starts
+        const c = await photoCanvas(file, 1600); if (!c) { empty++; continue; }
         const results = grid ? scanPhoto(c, matcher, { same: sameCard }).cells : [identify(c, { x: 0, y: 0, w: c.width, h: c.height }, matcher, { mustHaveCard: true, same: sameCard })];
-        let here = 0;
+        const add = [];
         for (const r of results) {
           if (!r || !r.best.length) continue;
-          st.items.push({ best: r.best, pick: 0, conf: r.conf, foil: st.foil }); found++; here++; if (r.conf === "unsure") unsure++;
+          add.push({ best: r.best, pick: 0, conf: r.conf, foil: st.foil }); found++; if (r.conf === "unsure") unsure++;
         }
-        if (!here) empty++;
+        put(add); if (!add.length) empty++;
       }
       toast(found ? `${plural(found, "card")} added to the list${unsure ? ` · ${unsure} to check` : ""}${empty ? ` · no card found in ${plural(empty, "photo")}` : ""}`
-        : grid ? "No cards found. Take the photo from straight above, with the whole page in it." : "No card found. Use 3 × 3 for photos of binder pages.");
+        : grid ? "No cards found. Take the photo from straight above, with the whole page in it." : "No card found. Use 3 × 3 for photos of binder pages, or Table for loose cards.");
       drawBar();
     } catch (e) {
       toast("Couldn't read the card list: " + e.message);
@@ -238,6 +462,7 @@ export function install(x) {
   }
 
   function close() {
+    stopAuto(); auto = null; still = null;
     stream?.getTracks().forEach((t) => t.stop()); stream = null;
     const was = !!root;
     root?.remove(); root = null;
@@ -245,22 +470,32 @@ export function install(x) {
     removeEventListener("resize", drawGuides);
   }
 
+  function setMode(v) {
+    const st = state(); if (v === st.mode) return;
+    if (still) { toast(still.busy ? "Still reading the photo." : "Keep this photo's cards or take it again first."); return; }
+    st.mode = v; if (v !== "auto") stopAuto();
+    drawBar(); if (v === "auto") startAuto();
+    drawGuides();
+  }
+
   async function open() {
     loadMatcher(fetchJson).catch(() => {}); // start loading while the camera starts
     close();
-    root = document.createElement("div");
+    const me = root = document.createElement("div");
     root.className = "scanner"; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Card scanner");
+    const mode = (v, text) => `<button data-scan="mode" data-v="${v}">${text}</button>`;
     root.innerHTML = `<video playsinline muted autoplay></video><div class="scan-guides" aria-hidden="true"></div>
       <div class="scan-top">
-        <button class="scan-ic" data-scan="close" aria-label="Close the scanner">×</button>
-        <div class="seg"><button data-scan="mode" data-v="one">1 card</button><button data-scan="mode" data-v="grid">3×3</button></div>
+        <button class="scan-ic" data-scan="close" aria-label="Close the scanner">×</button><span class="grow"></span>
         <button class="scan-pill" data-scan="foil">Foil</button>
         <button class="scan-pill" data-scan="photos" aria-label="Scan photos from the gallery">Photos</button>
         <input type="file" accept="image/*" multiple hidden data-scan-file>
+        <div class="scan-notes"><p class="scan-note" role="status" hidden></p></div>
       </div>
       <p class="scan-msg" hidden></p>
-      <div class="scan-bar">
-        <div class="scan-row"><span class="grow scan-left"><span class="scan-strip"></span><span class="scan-count"></span></span>
+      <div class="scan-bar"><div class="scan-panel" hidden></div>
+        <div class="seg scan-modes" role="group" aria-label="What to scan">${mode("one", "1 card")}${mode("grid", "3×3")}${mode("auto", "Auto")}${mode("table", "Table")}</div>
+        <div class="scan-row"><span class="grow scan-left"><span class="scan-strip"></span><span class="scan-count"></span><span class="scan-check"></span></span>
           <button class="scan-shoot" data-scan="shoot" aria-label="Scan"></button>
           <span class="grow scan-right"><button class="btn" data-scan="done">Review</button></span></div></div>`;
     document.body.appendChild(root);
@@ -270,22 +505,34 @@ export function install(x) {
       e.stopPropagation();
       const st = state(), k = b.dataset.scan;
       if (k === "close") close();
-      else if (k === "mode") { st.mode = b.dataset.v; drawBar(); drawGuides(); }
+      else if (k === "mode") setMode(b.dataset.v);
       else if (k === "foil") { st.foil = !st.foil; drawBar(); }
-      else if (k === "shoot") capture();
-      else if (k === "photos") root.querySelector("[data-scan-file]").click();
-      else if (k === "done") { close(); S.modal = { kind: "scanReview" }; renderModal(); }
+      else if (k === "shoot") {
+        if (st.mode === "auto") { if (auto && !auto.paused) { stopAuto(); drawBar(); } else startAuto(); }
+        else if (st.mode === "table") shootTable();
+        else capture();
+      } else if (k === "photos") { if (still) toast("Keep this photo's cards or take it again first."); else root.querySelector("[data-scan-file]").click(); }
+      else if (k === "done") {
+        if (still?.busy) { toast("Still reading the photo."); return; }
+        if (still) keepTable();
+        close(); state().sure = false; S.modal = { kind: "scanReview" }; renderModal();
+      } else if (k === "plus" || k === "lastfoil" || k === "undo") autoButton(k);
+      else tableButton(k, b);
     });
     root.querySelector("[data-scan-file]").addEventListener("change", (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) fromPhotos(f); });
     addEventListener("resize", drawGuides);
     drawBar(); drawGuides();
+    if (!kept) loadKept().then((n) => { if (n && root === me) { drawBar(); drawGuides(); toast(`${plural(n, "card")} from last time ${n === 1 ? "is" : "are"} still in your list`); } });
     if (!navigator.mediaDevices?.getUserMedia) { noCamera("This browser can't use the camera here. You can still scan photos: tap Photos."); return; }
     try {
       // resizeMode "none": the camera's own frames, never cropped to the asked-for shape (Chrome crops a portrait camera to a square otherwise)
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, resizeMode: "none", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-      if (!root) { stream.getTracks().forEach((t) => t.stop()); return; }
+      const got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, resizeMode: "none", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (root !== me) { got.getTracks().forEach((t) => t.stop()); return; }
+      stream = got;
       const v = root.querySelector("video"); v.srcObject = stream; await v.play().catch(() => {});
+      if (root === me) startAuto(); // when Auto was the mode last used
     } catch (e) {
+      if (root !== me) return;
       noCamera(e.name === "NotAllowedError" ? "Camera access was turned down. Allow the camera for this site in the browser's settings, or tap Photos to scan pictures you took." : "Couldn't start the camera (" + e.message + "). You can still tap Photos to scan pictures you took.");
     }
   }
@@ -305,24 +552,28 @@ export function install(x) {
     return `<h2>Scanned cards</h2>
       <p class="muted">Check each card. "Other match" shows the next closest card; marked ones are worth a second look.</p>
       ${items.length ? rows : `<p class="muted">Nothing scanned yet.</p>`}
-      <div class="actions"><button class="btn sec" data-act="scanMore">Scan more</button>${items.length ? `<button class="btn" data-act="scanAdd">Add ${plural(items.length, "card")}…</button>` : ""}</div>`;
+      <div class="actions"><button class="btn sec" data-act="scanMore">Scan more</button>${items.length ? `<button class="btn sec" data-act="scanClear">${st.sure ? "Tap again to remove all" : "Remove all"}</button><button class="btn" data-act="scanAdd">Add ${plural(items.length, "card")}…</button>` : ""}</div>`;
   }
 
   const actions = {
     scanOpen: () => { S.modal = null; renderModal(); open(); },
     scanMore: () => { S.modal = null; renderModal(); open(); },
-    scanNext: (el) => { const it = state().items[+el.dataset.i]; it.pick = (it.pick + 1) % it.best.length; renderModal(); },
-    scanFoil: (el) => { const it = state().items[+el.dataset.i]; it.foil = !it.foil; renderModal(); },
-    scanDel: (el) => { state().items.splice(+el.dataset.i, 1); renderModal(); },
+    scanNext: (el) => { const it = state().items[+el.dataset.i]; it.pick = (it.pick + 1) % it.best.length; it.conf = "good"; save(); renderModal(); },
+    scanFoil: (el) => { const it = state().items[+el.dataset.i]; it.foil = !it.foil; save(); renderModal(); },
+    scanDel: (el) => { state().items.splice(+el.dataset.i, 1); save(); renderModal(); },
+    scanClear: () => { const st = state(); if (st.sure) { st.items = []; st.sure = false; save(); } else st.sure = true; renderModal(); },
     scanAdd: () => {
       // hand the list to the import screen, which picks the binder and adds them (keeping an earlier version first)
       const add = {};
       for (const it of state().items) { const id = pickId(it.best[it.pick].ids, it.foil); add[id] = (add[id] || 0) + 1; }
       const n = state().items.length;
-      S.scan.items = [];
-      S.modal = { kind: "csv", result: { lines: n, cards: n, add, unmatched: [] }, newName: "Scanned cards" };
+      // the list stays until the import is done, so Cancel there loses nothing
+      const result = { lines: n, cards: n, add, unmatched: [] };
+      S.modal = { kind: "csv", result, scan: result, newName: "Scanned cards" };
       renderModal();
     },
   };
-  return { open, close, actions, modals: { scanReview: reviewModal } };
+  /** The scanned cards are in a binder now: the list starts empty. */
+  const added = () => { state().items = []; save(); };
+  return { open, close, added, actions, modals: { scanReview: reviewModal } };
 }
