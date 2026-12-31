@@ -1,0 +1,57 @@
+{
+ "game": "mtg",
+ "pictures": 99412,
+ "fingerprints": 99412,
+ "failed": 0,
+ "failedExamples": [],
+ "MB": 1376,
+ "seconds": 418,
+ "sizes": {
+  "(146, 204)": 99412
+ },
+ "photos": {
+  "n": 400,
+  "card": 399,
+  "name": 399,
+  "picture": 316,
+  "good": 396,
+  "goodWrongCard": 0,
+  "goodWrongName": 0,
+  "check": 1,
+  "checkWrongCard": 0,
+  "unsure": 3
+ },
+ "distance": [
+  31,
+  51,
+  71,
+  84,
+  95,
+  113,
+  164
+ ],
+ "nearestOtherCard": [
+  79,
+  119,
+  133,
+  141,
+  149,
+  174,
+  199
+ ],
+ "leftPerArt": {
+  "20": 83866,
+  "40": 73248,
+  "60": 66681
+ },
+ "wrong": [
+  [
+   "CGI Fight Sequence",
+   "Gigi Wellplayed",
+   146,
+   1,
+   "https://cards.scryfall.io/small/front/8/4/84c48d74-6ae4-4955-bd26-3db4884965a6.jpg",
+   "https://cards.scryfall.io/small/front/e/f/efa3f453-745d-4aed-bebf-cc2233060d73.jpg"
+  ]
+ ]
+}
