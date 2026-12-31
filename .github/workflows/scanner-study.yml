@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [mtg]
+        game: [fab, onepiece, lorcana, pokemon, sorcery, cyberpunk, mtg]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -33,12 +33,12 @@ jobs:
             EXTRA=/tmp/tcgdex-en.json
           fi
           python3 -I "tools/build_$GAME.py" ${EXTRA:-}
-      - name: Measure
+      - name: Keep the card data for tests
         env:
           GAME: ${{ matrix.game }}
         run: |
-          python3 -m pip install --quiet "pillow==13.0.0" "numpy==2.5.3"
-          python3 study/study.py "$GAME" --workers 12
+          mkdir -p study/out && tar -cJf "study/out/$GAME-data.tar.xz" "$GAME"
+          ls -la study/out
       - name: Commit the numbers
         env:
           GAME: ${{ matrix.game }}
