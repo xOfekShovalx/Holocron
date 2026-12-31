@@ -1,6 +1,6 @@
 // Holocron web app: UI. State lives in S; every change calls render().
 import {
-  CardDb, toCsv, fileName, binderRows, deckRows, listFile, downloadItems, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
+  CardDb, toCsv, fileName, binderRows, deckRows, listFile, downloadItems, deckNeeds, SWU_FORMATS, swuFormat, leaderPool, ASPECTS, COLOR_NAMES, SORT_MODES, FITS, filterMenus, swuFits, realCost, deckIssues, curve, sum, merged, sortSlots, layoutSlots, moveSlot,
   aspectLabel, importSwuCollection, ownedMap, missingFor, toAdd, blingUp, blingNeeds, shownCards, wantsList, deckExport, deckImport, deckImportAny, decodeUser,
 } from "./logic.js";
 import * as store from "./store.js";
@@ -11,7 +11,8 @@ import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
-import { listByPrice, sortRow, versionTile } from "./price-sort.js";
+import { listByPrice, versionTile } from "./price-sort.js";
+import { binderControls, cardsControls, addCardsModal, formatChips, menusFor, menusOn } from "./controls.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
@@ -46,7 +47,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
 // a fresh Star Wars Cards-tab search and filters and deck list search (switching games starts from these)
-function newSwuCards() { return { q: "", set: "", cols: [], type: "", owned: false, sort: "", limit: 60 }; }
+function newSwuCards() { return { q: "", set: "", cols: [], type: "", rarity: "", owned: false, sort: "", limit: 60 }; }
 function newSwuDecks() { return { q: "", aspects: new Set(), status: null, filters: false }; }
 const S = {
   db: null, user: { binders: [], decks: [] }, needsSetup: false,
@@ -565,11 +566,22 @@ async function startWith(chosen, own) {
   store.snapshot(S.user, "first start");
 }
 
+/** What Star Wars lists in "+ Add cards"; the other games give the same from their own module. */
+const swuAdding = () => ({
+  hint: "Search name, trait or SET 123",
+  rows: (text) => {
+    const q = text.trim().toLowerCase(), o = owned(), num = (c) => `${c.set} ${c.number}`.toLowerCase() === q;
+    const exact = q && S.db.cards.find(num), found = S.db.uniqueCards.filter((c) => !q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)));
+    const rank = (c) => (c.identity.startsWith(q) ? 0 : c.identity.includes(q) ? 1 : 2);
+    return [...(exact ? [exact] : []), ...found.map((c, i) => [rank(c), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 60).map((y) => y[2])]
+      .map((c) => ({ act: "openCard", attrs: `data-id="${esc(c.id)}" data-binder="${S.view?.id ?? ""}"`, name: `${esc(c.fullName)} ${dots(c.aspects)}`, line: [c.type, c === exact ? c.variant : ""].filter(Boolean).join(" · "), own: ownedOfIdentity(c, o) }));
+  },
+});
+
 // ------------------------------------------------------------ cards tab
 
 function cardMatches(c, f, o) {
-  if (f.set && c.set !== f.set) return false;
-  if (f.type && c.type !== f.type) return false;
+  if (!swuFits(c, f)) return false;
   if (f.cols?.length && !aspectsExactly(c, f.cols)) return false;
   if (f.owned && !ownedOfIdentity(c, o)) return false;
   if (f.q) {
@@ -599,7 +611,6 @@ function setCards(set) {
 
 function tabCards() {
   const f = S.cards, o = owned();
-  const types = ["Leader", "Base", "Unit", "Event", "Upgrade"];
   let list = (f.set ? setCards(f.set) : S.db.uniqueCards).filter((c) => cardMatches(c, f, o));
   // with aspect circles on, leaders first, then bases, then the rest (each in set order), so leaders and bases keep their own rows
   // with aspect circles on or a search typed: leaders, then bases, then the rest (each in set order); the rest starts a fresh row
@@ -612,16 +623,9 @@ function tabCards() {
   const side = (f.cols.length > 0 || !!f.q.trim()) && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
   const shownList = list.slice(0, f.limit);
-  return `${startPanel(S.user, "swu")}<div class="filters">
-      <div class="row sq"><input type="search" id="cq" class="grow" placeholder="${esc(searchHint(f.in, "Search name, trait, text or SET 123"))}" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">${searchInMenu(f.in, "cardsIn", SWU_SEARCH_FIELDS)}</div>
-      <div class="row mt6">
-        <select data-change="cardsSet" aria-label="Set"><option value="">All sets</option>${S.db.sets.map(([id, n]) => `<option value="${esc(id)}" ${f.set === id ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-        <select data-change="cardsType" aria-label="Type"><option value="">All types</option>${types.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
-      </div>
-      ${aspectFilter(f.cols, "cardsCol", true)}
-      ${sortRow(f, S.prefs.priceSrc)}
-      <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cardsOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
-    </div>
+  return `${startPanel(S.user, "swu")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: filterMenus(S.db), circles: aspectFilter(f.cols, "cardsCol", true), ownedAct: "cardsOwned",
+      search: `<input type="search" id="cq" class="grow" placeholder="${esc(searchHint(f.in, "Search name, trait, text or SET 123"))}" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">${searchInMenu(f.in, "cardsIn", SWU_SEARCH_FIELDS)}`,
+      count: plural(list.length, byPrice.on ? "version" : "card") })}
     <div class="grid">${(byPrice.on ? shownList.map(verTile) : shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
       const first = side && i > 0 && c.landscape !== shownList[i - 1].landscape; // the rest starts a fresh row after leaders and bases
@@ -753,6 +757,8 @@ function aspectFilter(cols, act = "binderCol", neutral = false) {
   const btn = (k, cls, label) => `<button class="mcol ${cls} ${cols.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${label}" aria-label="${label}" aria-pressed="${cols.includes(k)}">${ASPECTS.includes(k) ? `<img src="aspects/${k.toLowerCase()}.png" alt="">` : ""}</button>`;
   return `<div class="manas my6" role="group" aria-label="Aspects">${ASPECTS.map((a) => btn(a, "s" + short[a], `${a} (${COLOR_NAMES[a]})`)).join("")}${neutral ? btn("none", "sN", "Neutral (no aspect)") : ""}</div>`;
 }
+/** The tip above a binder's pages, in every game, until it is closed. */
+const dragTip = () => (S.prefs.dragTipHidden ? "" : `<div class="banner btip"><span class="grow">Press and hold a card, then drag it to another pocket. The binder then keeps your own order.</span><button class="icon" data-act="hideDragTip" aria-label="Hide tip">${ICON.close}</button></div>`);
 /** Aspect filter: the picked aspects are exactly the card's aspects ("none" alone = neutral cards). */
 function aspectsExactly(c, cols) {
   const a = new Set(c.aspects);
@@ -773,18 +779,16 @@ function viewBinder() {
       <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
       <button class="icon" data-act="binderMenu" aria-label="Binder options">${ICON.more}</button></div>
     ${valueChart("swu", b.id)}
-    <div class="row wrap my8 bctl"><select data-change="binderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, trait or SET 123" value="${esc(S.view.q || "")}" data-input="binderQ" autocomplete="off">
-      ${priceSwitch()}<span class="grow"></span>${SCAN_BTN}<button class="txt" data-act="binderAdd">+ Add cards</button></div>
-    ${aspectFilter(S.view.cols || [])}`;
+    ${binderControls({ p: "", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: aspectFilter(S.view.cols || [], "binderCol", true), scan: SCAN_ICON,
+      menus: () => menusFor(filterMenus(S.db), FITS, b.slots.map((s) => S.db.byId.get(s.id)).filter(Boolean).map((c) => ({ card: c, print: c })), S.view.f, S.db) })}`;
   const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
-  if (q || cols.length) {
+  if (q || cols.length || menusOn(S.view.f)) {
     // text search and aspect circles together; the picked aspects must be exactly the card's aspects (White alone shows only white cards)
-    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && (!cols.length || aspectsExactly(c, cols)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
+    const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = S.db.byId.get(s.id); return c && swuFits(c, S.view.f) && (!cols.length || aspectsExactly(c, cols)) && (!q || c.identity.includes(q) || c.traits.some((t) => t.toLowerCase().includes(q)) || `${c.set} ${c.number}`.toLowerCase().includes(q) || c.variant.toLowerCase().includes(q)); });
     const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
     return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => { const c = S.db.byId.get(s.id); return `<div class="tile" data-act="openCard" data-id="${esc(c.id)}" data-binder="${b.id}"><div class="rel ${c.landscape ? "side" : ""}">${cardImg(c)}${s.qty > 1 ? `<span class="qty">x${s.qty}</span>` : ""}${gradeTag(s)}${priceBadge(swuPrice(c))}</div><div class="nm">${esc(c.fullName)} · page ${pageOf(s)}</div></div>`; }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
   }
-  html += `<p class="muted m4 btip">Press and hold a card, then drag it to another pocket on the page. Dragging switches the binder to manual layout.</p>
-    <div class="pager" id="pager">`;
+  html += `${dragTip()}<div class="pager" id="pager">`;
   for (let p = 0; p < pages; p++) {
     const pc = cells.slice(p * 9, p * 9 + 9);
     const first = pc.find(Boolean);
@@ -816,19 +820,20 @@ function resortAll(u) {
 
 function tabDecks() {
   const f = S.decks, o = owned();
-  const filtering = f.q.trim() || f.aspects.size || f.status;
+  const filtering = f.q.trim() || f.aspects.size || f.status || f.fmt;
   const shown = S.user.decks.filter((d) => {
     const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
     const q = f.q.trim().toLowerCase();
     if (q && ![d.name, l?.fullName, b?.name].some((x) => x && x.toLowerCase().includes(q))) return false;
     const as = new Set([...(l?.aspects || []), ...(b?.aspects || [])]);
     if ([...f.aspects].some((a) => !as.has(a))) return false;
+    if (f.fmt && swuFormat(d) !== f.fmt) return false;
     if (f.status) { const s = deckStats(d, o); if (f.status === "complete" ? s.missing : !s.missing) return false; }
     return true;
   });
   return `${listTip("deck", S)}
-    <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${aspectIcon(a)} ${a}</button>`).join("")}</div>` : ""}
+    <div class="row my8"><input type="search" placeholder="Search decks, leaders, bases" value="${esc(f.q)}" data-input="decksQ" autocomplete="off"><button class="txt" data-act="deckFilters">${f.aspects.size || f.status || f.fmt ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="deckStatus" data-k="${k}">${v}</button>`).join("")}${formatChips(SWU_FORMATS, f)}${ASPECTS.map((a) => `<button class="chip ${f.aspects.has(a) ? "on" : ""}" data-act="deckAspect" data-k="${a}">${aspectIcon(a)} ${a}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${S.user.decks.length} ${S.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}
     <div id="decklist">${shown.map((d) => {
       const s = deckStats(d, o), l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base);
@@ -978,6 +983,8 @@ async function fillSnapshots() {
 const TABS = { cards: tabCards, binders: tabBinders, decks: tabDecks, shop: tabShop };
 const PAGE_TITLES = { cards: "Cards", binders: "Binders", decks: "Decks" };
 const SCAN_BTN = `<button class="scanbtn" data-act="scanOpen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg>Scan</button>`;
+/** The scanner's button in a binder, beside the search box. */
+const SCAN_ICON = `<button class="icon scanic" data-act="scanOpen" aria-label="Scan cards"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg></button>`;
 const VIEWS = { binder: viewBinder, deck: viewDeck, backup: viewBackup, starters: viewWelcome };
 
 // ------------------------------------------------------------ modals
@@ -1008,6 +1015,25 @@ const closeModal = () => {
   shrink.then(end, end);
 };
 
+/** Close and Back: a card opened from "+ Add cards" goes back to that search, anything else closes. */
+const stepBack = () => { const again = S.modal?.again; if (!again) { closeModal(); return; } S.modal = again; renderModal(); };
+
+/** What a deck still needs in the open game: { user, target, need: [{ key, n, name, line }] }. */
+const missingCards = (id) => (side() ? side().missing(id) : swuMissing(id));
+function swuMissing(id) {
+  const add = toAdd(deckNeeds(S.user.decks.find((x) => x.id === id)), owned(), S.db.byId);
+  return { user: S.user, target: targetBinder, need: Object.entries(add).map(([key, n]) => { const c = S.db.byId.get(key); return { key, n, name: c.fullName, line: `${c.set} ${c.number}${c.variant !== "Normal" ? " " + c.variant : ""}` }; }) };
+}
+async function swuAddMissing(id, bid) {
+  const need = swuMissing(id).need;
+  if (!S.user.binders.length) ensureBinder();
+  const b = S.user.binders.find((y) => y.id === bid) || targetBinder();
+  let user = S.user;
+  for (const y of need) user = addToBinder(b.id, y.key, y.n, user);
+  await commit(user, "add cards");
+  return b;
+}
+
 const MODALS = {
   detail: modalDetail,
   confirm: (m) => `<h2>${esc(m.title)}</h2><p>${esc(m.text)}</p><div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn ${m.danger ? "danger" : ""}" data-act="confirmYes">${esc(m.yes)}</button></div>`,
@@ -1015,6 +1041,10 @@ const MODALS = {
   prompt: (m) => `<h2>${esc(m.title)}</h2><input type="text" id="promptIn" value="${esc(m.value || "")}" maxlength="60" autocomplete="off">
     ${m.trade !== undefined ? `<label class="switch"><input type="checkbox" id="promptTrade" ${m.trade ? "checked" : ""}> Trade binder</label>` : ""}
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="promptOk">${esc(m.yes || "Save")}</button></div>`,
+  addCards: (m) => {
+    const a = side() ? side().adding() : swuAdding();
+    return addCardsModal({ q: m.q, hint: a.hint, rows: a.rows(m.q || ""), more: a.more, binder: "this binder" });
+  },
   picker: (m) => {
     const q = (m.q || "").toLowerCase();
     const list = S.db.uniqueCards.filter((c) => (!m.types || m.types.includes(c.type)) && (!q || c.identity.includes(q) || `${c.set} ${c.number}`.toLowerCase() === q)).slice(0, 80);
@@ -1049,10 +1079,8 @@ const MODALS = {
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="addMissing">Add to collection</button></div>`;
   },
   addMissing: (m) => {
-    const d = S.user.decks.find((x) => x.id === m.deckId);
-    const add = toAdd(deckNeeds(d), owned(), S.db.byId);
-    const total = sum(add), bs = S.user.binders, target = m.target ?? targetBinder()?.id;
-    return `<h2>Add ${total} missing cards</h2>${Object.entries(add).map(([id, n]) => { const c = S.db.byId.get(id); return `<div class="small">${n} × ${esc(c.fullName)} · ${esc(c.set)} ${esc(c.number)}${c.variant !== "Normal" ? " " + esc(c.variant) : ""}</div>`; }).join("")}
+    const w = missingCards(m.deckId), total = w.need.reduce((a, y) => a + y.n, 0), bs = w.user.binders, target = m.target ?? w.target()?.id;
+    return `<h2>Add ${plural(total, "missing card")}</h2>${w.need.map((y) => `<div class="small">${y.n} × ${esc(y.name)}${y.line ? ` · ${esc(y.line)}` : ""}</div>`).join("")}
       <p><b>Add to binder:</b></p>${bs.length ? bs.map((b) => `<label class="switch"><input type="radio" name="tb" data-act="addMissingTarget" data-id="${b.id}" ${b.id === target ? "checked" : ""}> ${esc(b.name)}${b.trade ? " (trade)" : ""}</label>`).join("") : `<p class="muted">A new binder "My collection" will be made.</p>`}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="addMissingGo" ${total ? "" : "disabled"}>Add</button></div>`;
   },
@@ -1234,6 +1262,8 @@ function openMenu(anchor, items) {
   if (anchor.dataset.act === "menu") items = [...items.slice(0, -1), openingItem(), ["What's new", "whatsNew"], [S.updateReady ? "Update now" : "Check for updates", "appUpdate"], ...items.slice(-1)]; // the gear menu, in every game
   S.menu = { anchor, items }; renderMenu();
 }
+/** The formats of a deck. From the deck's ⋮ menu it takes that menu's place and has a way back; from the deck page's button it opens there. */
+function formatMenu(el, back, items) { el.dataset.from === "menu" && S.menu ? openMenu(S.menu.anchor, [["‹ Back", back], ...items]) : openMenu(el, items); }
 function closeMenu() { if (S.menu) { S.menu = null; renderMenu(); } }
 
 // ------------------------------------------------------------ the opening on or off (kept on this device; js/intro.js reads it before the app starts)
@@ -1267,7 +1297,7 @@ const A = {
   collSet: (el) => { const v = S.view; v.open = v.open === el.dataset.s ? null : el.dataset.s; v.lim = 60; render(); },
   collMore: () => { S.view.lim += 120; render(); },
   backdrop: (el, e) => { if (e.target === el) closeModal(); },
-  closeModal,
+  closeModal: () => stepBack(),
   menu: (el) => { (isMtg() ? A.mMenu(el) : S.game === "fab" ? A.fMenu(el) : S.game === "sorcery" ? A.soMenu(el) : S.game === "onepiece" ? A.opMenu(el) : S.game === "pokemon" ? A.pkMenu(el) : S.game === "cyberpunk" ? A.cpMenu(el) : S.game === "lorcana" ? A.lcMenu(el) : openMenu(el, [["Account & sync", "openSync"], ["Backup & restore", "openBackup"], liteItem(), ["About and data", "about"]])); },
   openingToggle: () => {
     closeMenu();
@@ -1366,7 +1396,7 @@ const A = {
   cardsMore: () => { S.cards.limit += 120; render(); },
   openCard: (el) => {
     const keep = S.modal?.kind === "detail" ? S.modal : null;
-    S.modal = { kind: "detail", id: el.dataset.id, binderId: Number(el.dataset.binder) || keep?.binderId || targetBinder()?.id, deckAdd: keep?.deckAdd };
+    S.modal = { kind: "detail", id: el.dataset.id, binderId: Number(el.dataset.binder) || keep?.binderId || targetBinder()?.id, deckAdd: keep?.deckAdd, again: keep?.again };
     renderModal();
   },
   own: async (el) => {
@@ -1422,12 +1452,18 @@ const A = {
   setCover: (el) => { const c = el.dataset.c; editBinder(S.view.id, (x) => { const n = { ...x }; if (c) n.colour = c; else delete n.colour; return n; }); S.modal = null; renderModal(); },
   binderRename: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); S.modal = { kind: "prompt", title: "Rename binder", value: b.name, then: "renameBinder" }; renderModal(); },
   binderDelete: (el) => { closeMenu(); const id = Number(el?.dataset?.id) || S.view?.id, b = S.user.binders.find((x) => x.id === id); if (!b) return; S.modal = { id, kind: "confirm", title: `Delete ${b.name}?`, text: `The ${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} in it will no longer count as owned. You can undo it from Backup & restore, Earlier versions.`, yes: "Delete", danger: true, then: "deleteBinderGo" }; renderModal(); },
-  binderAdd: () => { S.modal = { kind: "picker", title: "Add cards", q: "", then: "pickToBinder" }; renderModal(); $("#pickQ")?.focus(); },
+  // a binder's "+ Add cards", in every game: search, open a card, add the version you have, and Close goes back to the search
+  addCards: () => { S.modal = { kind: "addCards", q: "" }; renderModal(); $("#addQ")?.focus(); },
+  addOpen: (el) => { const again = S.modal; A[el.dataset.go]?.(el); if (S.modal && S.modal !== again) S.modal.again = again; },
+  binderFilters: () => { S.view.fopen = !S.view.fopen; render(); },
+  binderClear: () => { S.view.f = {}; render(); },
 
   // decks
+  hideDragTip: () => { S.prefs.dragTipHidden = true; store.setPref("dragTipHidden", true); render(); },
   hideTip: () => { S.prefs.tipHidden = true; store.setPref("tipHidden", true); render(); },
   deckFilters: () => { S.decks.filters = !S.decks.filters; render(); },
   deckStatus: (el) => { S.decks.status = S.decks.status === el.dataset.k ? null : el.dataset.k; render(); },
+  deckFmt: (el) => { const f = side() ? side().deckFilter() : S.decks, k = el.dataset.k; f.fmt = f.fmt === k ? null : k; render(); }, // every game
   deckAspect: (el) => { const s = S.decks.aspects, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); render(); },
   newDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["New Premier deck", "newDeck", 'data-f="premier"'], ["New Twin Suns deck", "newDeck", 'data-f="twinsuns"'], ["Starting decks ›", "starterMenu"], ["Import a deck", "importDeck"]]),
   starterMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newDeckMenu"], ...S.starterDecks.map((d) => [d.name, "addStarter", `data-id="${d.id}"`])]),
@@ -1456,7 +1492,7 @@ const A = {
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
-  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu"], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Bling up", "blingOpen"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu", 'data-from="menu"'], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Bling up", "blingOpen"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
   // Bling up: every card in its best-looking version; "Only versions I own" (on at first) or the best of all versions
   blingOpen: () => { closeMenu(); S.modal = { kind: "bling", ownedOnly: S.prefs.blingOwned !== false }; renderModal(); },
   blingOwned: (el) => { S.modal.ownedOnly = el.checked; S.prefs.blingOwned = el.checked; store.setPref("blingOwned", el.checked); renderModal(); },
@@ -1479,7 +1515,7 @@ const A = {
   deckMenuCount: (el) => { closeMenu(); changeDeckCount(el.dataset.id, el.dataset.side === "1", Number(el.dataset.d)); },
   deckAdd: (el) => { S.modal = { kind: "picker", title: el.dataset.side === "1" ? "Add to sideboard" : "Add to deck", q: "", then: "pickToDeck", side: el.dataset.side === "1" }; renderModal(); },
   deckAddCard: (el) => { const side = S.modal.deckAdd.side; changeDeckCount(el.dataset.id, side, 1); toast("Added"); },
-  deckFormatMenu: () => openMenu(S.menu.anchor, [["‹ Back", "deckMenu"], ...Object.entries(SWU_FORMATS).map(([k, f]) => [(swuFormat(curDeck()) === k ? "✓ " : "") + f.name, "deckSetFormat", `data-f="${k}"`])]),
+  deckFormatMenu: (el) => formatMenu(el, "deckMenu", Object.entries(SWU_FORMATS).map(([k, f]) => [(swuFormat(curDeck()) === k ? "✓ " : "") + f.name, "deckSetFormat", `data-f="${k}"`])),
   deckSetFormat: (el) => { closeMenu(); if (SWU_FORMATS[el.dataset.f]) editDeck(S.view.id, (d) => ({ ...d, format: el.dataset.f })); },
   pickLeader2: () => { S.modal = { kind: "picker", title: "Choose the second leader", types: ["Leader"], q: "", then: "setLeader2" }; renderModal(); },
   pickLeader: () => { S.modal = { kind: "picker", title: "Choose a leader", types: ["Leader"], q: "", then: "setLeader" }; renderModal(); },
@@ -1487,18 +1523,18 @@ const A = {
   leaderVersion: (el) => { const d = curDeck(); const id = d[el.dataset.k]; if (!id) return; S.modal = { kind: "versions", id, field: el.dataset.k }; renderModal(); },
   pickVersion: (el) => { const f = S.modal.field; closeModal(); editDeck(S.view.id, (d) => ({ ...d, [f]: el.dataset.id })); },
   showMissing: () => { S.modal = { kind: "missing", deckId: S.view.id }; renderModal(); },
-  addMissing: () => { closeMenu(); S.modal = { kind: "addMissing", deckId: S.view.id }; renderModal(); },
+  addMissing: () => {
+    closeMenu();
+    const id = S.modal?.deckId ?? S.view.id;
+    if (!missingCards(id).need.length) { closeModal(); toast("You already own every card in this deck"); return; }
+    S.modal = { kind: "addMissing", deckId: id }; renderModal();
+  },
   addMissingTarget: (el) => { S.modal.target = Number(el.dataset.id); },
   addMissingGo: async () => {
-    const d = S.user.decks.find((x) => x.id === S.modal.deckId);
-    const add = toAdd(deckNeeds(d), owned(), S.db.byId);
-    let user = S.user;
-    if (!user.binders.length) { ensureBinder(); user = S.user; }
-    const bid = S.modal.target && user.binders.some((b) => b.id === S.modal.target) ? S.modal.target : targetBinder().id;
-    for (const [id, n] of Object.entries(add)) user = addToBinder(bid, id, n, user);
+    const m = S.modal, w = missingCards(m.deckId), n = w.need.reduce((a, y) => a + y.n, 0), bid = m.target ?? w.target()?.id;
     closeModal();
-    await commit(user, "add cards");
-    toast(`Added ${plural(sum(add), "card")} to your collection`);
+    const b = await (side() ? side().addMissing(m.deckId, bid) : swuAddMissing(m.deckId, bid));
+    toast(`Added ${plural(n, "missing card")} to ${b.name}`);
   },
 
   // shop
@@ -1547,7 +1583,6 @@ const A = {
 };
 
 const PICK = {
-  pickToBinder: (id) => { S.modal = { kind: "detail", id, binderId: S.view.id }; renderModal(); },
   createDeck: async (id) => {
     const c = S.db.byId.get(id);
     const d = { id: newId(), name: c.name, format: S.modal.format || "premier", leader: id, leader2: null, base: null, cards: {}, side: {}, check: new Set(), starter: false };
@@ -1643,6 +1678,7 @@ const INPUT = {
   decksQ: (v) => { S.decks.q = v; rerenderKeepFocus(); },
   binderQ: (v) => { S.view.q = v; rerenderKeepFocus(); },
   gradeCert: (v) => { if (S.modal?.grade) S.modal.grade.cert = v; },
+  addQ: (v) => { S.modal.q = v; renderModal(); },
   pickQ: (v) => { S.modal.q = v; renderModal(); },
   qaNum: (v) => { S.modal.num = v.replace(/\D/g, "").slice(0, 4); renderModal(); },
   pw: () => {
@@ -1653,8 +1689,9 @@ const INPUT = {
 };
 const CHANGE = {
   cardsSort: (v) => { const f = cardFilters(); f.sort = v; f.limit = 60; render(); },
-  cardsSet: (v) => { S.cards.set = v; S.cards.limit = 60; render(); },
-  cardsType: (v) => { S.cards.type = v; S.cards.limit = 60; render(); },
+  // the filter menus of the Cards screen and of a binder, in every game: data-k says which one (controls.js)
+  cardsMenu: (v, el) => { const f = cardFilters(); f[el.dataset.k] = v; f.limit = 60; render(); },
+  binderMenu: (v, el) => { if (S.view?.type !== "binder") return; S.view.f = { ...S.view.f, [el.dataset.k]: v }; render(); },
   cardsIn: (v) => { S.cards.in = v; S.cards.limit = 60; render(); },
   gradeId: (v) => { if (S.modal?.grade) S.modal.grade.id = v; },
   gradeCo: (v) => { if (S.modal?.grade) S.modal.grade.co = v; },
@@ -1665,7 +1702,7 @@ const CHANGE = {
     store.setPref("priceSrc", S.prefs.priceSrc);
     // binders sorted by price follow the chosen source (the new order is saved with the next change)
     if (S.db) { S.db.priceSrc = S.prefs.priceSrc; S.user = resortAll(S.user); }
-    if (S.m?.db) { S.m.db.priceSrc = S.prefs.priceSrc; S.m.user = S.m.user && M.resortAll(S.m.user); }
+    for (const g of [M, FB, SO, OP, PK, CY, LO]) g.priceChanged();
     render();
   },
   detailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.target = Number(v); store.setPref("target", Number(v)); renderModal(); },
@@ -2165,40 +2202,40 @@ const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plur
   list: { get: () => store.getPref("scanList"), set: (v) => store.setPref("scanList", v) } });
 Object.assign(MODALS, SC.modals); Object.assign(A, SC.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
-const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ Pokémon side
 
-const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const PK = installPokemon({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, PK.modals); Object.assign(A, PK.actions); Object.assign(PROMPT, PK.prompts); Object.assign(CONFIRM, PK.confirms);
 Object.assign(INPUT, PK.inputs); Object.assign(CHANGE, PK.changes);
 // ------------------------------------------------------------ Cyberpunk side
 
-const CY = installCyberpunk({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const CY = installCyberpunk({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, CY.modals); Object.assign(A, CY.actions); Object.assign(PROMPT, CY.prompts); Object.assign(CONFIRM, CY.confirms);
 Object.assign(INPUT, CY.inputs); Object.assign(CHANGE, CY.changes);
 // ------------------------------------------------------------ Lorcana side
 
-const LO = installLorcana({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const LO = installLorcana({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, LO.modals); Object.assign(A, LO.actions); Object.assign(PROMPT, LO.prompts); Object.assign(CONFIRM, LO.confirms);
 Object.assign(INPUT, LO.inputs); Object.assign(CHANGE, LO.changes);
 // ------------------------------------------------------------ start
@@ -2245,7 +2282,7 @@ async function start() {
     S.prefs.prices = S.prefs.priceSrc !== "off";
     if (S.db) S.db.priceSrc = S.prefs.priceSrc;
     S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {}, pokemon: (await store.getPref("hist:pokemon")) || {}, cyberpunk: (await store.getPref("hist:cyberpunk")) || {}, lorcana: (await store.getPref("hist:lorcana")) || {} };
-    S.prefs.tipHidden = !!(await store.getPref("tipHidden"));
+    S.prefs.tipHidden = !!(await store.getPref("tipHidden")); S.prefs.dragTipHidden = !!(await store.getPref("dragTipHidden"));
     S.prefs.target = (await store.getPref("target")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
     S.prefs.mVisual = !!(await store.getPref("mVisual"));
@@ -2284,7 +2321,7 @@ document.addEventListener("keydown", (e) => {
 // first screen) instead of leaving it; Back on the first screen leaves as usual
 const CLOSE = {
   menu: closeMenu,
-  modal: closeModal,
+  modal: () => stepBack(),
   scanner: () => SC.close(),
   treeGame: () => A.treeAll(),
   tree: () => A.treeBack(),

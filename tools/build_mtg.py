@@ -4,7 +4,8 @@
 Run during each site deploy (the output is not committed). Writes into mtg/:
   sets.json          [[code, name, released, set_type, printings]] newest first
   cards.json         {"formats":[...], "cards":[[name, mana_cost, mana_value, type_line, oracle_text,
-                       colors, color_identity, legalities, game_changer, [printing keys], default image, default key]]}
+                       colors, color_identity, legalities, game_changer, [printing keys], default image, default key,
+                       rarities]]}  rarities: one letter per printing key, in the same order (c u r m, s special, b bonus)
                      default = the card's most recent regular printing (black border, not a promo)
                      legalities: one letter per format in "formats" order: l legal, n not legal,
                      b banned, r restricted
@@ -154,7 +155,7 @@ def main(src=None):
                     c["name"], joined("mana_cost"), c.get("cmc") or 0, joined("type_line"), joined("oracle_text"),
                     "".join(x for x in "WUBRG" if x in colors), "".join(x for x in "WUBRG" if x in (c.get("color_identity") or [])),
                     "".join(LEGAL.get((c.get("legalities") or {}).get(fm, "not_legal"), "n") for fm in FORMATS),
-                    1 if c.get("game_changer") else 0, [], None, None,
+                    1 if c.get("game_changer") else 0, [], None, None, "",
                 ])
                 best[oid] = None
             ci = card_index[oid]
@@ -169,6 +170,7 @@ def main(src=None):
                 version_label(c), c.get("artist") or "",
             ])
             cards[ci][9].append(f"{code}:{num}")
+            cards[ci][12] += (c.get("rarity") or "c")[0]
             sc = default_score(c)
             im = img_path(c, 0)
             if im and (best[oid] is None or sc > best[oid]):

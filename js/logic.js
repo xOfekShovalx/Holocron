@@ -1,5 +1,6 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn } from "./graded.js";
+import { menusFit } from "./controls.js";
 // Holocron core logic: a faithful port of the Android app's Logic.kt / Data.kt.
 // Pure functions only (no DOM), so they run in tests under Node too.
 
@@ -434,7 +435,17 @@ export function merged(a, b) {
 
 // ---------------------------------------------------------------- binders
 
-export const SORT_MODES = { SET: "By set and number", ASPECT: "By aspect", COST: "By cost", VALUE: "By price, high first", MANUAL: "Manual (drag)" };
+export const SORT_MODES = { ASPECT: "Aspect", SET: "Set and number", NAME: "Name", COST: "Cost, low first", VALUE: "Price, high first", MANUAL: "My own order" };
+export const SWU_RARITIES = ["Common", "Uncommon", "Rare", "Legendary", "Special"];
+export const SWU_TYPES = ["Leader", "Base", "Unit", "Event", "Upgrade"];
+/** What the filter menus go by (controls.js); every Star Wars version is a card of its own here. */
+export const FITS = { card: { type: (c, v) => c.type === v }, print: { set: (c, v) => c.set === v, rarity: (c, v) => c.rarity === v } };
+export const filterMenus = (db) => [
+  { k: "set", label: "Set", all: "All sets", opts: db.sets },
+  { k: "type", label: "Type", all: "All types", opts: SWU_TYPES.map((k) => [k, k]) },
+  { k: "rarity", label: "Rarity", all: "All rarities", opts: SWU_RARITIES.map((k) => [k, k]) },
+];
+export const swuFits = (c, f) => menusFit(FITS, f, c, [c]);
 
 /** Exact aspect combination in binder order: per color alone, + white, + black, double; then white, black, neutral. */
 export function aspectGroup(c) {
@@ -477,6 +488,7 @@ export function sortSlots(slots, mode, db) {
   else if (mode === "ASPECT") sorted = [...slots].sort((a, b) =>
     (card(a) ? aspectGroup(card(a)) : 99) - (card(b) ? aspectGroup(card(b)) : 99) || typeRank(card(a)) - typeRank(card(b))
     || (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
+  else if (mode === "NAME") sorted = [...slots].sort((a, b) => (card(a)?.fullName || "").localeCompare(card(b)?.fullName || "") || together(a, b) || bySet(a, b));
   else if (mode === "COST") sorted = [...slots].sort((a, b) => (card(a)?.cost ?? 99) - (card(b)?.cost ?? 99) || together(a, b) || bySet(a, b));
   else if (mode === "VALUE") {
     // one copy's price in the chosen source (db.priceSrc, set by the app), else the other one; no price goes last

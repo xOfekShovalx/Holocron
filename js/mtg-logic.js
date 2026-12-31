@@ -1,6 +1,8 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
+import { menusFit } from "./controls.js";
+import { slotValue } from "./price-sort.js";
 import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
@@ -16,6 +18,7 @@ export const FORMAT_NAMES = {
 };
 const LEGAL = { l: "Legal", n: "Not legal", b: "Banned", r: "Restricted" };
 export const FINISH_NAMES = { n: "Normal", f: "Foil", e: "Etched" };
+export const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle", "Legendary"];
 export const RARITY = { c: "Common", u: "Uncommon", r: "Rare", m: "Mythic", s: "Special", b: "Bonus" };
 
 export const COLOR_NAMES = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
@@ -28,7 +31,7 @@ export function groupLabel(g) {
   return { M: "Multicolour (3+)", C: "Colourless", L: "Lands" }[g];
 }
 
-export const SORT_MODES = { COLOR: "Colour (each colour on new pages)", SET: "Set and number", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+export const SORT_MODES = { COLOR: "Colour", SET: "Set and number", NAME: "Name", COST: "Cost, low first", VALUE: "Price, high first", MANUAL: "My own order" };
 
 /** Slot ids: "set:number" for a normal card, "set:number:f" for foil, "set:number:e" for etched. */
 export function slotId(key, finish = "n") { return finish === "n" ? key : `${key}:${finish}`; }
@@ -45,9 +48,9 @@ export class MtgDb {
     this.formats = cardsJson.formats;
     setFormats(this.formats);
     this.cards = cardsJson.cards.map((a, i) => {
-      const [name, cost, mv, type, text, colors, ci, legal, gc, keys, img, def] = a;
+      const [name, cost, mv, type, text, colors, ci, legal, gc, keys, img, def, rar = ""] = a;
       const front = type.split(" // ")[0];
-      return { i, name, cost, mv, type, text, colors, ci, legal, gc: !!gc, keys, img, def, lname: name.toLowerCase(), ltype: type.toLowerCase(), ltext: text.toLowerCase(), land: /\bLand\b/.test(front) };
+      return { i, name, cost, mv, type, text, colors, ci, legal, gc: !!gc, keys, img, def, rar, lname: name.toLowerCase(), ltype: type.toLowerCase(), ltext: text.toLowerCase(), land: /\bLand\b/.test(front) };
     });
     // real cards first; joke and playtest cards (legal nowhere) at the end; leading quotes and blanks don't count
     const sortName = (c) => c.name.replace(/^[^A-Za-z0-9]+/, "");
@@ -134,13 +137,14 @@ export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
   const info = (s) => {
     const p = parseSlot(s.id), c = db.cardOf(p.key);
-    return { s, p, c, g: GROUPS.indexOf(colorGroup(c)), so: db.set.get(p.set)?.order || 0, v: (() => { const [e, u] = db.price(s.id); return (db.priceSrc === "tcg" ? u ?? e : e ?? u) ?? -1; })() };
+    return { s, p, c, g: GROUPS.indexOf(colorGroup(c)), so: db.set.get(p.set)?.order || 0, v: slotValue(db, s.id) };
   };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || FIN_RANK[a.p.finish] - FIN_RANK[b.p.finish] || b.so - a.so || cmpNum(a.p.num, b.p.num);
   const cmp = {
     COLOR: (a, b) => a.g - b.g || (a.c?.mv ?? 99) - (b.c?.mv ?? 99) || together(a, b),
     SET: (a, b) => a.so - b.so || cmpNum(a.p.num, b.p.num) || FIN_RANK[a.p.finish] - FIN_RANK[b.p.finish],
     NAME: together,
+    COST: (a, b) => !!a.c?.land - !!b.c?.land || (a.c?.mv ?? 99) - (b.c?.mv ?? 99) || together(a, b), // lands after the spells
     VALUE: (a, b) => b.v - a.v || together(a, b),
   }[mode] || ((a, b) => a.s.pos - b.s.pos);
   return slots.map(info).sort(cmp).map((x, i) => ({ ...x.s, pos: i }));
@@ -194,11 +198,29 @@ export function colorsExactly(c, picked) {
   if (picked.includes("M") && !want.length) return cs.length >= 2; // older "Multi" choice
   return cs.length === want.length && want.every((k) => cs.includes(k));
 }
+/** A card's printings with their set, number and rarity (one letter; the rarity needs the letters in cards.json). */
+export const printsOf = (c) => c.keys.map((key, i) => { const at = key.indexOf(":"); return { key, set: key.slice(0, at), num: key.slice(at + 1), rarity: c.rar[i] || "" }; });
+/** One printing in the same shape, for a binder's slot. */
+export function printOf(c, id) { const { key, set, num } = parseSlot(id); return { key, set, num, rarity: c?.rar[c.keys.indexOf(key)] || "" }; }
+/** What the filter menus go by, for a card and for one printing (controls.js). */
+export const FITS = {
+  card: { type: (c, v) => c.ltype.includes(v.toLowerCase()), format: (c, v) => (v === "commander-cmd" ? isCommander(c) && legalAt(c, "commander") : legalAt(c, v)) },
+  print: { set: (p, v) => p.set === v, rarity: (p, v) => p.rarity === v },
+};
+/** Sets by year, newest first. The rarity menu waits for card data that has the letters. */
+export function filterMenus(db) {
+  const years = [];
+  for (const s of db.sets) { const y = (s.date || "").slice(0, 4) || "No date", last = years.at(-1); if (last?.label === y) last.opts.push([s.code, s.name]); else years.push({ label: y, opts: [[s.code, s.name]] }); }
+  return [
+    { k: "set", label: "Set", all: "All sets", groups: years },
+    { k: "type", label: "Type", all: "All types", opts: TYPES.map((t) => [t, t]) },
+    ...(db.cards.some((c) => c.rar) ? [{ k: "rarity", label: "Rarity", all: "All rarities", opts: ["c", "u", "r", "m", "s", "b"].map((k) => [k, RARITY[k]]) }] : []),
+    { k: "format", label: "Format", all: "Any format", opts: [["commander-cmd", "Can be a commander"], ...db.formats.map((k) => [k, `Legal in ${FORMAT_NAMES[k] || k}`])] },
+  ];
+}
 /** Card browser filters. f: {q, in (the field searched: "", name, text or type), colors:Set, type, format, owned}; colors: W U B R G, C (colourless), M (multicolour). */
 export function cardMatches(c, f, owned) {
-  if (f.format === "commander-cmd") { if (!isCommander(c) || !legalAt(c, "commander")) return false; }
-  else if (f.format && !legalAt(c, f.format)) return false;
-  if (f.type && !c.ltype.includes(f.type.toLowerCase())) return false;
+  if (!menusFit(FITS, f, c, () => printsOf(c))) return false;
   if (f.colors?.size && !colorsExactly(c, [...f.colors])) return false;
   if (f.owned && !owned.get(c.i)) return false;
   if (f.q) {

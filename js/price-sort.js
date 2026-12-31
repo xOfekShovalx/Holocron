@@ -43,9 +43,17 @@ export function anyFilter(f) {
 }
 
 const ORDERS = [["", "Sort: default"], ["high", "Price: high to low"], ["low", "Price: low to high"]];
-/** The row above "Owned only": the Sort menu (gone while prices are off) and, with any filter set, "Clear filters". */
+/** The Cards screen's Sort menu (gone while prices are off: every order but the default goes by price) and, with any filter set,
+ * "Clear filters". */
 export function sortRow(f, src) {
-  const any = anyFilter(f);
-  if (src === "off" && !any) return "";
-  return `<div class="row mt6 sortrow">${src === "off" ? `<span class="grow"></span>` : `<select data-change="cardsSort" aria-label="Sort cards">${ORDERS.map(([k, n]) => `<option value="${k}" ${(f.sort || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>`}${any ? `<button class="txt" data-act="cardsClear">Clear filters</button>` : ""}</div>`;
+  return {
+    sort: src === "off" ? `<span class="grow"></span>` : `<select data-change="cardsSort" aria-label="Sort cards">${ORDERS.map(([k, n]) => `<option value="${k}" ${(f.sort || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>`,
+    clear: anyFilter(f) ? `<button class="txt" data-act="cardsClear">Clear filters</button>` : "",
+  };
+}
+
+/** One copy's price for a binder in price order: the chosen source's (db.priceSrc, set by the app), else the other one's; no price: -1, last. */
+export function slotValue(db, id) {
+  const [e, u] = db.price(id);
+  return (db.priceSrc === "tcg" ? u ?? e : e ?? u) ?? -1;
 }

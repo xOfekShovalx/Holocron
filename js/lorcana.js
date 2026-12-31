@@ -1,7 +1,8 @@
 // The Collector: the Disney Lorcana TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Lorcana-specific lives here and in lorcana-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { listByPrice, sortRow, versionTile } from "./price-sort.js";
+import { listByPrice, versionTile } from "./price-sort.js";
+import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { deckHead, tiles } from "./style-a.js";
@@ -11,6 +12,7 @@ import {
   LorcanaDb, COLOURS, COLOUR_ORDER, inkMark, symbols, legalIn, legalLine, RARITY_NAMES, SORT_MODES, group, colourHit, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeLorcana, decodeLorcana, checkLorcana, importLorcanaCollection,
   DECK_MIN, COPIES, FORMATS, formatOf, copyLimit, deckInks, fitsInks, copiesIn, kindOf, deckCounts, deckIssues, deckNeeds, deckFace, deckText, importLorcanaDeck,
+  FITS, filterMenus,
 } from "./lorcana-logic.js";
 import { LORCANA_STARTERS } from "./lorcana-starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
@@ -20,9 +22,9 @@ export const FAN_NOTICE = "The Collector uses trademarks and/or copyrights assoc
 const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg>`;
 
 export function install(x) {
-  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", owned: false, sort: "", limit: 60 });
+  const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", format: "", owned: false, sort: "", limit: 60 });
   const C = (S.lc = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of ink marks. One picked shows that ink's own cards; two show the pair's dual-ink cards. */
@@ -36,7 +38,7 @@ export function install(x) {
     C.loading = true;
     try {
       const [cards, prices] = await Promise.all([fetchJson("lorcana/cards.json"), fetchJson("lorcana/prices.json").catch(() => null)]);
-      C.db = new LorcanaDb(cards, prices);
+      C.db = new LorcanaDb(cards, prices); C.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { C.err = "Couldn't load the Lorcana card data. Check your connection and try again. (" + e.message + ")"; C.loading = false; render(); if (S.modal?.kind === "lcWelcome") renderModal(); return; }
     C.user = await loadUser().catch((e) => { C.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     C.user = resortAll(C.user);
@@ -79,12 +81,14 @@ export function install(x) {
   async function refreshDb() {
     if (!C.db) return !C.loading;
     const [cards, prices] = await Promise.all([fetchJson("lorcana/cards.json"), fetchJson("lorcana/prices.json").catch(() => null)]);
-    C.db = new LorcanaDb(cards, prices);
+    C.db = new LorcanaDb(cards, prices); C.db.priceSrc = S.prefs.priceSrc;
     return true;
   }
   /** Try again after the cards didn't load: main() starts the download again. */
   function retry() { C.err = null; render(); }
   function reload(text) { if (C.db) { C.user = resortAll(decodeLorcana(text)); render(); } else C.user = null; }
+  /** The price source changed: binders in price order follow it (the new order is saved with the next change). */
+  function priceChanged() { if (C.db) { C.db.priceSrc = S.prefs.priceSrc; if (C.user) C.user = resortAll(C.user); } }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, C.db) })) });
   const target = () => C.user.binders.find((b) => b.id === S.prefs.lctarget) || C.user.binders.find((b) => !b.trade) || C.user.binders[0] || null;
   function ensureBinder() {
@@ -131,11 +135,15 @@ export function install(x) {
 
   // ---------------------------------------------------------- cards tab
 
+  const menus = () => filterMenus(C.db);
+  /** With a set or rarity picked: the card's first printing that fits, to show in place of its usual picture. */
+  const pickedPrint = (c, f) => (!f.set && !f.rarity ? "" : C.db.printingKeys(c).find((k) => menusFit({ card: {}, print: FITS.print }, f, c, [C.db.printing(k)])) || "");
+
   function tabCards() {
     const f = C.cards, own = ownedByCard(C.user, C.db);
     let list = C.db.cards.filter((c) => cardMatches(c, f, own, C.db));
     // while filtering: cheapest first; a search keeps its name ranking first
-    const byCost = !!(f.cols.length || f.type || f.rarity || f.set || f.owned), costKey = (c) => c.cost ?? 99;
+    const byCost = !!(f.cols.length || f.type || f.rarity || f.set || f.format || f.owned), costKey = (c) => c.cost ?? 99;
     const q = f.q.trim().toLowerCase();
     if (q || byCost) {
       const rank = (c) => !q ? 0 : (c.lname === q || c.number.toLowerCase() === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
@@ -144,28 +152,40 @@ export function install(x) {
     // a price order from the Sort menu goes over all of the above, and lists every version of these cards
     const hit = new Set(list), have = ownedMap(C.user);
     const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: C.db, all: () => C.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: C.db.price(pr.key) }))),
-      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && (!f.set || pr.set === f.set) && (!f.rarity || pr.rarity === f.rarity) });
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && menusFit({ card: {}, print: FITS.print }, f, c, [pr]) });
     const verTile = ({ c, k, pr }) => versionTile({ act: "lcOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || RARITY_NAMES[pr.rarity] || pr.rarity, pr.foil ? "Foil" : "", pr.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(C.user, "lcWelcome")}<div class="filters">
-        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="lcCardsQ" autocomplete="off">${searchInMenu(f.in, "lcIn")}</div>
-        ${colourFilter(f.cols, "lcCol", "mt6")}
-        <div class="row mt6">
-          <select data-change="lcType" aria-label="Type"><option value="">All types</option>${C.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-          <select data-change="lcRarity" aria-label="Rarity"><option value="">All rarities</option>${C.db.rarities.map((k) => `<option value="${esc(k)}" ${f.rarity === k ? "selected" : ""}>${esc(RARITY_NAMES[k] || k)}</option>`).join("")}</select>
-        </div>
-        <div class="row mt6"><select data-change="lcSet" aria-label="Set"><option value="">All sets</option>${C.db.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
-        ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="lcOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
-      </div>
+    return `${x.startPanel(C.user, "lcWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "lcCol", "mt6"), ownedAct: "lcOwned",
+        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="lcCardsQ" autocomplete="off">${searchInMenu(f.in, "lcIn")}`,
+        count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
-        const n = own.get(c.i);
-        return `<div class="tile" data-act="lcOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        const n = own.get(c.i), k = pickedPrint(c, f);
+        return `<div class="tile" ${k ? `data-act="lcOpenSlot" data-id="${esc(k)}"` : `data-act="lcOpen" data-c="${c.i}"`}><div class="rel">${k ? slotImg(k) : cardImg(c)}${badge(k || c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="lcMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
+
+  /** What the binder's "+ Add cards" dialog lists for a search (app.js). */
+  /** What a deck still needs, for the "Add missing cards" dialog the games share. */
+  const missing = (id) => ({ user: C.user, target, need: deckNeeds(C.user.decks.find((d) => d.id === id), C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing).map((y) => ({ key: y.key, n: y.missing, name: y.c.name, line: y.c.number || "" })) });
+  async function addMissing(id, bid) {
+    const need = missing(id).need, own = ensureBinder(), b = C.user.binders.find((y) => y.id === bid) || own;
+    let user = C.user;
+    for (const y of need) user = addToBinder(user, b.id, y.key, y.n, C.db);
+    await commit(user, "add deck to collection");
+    return b;
+  }
+  const adding = () => ({
+    hint: "Search name, number or type",
+    rows: (text) => {
+      const q = text.trim().toLowerCase(), own = ownedByCard(C.user, C.db);
+      return findCards(C.db.cards, q, { num: (c) => c.number.toLowerCase() === q, fits: (c) => c.ltype.includes(q) || c.lnum.includes(q) }).map((c) => {
+        return { act: "lcOpen", attrs: `data-c="${c.i}"`, name: esc(c.name) + dots(c), line: [c.number, kindOf(c)].filter(Boolean).join(" · "), own: own.get(c.i) || 0 };
+      });
+    },
+  });
 
   // ---------------------------------------------------------- card detail
 
@@ -251,20 +271,19 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="lcBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      <div class="row wrap my8 bctl"><select data-change="lcBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, number or type" value="${esc(S.view.q || "")}" data-input="lcBinderQ" autocomplete="off">
-        ${priceSwitch()}</div>
-      ${colourFilter(cols, "lcBinderCol")}`;
+      ${binderControls({ p: "lc", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(cols, "lcBinderCol"),
+        menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: C.db.cardOf(s.id), print: C.db.printing(s.id) })).filter((y) => y.card), S.view.f, C.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
-    if (q || cols.length) {
-      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = C.db.cardOf(s.id); return c && colourHit(c, cols) && (!q || c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q)); });
+    if (q || cols.length || menusOn(S.view.f)) {
+      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = C.db.cardOf(s.id); return c && menusFit(FITS, S.view.f, c, [C.db.printing(s.id)], C.db) && colourHit(c, cols) && (!q || c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q)); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = C.db.cardOf(s.id);
         return `<div class="tile" data-act="lcOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dots(c)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
-    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
-    html += `<div class="pager" id="pager">`;
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Tap + Add cards at the top to fill it.</p>`;
+    html += `${x.dragTip()}<div class="pager" id="pager">`;
     for (let p = 0; p < pages; p++) {
       const pc = cells.slice(p * 9, p * 9 + 9);
       const first = pc.find(Boolean);
@@ -347,7 +366,7 @@ export function install(x) {
       <div class="row wrap mt6"><span class="muted">${esc(f)}</span><span class="grow">${inks.map((k) => `<span class="cyram">${inkMark(k)} ${COLOURS[k]}</span>`).join("")}</span></div>
       <div class="row wrap mt8"><b class="${cnt.total >= DECK_MIN ? "ok" : "warn"}">Deck ${plural(cnt.total, "card")}</b><span class="muted">of at least ${DECK_MIN}</span></div>
       ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "lcShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
-      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="lcAddDeckToBinder">+ Add to collection</button></div>
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="addMissing">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(f)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)} · Inkable ${cnt.inkable}</p>
       <div class="muted">Cost curve</div>
@@ -622,7 +641,8 @@ export function install(x) {
       await commit({ ...C.user, decks: [d, ...C.user.decks] }, "import deck");
       S.view = { type: "deck", id: d.id }; render();
     },
-    lcDeckFormat: () => { closeMenu(); editDeck(S.view.id, (d) => ({ ...d, format: formatOf(d) === "core" ? "infinity" : "core" })); },
+    lcDeckFormat: (el) => formatMenu(el, "lcDeckMenu", Object.entries(FORMATS).map(([k, v]) => [(formatOf(deck()) === k ? "✓ " : "") + v, "lcSetFormat", `data-f="${k}"`])),
+    lcSetFormat: (el) => { closeMenu(); if (FORMATS[el.dataset.f]) editDeck(S.view.id, (d) => ({ ...d, format: el.dataset.f })); },
     lcOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     lcOpenDeckCard: (el) => { const k = el.dataset.k, c = C.db.cardOf(k); if (!c) return; S.modal = { kind: "lcDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
     lcShopDeck: (el) => { const id = Number(el.dataset.id); C.shop.has(id) ? C.shop.delete(id) : C.shop.add(id); render(); },
@@ -656,16 +676,7 @@ export function install(x) {
       const d = C.user.decks.find((y) => y.id === S.modal.deckId);
       copy(deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
-    lcAddDeckToBinder: async () => {
-      const d = deck(), need = deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing);
-      if (!need.length) { toast("You already own every card in this deck"); return; }
-      const b = ensureBinder();
-      let user = C.user;
-      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, C.db);
-      await commit(user, "add deck to collection");
-      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
-    },
-    lcDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list", "lcDeckCopy"], ["Download ›", "lcDeckDlMenu"], ["Save for offline", "lcDeckOffline"], [formatOf(deck()) === "core" ? "Change to Infinity" : "Change to Core", "lcDeckFormat"], ["Rename", "lcDeckRename"], ["Delete deck", "lcDeckDelete"]]),
+    lcDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "lcDeckFormat", 'data-from="menu"'], ["Copy deck list", "lcDeckCopy"], ["Download ›", "lcDeckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "lcDeckOffline"], ["Rename", "lcDeckRename"], ["Delete deck", "lcDeckDelete"]]),
     lcDeckCopy: () => { closeMenu(); copy(deckText(deck(), C.db), "Deck list copied"); },
     lcDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, C.db) + "\n", "text/plain"); },
     lcDeckOffline: () => { closeMenu(); const d = deck(); offline.open(lcSpec(`lorcana:deck:${d.id}`, d.name, Object.keys(d.cards))); },
@@ -751,10 +762,7 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    lcType: (v) => { C.cards.type = v; C.cards.limit = 60; render(); },
     lcIn: (v) => { C.cards.in = v; C.cards.limit = 60; render(); },
-    lcRarity: (v) => { C.cards.rarity = v; C.cards.limit = 60; render(); },
-    lcSet: (v) => { C.cards.set = v; C.cards.limit = 60; render(); },
     lcDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.lctarget = Number(v); renderModal(); },
     lcBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     lcBackupFile: async (_v, el) => {
@@ -794,5 +802,5 @@ export function install(x) {
   }
   const resetFilters = () => { C.cards = newCards(); };
   const clearCards = () => { C.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => C.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, clearCards, cards: () => C.cards, grading, adding, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

@@ -23,22 +23,22 @@ test("only the picked source counts, and a price of 0 is a price", () => {
 test("prices off, the default order or an unknown one: the list stays as it was", () => {
   for (const [sort, src] of [["high", "off"], ["", "cm"], [undefined, "cm"], ["x", "tcg"]]) assert.deepEqual(run(sort, src), ["abcdefg", false]);
   assert.equal(priceOrder({ sort: "low" }, "off"), null);
-  assert.equal(sortRow({ q: "", sort: "high", limit: 60 }, "off"), "");
+  assert.ok(!sortRow({ q: "", sort: "high", limit: 60 }, "off").sort.includes("<select"));
 });
 
 test("Clear filters shows with any filter, but not for an order alone", () => {
   const none = { q: "", cols: [], colors: new Set(), owned: false, sort: "", limit: 180 };
   assert.ok(!anyFilter(none) && !anyFilter({ ...none, sort: "high" }));
   for (const x of [{ q: "a" }, { cols: ["R"] }, { colors: new Set("R") }, { owned: true }, { in: "name" }]) assert.ok(anyFilter({ ...none, ...x }));
-  assert.ok(!sortRow({ ...none, sort: "high" }, "cm").includes("cardsClear"));
-  const html = sortRow({ ...none, q: "a", sort: "low" }, "tcg");
+  assert.equal(sortRow({ ...none, sort: "high" }, "cm").clear, "");
+  const { sort, clear } = sortRow({ ...none, q: "a", sort: "low" }, "tcg"), html = sort + clear;
   assert.ok(html.includes("cardsClear") && html.includes('value="low" selected') && !html.includes("style="));
 });
 
 test("every game's Cards screen has the Sort menu, and starts in the default order", () => {
   for (const g of ["app", "mtg", "fab", "sorcery", "onepiece", "pokemon", "cyberpunk", "lorcana"]) {
     const s = readFileSync(new URL(`../js/${g}.js`, import.meta.url), "utf8");
-    assert.ok(s.includes("${sortRow(f, S.prefs.priceSrc)}") && s.includes("listByPrice(list, f, S.prefs.priceSrc") && s.includes("shown.map(verTile)".replace("shown", g === "app" ? "shownList" : "shown")) && s.includes('sort: ""'), g);
+    assert.ok(s.includes("${cardsControls({ f, src: S.prefs.priceSrc") && s.includes("listByPrice(list, f, S.prefs.priceSrc") && s.includes("shown.map(verTile)".replace("shown", g === "app" ? "shownList" : "shown")) && s.includes('sort: ""'), g);
     if (g !== "app") assert.ok(s.includes("clearCards, cards: () =>"), g);
   }
 });

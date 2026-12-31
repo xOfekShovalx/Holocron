@@ -1,7 +1,8 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { listByPrice, priceOrder, sortRow, versionTile } from "./price-sort.js";
+import { listByPrice, priceOrder, versionTile } from "./price-sort.js";
+import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { deckHead, tiles } from "./style-a.js";
@@ -12,20 +13,20 @@ import {
   sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder, cardMatches, colorsExactly, isCommander, encodeMtg, decodeMtg, checkMtg, importMtgCollection,
   shopNeeds, commanderIssues, canPair, wantsPartner, deckSize, deckIdentity, deckNeedsMtg, mainType, DECK_GROUPS, deckText, importMtgDeck, copiesAllowed,
   MTG_FORMATS, mtgFormat, isSixty, copiesFor, copies60, deckIssuesMtg,
+  FITS, filterMenus, printsOf, printOf,
 } from "./mtg-logic.js";
 import { MTG_STARTERS } from "./mtg-starters.js";
 import { parseCsv, moveSlot, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
-const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land", "Battle", "Legendary"];
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
 
 export function install(x) {
-  const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, offline, importModal, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson } = x;
   /** One row of W U B R G C circles; pick several to find multicolour cards (the card's colours must be exactly the ones picked). */
   const colourFilter = (on, act, cls = "my6") => `<div class="manas ${cls}" role="group" aria-label="Colours">${[["W", "White"], ["U", "Blue"], ["B", "Black"], ["R", "Red"], ["G", "Green"], ["C", "Colourless"]].map(([k, n]) => `<button class="mcol m${k} ${on.includes(k) ? "on" : ""}" data-act="${act}" data-k="${k}" title="${n}" aria-label="${n}" aria-pressed="${on.includes(k)}"><img src="mana/${k}.svg" alt=""><span class="mk">${k}</span></button>`).join("")}</div>`;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", colors: new Set(), type: "", format: "", owned: false, sort: "", limit: 60 });
+  const newCards = () => ({ q: "", colors: new Set(), set: "", type: "", rarity: "", format: "", owned: false, sort: "", limit: 60 });
   const M = (S.m = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   // ---------------------------------------------------------- data
@@ -94,6 +95,8 @@ export function install(x) {
   /** Try again after the cards didn't load: main() starts the download again. */
   function retry() { M.err = null; render(); }
   function reload(text) { if (M.db) { M.user = resortAll(decodeMtg(text)); render(); } else M.user = null; }
+  /** The price source changed: binders in price order follow it (the new order is saved with the next change). */
+  function priceChanged() { if (M.db) { M.db.priceSrc = S.prefs.priceSrc; if (M.user) M.user = resortAll(M.user); } }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, M.db) })) });
 
   /** Loads set files for these slot ids in the background, then redraws. Returns true when all are ready. */
@@ -176,11 +179,19 @@ export function install(x) {
     return false;
   }
 
+  const menus = () => filterMenus(M.db);
+  /** With a set or rarity picked: the card's newest printing that fits, to show in place of its usual picture. */
+  function pickedPrint(c, f) {
+    if (!f.set && !f.rarity) return "";
+    const fit = new Set(printsOf(c).filter((p) => menusFit({ card: {}, print: FITS.print }, f, c, [p])).map((p) => p.key));
+    return M.db.printingKeys(c).find((k) => fit.has(k)) || "";
+  }
+
   function tabCards() {
     const f = M.cards, own = ownedByCard(M.user, M.db);
     let list = M.db.byName.filter((c) => cardMatches(c, f, own));
     // while filtering: cheapest first (lands after spells), like the Star Wars Cards tab; a search keeps its name ranking first
-    const byCost = !!(f.colors.size || f.type || f.format || f.owned), costKey = (c) => [c.land ? 1 : 0, c.mv ?? 99];
+    const byCost = !!(f.colors.size || f.set || f.type || f.rarity || f.format || f.owned), costKey = (c) => [c.land ? 1 : 0, c.mv ?? 99];
     const q = f.q.trim().toLowerCase();
     if (q || byCost) {
       // exact name first, then names starting with it, then names containing it, then type and rules text
@@ -191,34 +202,39 @@ export function install(x) {
     // a price order from the Sort menu goes over all of the above, and lists every version of these cards, once every price is here
     const hit = new Set(list), have = ownedMap(M.user);
     const byPrice = priced === true ? listByPrice(list, f, S.prefs.priceSrc, { db: M.db, token: M.db.verPrices, all: () => M.db.allVersions(),
-      keep: ({ c, k }) => hit.has(c) && (!f.owned || have[k]) }) : { on: false, list };
+      keep: ({ c, k }) => hit.has(c) && (!f.owned || have[k]) && (!f.set && !f.rarity || menusFit({ card: {}, print: FITS.print }, f, c, [printOf(c, k)])) }) : { on: false, list };
     // which look it is comes with the set file; the finish, set and number are known before
     const verTile = ({ c, k, p }) => { const s = parseSlot(k); return versionTile({ act: "mOpenSlot", id: k, pic: slotImg(k), badge: priceBadge(priceTag(...p)), name: c.name, own: have[k],
       line: [s.finish !== "n" ? FINISH_NAMES[s.finish] : "", M.db.printing(s.key)?.version, `${s.set.toUpperCase()} ${s.num}`, M.db.set.get(s.set)?.name] }); };
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     // pictures of versions, and prices, are in the set files
-    if (byPrice.on) need(shown.map((v) => v.k)); else if (S.prefs.prices) need(shown.map((c) => c.def || c.keys[0]));
-    return `${x.startPanel(M.user, "mWelcome")}<div class="filters">
-        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or set 123"))}" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">${searchInMenu(f.in, "mIn")}</div>
-        ${colourFilter([...f.colors], "mColor", "mt6")}
-        <div class="row mt6">
-          <select data-change="mType" aria-label="Type"><option value="">All types</option>${TYPES.map((t) => `<option ${f.type === t ? "selected" : ""}>${t}</option>`).join("")}</select>
-          <select data-change="mFormat" aria-label="Format"><option value="">Any format</option>
-            <option value="commander-cmd" ${f.format === "commander-cmd" ? "selected" : ""}>Can be a commander</option>
-            ${M.db.formats.map((k) => `<option value="${k}" ${f.format === k ? "selected" : ""}>Legal in ${esc(FORMAT_NAMES[k] || k)}</option>`).join("")}</select>
-        </div>
-        ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="mOwned">Owned only</button><span class="muted grow">${!priced ? "Loading prices…" : priced === "failed" ? "Prices couldn't load" : plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
-        ${priced === "failed" ? `<p class="small muted m4">Check your connection, then choose "Sort: default" and the price order again.</p>` : ""}
-      </div>
+    if (byPrice.on) need(shown.map((v) => v.k)); else if (S.prefs.prices || f.set || f.rarity) need(shown.map((c) => pickedPrint(c, f) || c.def || c.keys[0]));
+    return `${x.startPanel(M.user, "mWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter([...f.colors], "mColor", "mt6"), ownedAct: "mOwned",
+        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or set 123"))}" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">${searchInMenu(f.in, "mIn")}`,
+        count: `${!priced ? "Loading prices…" : priced === "failed" ? "Prices couldn't load" : plural(list.length, byPrice.on ? "version" : "card")}`, note: `
+        ${priced === "failed" ? `<p class="small muted m4">Check your connection, then choose "Sort: default" and the price order again.</p>` : ""}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
         const n = own.get(c.i);
-        return `<div class="tile" data-act="mOpen" data-c="${c.i}"><div class="rel">${img(c.img, c.name)}${S.prefs.prices ? priceBadge(priceTag(...M.db.price(c.def || c.keys[0]))) : ""}</div><div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        const k = pickedPrint(c, f);
+        return `<div class="tile" ${k ? `data-act="mOpenSlot" data-id="${esc(k)}"` : `data-act="mOpen" data-c="${c.i}"`}><div class="rel">${k ? img(M.db.printing(k)?.img, c.name) : img(c.img, c.name)}${S.prefs.prices ? priceBadge(priceTag(...M.db.price(k || c.def || c.keys[0]))) : ""}</div><div class="nm">${esc(c.name)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="mMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
+
+  /** What the binder's "+ Add cards" dialog lists for a search (app.js). */
+  const adding = () => ({
+    hint: "Search name, type or set 123",
+    more: `<button class="btn sec" data-act="mQuick">By set and number</button>`,
+    rows: (text) => {
+      const q = text.trim().toLowerCase(), own = ownedByCard(M.user, M.db);
+      return findCards(M.db.byName, q, { num: (c) => c.keys.some((k) => k.replace(":", " ") === q), fits: (c) => c.ltype.includes(q) }).map((c) => {
+        const k = q ? ((c) => c.keys.find((k) => k.replace(":", " ") === q))(c) : "";
+        return { act: k ? "mOpenSlot" : "mOpen", attrs: k ? `data-id="${esc(k)}"` : `data-c="${c.i}"`, name: esc(c.name), line: [c.type].filter(Boolean).join(" · "), own: own.get(c.i) || 0 };
+      });
+    },
+  });
 
   // ---------------------------------------------------------- card detail
 
@@ -325,22 +341,21 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ${totalText(eur, usd)}</div></div>
         <button class="icon" data-act="mBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart("mtg", b.id)}
-      <div class="row wrap my8 bctl"><select data-change="mBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, v]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, type or set 123" value="${esc(S.view.q || "")}" data-input="mBinderQ" autocomplete="off">
-        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mQuick">+ Add cards</button></div>
-      ${colourFilter(S.view.cols || [], "mBinderCol")}`;
+      ${binderControls({ p: "m", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(S.view.cols || [], "mBinderCol"),
+        menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: M.db.cardOf(s.id), print: printOf(M.db.cardOf(s.id), s.id) })).filter((y) => y.card), S.view.f, M.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase(), cols = S.view.cols || [];
     // text search and colour circles together; picking several colours finds cards that have all of them
     const colOk = (c) => !cols.length || colorsExactly(c, cols);
-    if (q || cols.length) {
-      const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && colOk(c) && (!q || c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
+    if (q || cols.length || menusOn(S.view.f)) {
+      const hits = [...b.slots].sort((x, y) => x.pos - y.pos).filter((s) => { const c = M.db.cardOf(s.id); const p = parseSlot(s.id); return c && menusFit(FITS, S.view.f, c, [printOf(c, s.id)], M.db) && colOk(c) && (!q || c.lname.includes(q) || c.ltype.includes(q) || `${p.set} ${p.num}` === q || p.set === q); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = M.db.cardOf(s.id);
         return `<div class="tile" data-act="mOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${slotBadge(s.id)}</div><div class="nm">${esc(c.name)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
-    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Use + Add at the top (set and collector number), or open a card in Cards and tap +.</p>`;
-    html += `<div class="pager" id="pager">`;
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Tap + Add cards at the top to fill it.</p>`;
+    html += `${x.dragTip()}<div class="pager" id="pager">`;
     for (let p = 0; p < pages; p++) {
       const pc = cells.slice(p * 9, p * 9 + 9);
       const first = pc.find(Boolean);
@@ -369,16 +384,17 @@ export function install(x) {
     // search and filters, as on the Star Wars deck list
     const f = M.dq ||= { q: "", tags: new Set(), status: null, filters: false };
     const tagsOf = (d) => deckIdentity(d, M.db), missOf = (d) => deckNeedsMtg(d, M.db, own).reduce((a, x) => a + x.missing, 0), q = f.q.trim().toLowerCase();
-    const filtering = !!(q || f.tags.size || f.status);
+    const filtering = !!(q || f.tags.size || f.status || f.fmt);
     const shown = M.user.decks.filter((d) => {
       if (q && ![d.name, ...d.commanders.map((k) => M.db.cardOf(k)?.name)].some((n) => n && n.toLowerCase().includes(q))) return false;
       if (f.tags.size) { const t = tagsOf(d); if ([...f.tags].some((k) => !t.has(k))) return false; }
+      if (f.fmt && mtgFormat(d) !== f.fmt) return false;
       if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
       return true;
     });
     const allTags = ["W", "U", "B", "R", "G"];
-    const search = M.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and commanders" value="${esc(f.q)}" data-input="mDecksQ" autocomplete="off"><button class="txt" data-act="mDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="mDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="mDeckTag" data-k="${esc(k)}">${esc(({ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" })[k])}</button>`).join("")}</div>` : ""}
+    const search = M.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and commanders" value="${esc(f.q)}" data-input="mDecksQ" autocomplete="off"><button class="txt" data-act="mDeckFilters">${f.tags.size || f.status || f.fmt ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="mDeckStatus" data-k="${k}">${v}</button>`).join("")}${formatChips(MTG_FORMATS, f)}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="mDeckTag" data-k="${esc(k)}">${esc(({ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" })[k])}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${M.user.decks.length} ${M.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const size = deckSize(d), issues = deckIssuesMtg(d, M.db).length, six = isSixty(d);
@@ -738,7 +754,7 @@ export function install(x) {
       await commit({ ...M.user, decks: [d, ...M.user.decks] });
       S.view = { type: "deck", id: d.id }; render();
     },
-    mDeckFormat: (el) => openMenu(el, Object.entries(MTG_FORMATS).map(([k, f]) => [(mtgFormat(deck()) === k ? "✓ " : "") + f.name, "mSetFormat", `data-f="${k}"`])),
+    mDeckFormat: (el) => formatMenu(el, "mDeckMenu", Object.entries(MTG_FORMATS).map(([k, f]) => [(mtgFormat(deck()) === k ? "✓ " : "") + f.name, "mSetFormat", `data-f="${k}"`])),
     mSetFormat: (el) => {
       closeMenu(); const f = el.dataset.f; if (!MTG_FORMATS[f]) return;
       // a commander moves into the main deck when the deck becomes a 60-card deck
@@ -849,7 +865,7 @@ export function install(x) {
     },
     mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards), ...Object.keys(d.side || {})])); },
     mBinderOffline: () => { closeMenu(); const b = binder(); offline.open(mtgSpec(`mtg:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
-    mDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Add deck to my collection", "mAddDeckOpen"], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download ›", "mDeckDlMenu"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
+    mDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "mDeckFormat", 'data-from="menu"'], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download ›", "mDeckDlMenu"], ["Add missing cards to collection", "mAddDeckOpen"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
     mDeckCopy: () => { closeMenu(); copy(deckText(deck(), M.db), "Deck list copied"); },
     mDeckDownload: () => {
       closeMenu(); const d = deck();
@@ -1017,9 +1033,7 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       readImport(await f.text(), f.name);
     },
-    mType: (v) => { M.cards.type = v; M.cards.limit = 60; render(); },
     mIn: (v) => { M.cards.in = v; M.cards.limit = 60; render(); },
-    mFormat: (v) => { M.cards.format = v; M.cards.limit = 60; render(); },
     mDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.mtarget = Number(v); renderModal(); },
     mBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     mBackupFile: async (_v, el) => {
@@ -1061,5 +1075,5 @@ export function install(x) {
   }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
   const clearCards = () => { M.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => M.cards, grading, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, clearCards, cards: () => M.cards, grading, adding, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

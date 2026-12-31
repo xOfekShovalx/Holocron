@@ -1,7 +1,8 @@
 // The Collector: the Cyberpunk TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Cyberpunk-specific lives here and in cyberpunk-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { listByPrice, sortRow, versionTile } from "./price-sort.js";
+import { listByPrice, versionTile } from "./price-sort.js";
+import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { deckHead, tiles } from "./style-a.js";
@@ -11,6 +12,7 @@ import {
   CyberpunkDb, COLOURS, COLOUR_ORDER, ramChip, RARITY_NAMES, SORT_MODES, group, colourHit, noneText, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeCyberpunk, decodeCyberpunk, checkCyberpunk, importCyberpunkCollection,
   LEGENDS, DECK_MIN, DECK_MAX, COPIES, SIDE, FORMAT_NAME, sameLegend, legendsOf, ramLimits, fitsRam, copiesIn, deckCounts, sizeOk, deckIssues, deckNeeds, deckText, importCyberpunkDeck,
+  FITS, filterMenus,
 } from "./cyberpunk-logic.js";
 import { CYBERPUNK_STARTERS } from "./cyberpunk-starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
@@ -20,7 +22,7 @@ export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or e
 const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg>`;
 
 export function install(x) {
-  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
   const newCards = () => ({ q: "", cols: [], type: "", rarity: "", set: "", owned: false, sort: "", limit: 60 });
   const C = (S.cy = { db: null, user: null, err: null, loading: false, cards: newCards() });
@@ -36,7 +38,7 @@ export function install(x) {
     C.loading = true;
     try {
       const [cards, prices] = await Promise.all([fetchJson("cyberpunk/cards.json"), fetchJson("cyberpunk/prices.json").catch(() => null)]);
-      C.db = new CyberpunkDb(cards, prices);
+      C.db = new CyberpunkDb(cards, prices); C.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { C.err = "Couldn't load the Cyberpunk card data. Check your connection and try again. (" + e.message + ")"; C.loading = false; render(); if (S.modal?.kind === "cpWelcome") renderModal(); return; }
     C.user = await loadUser().catch((e) => { C.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     C.user = resortAll(C.user);
@@ -79,12 +81,14 @@ export function install(x) {
   async function refreshDb() {
     if (!C.db) return !C.loading;
     const [cards, prices] = await Promise.all([fetchJson("cyberpunk/cards.json"), fetchJson("cyberpunk/prices.json").catch(() => null)]);
-    C.db = new CyberpunkDb(cards, prices);
+    C.db = new CyberpunkDb(cards, prices); C.db.priceSrc = S.prefs.priceSrc;
     return true;
   }
   /** Try again after the cards didn't load: main() starts the download again. */
   function retry() { C.err = null; render(); }
   function reload(text) { if (C.db) { C.user = resortAll(decodeCyberpunk(text)); render(); } else C.user = null; }
+  /** The price source changed: binders in price order follow it (the new order is saved with the next change). */
+  function priceChanged() { if (C.db) { C.db.priceSrc = S.prefs.priceSrc; if (C.user) C.user = resortAll(C.user); } }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, C.db) })) });
   const target = () => C.user.binders.find((b) => b.id === S.prefs.cytarget) || C.user.binders.find((b) => !b.trade) || C.user.binders[0] || null;
   function ensureBinder() {
@@ -129,6 +133,10 @@ export function install(x) {
 
   // ---------------------------------------------------------- cards tab
 
+  const menus = () => filterMenus(C.db);
+  /** With a set or rarity picked: the card's first printing that fits, to show in place of its usual picture. */
+  const pickedPrint = (c, f) => (!f.set && !f.rarity ? "" : C.db.printingKeys(c).find((k) => menusFit({ card: {}, print: FITS.print }, f, c, [C.db.printing(k)])) || "");
+
   function tabCards() {
     const f = C.cards, own = ownedByCard(C.user, C.db);
     let list = C.db.cards.filter((c) => cardMatches(c, f, own, C.db));
@@ -142,29 +150,41 @@ export function install(x) {
     // a price order from the Sort menu goes over all of the above, and lists every version of these cards
     const hit = new Set(list), have = ownedMap(C.user);
     const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: C.db, all: () => C.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: C.db.price(pr.key) }))),
-      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && (!f.set || pr.set === f.set) && (!f.rarity || pr.rarity === f.rarity) });
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && menusFit({ card: {}, print: FITS.print }, f, c, [pr]) });
     const verTile = ({ c, k, pr }) => versionTile({ act: "cpOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || "Regular", pr.foil ? "Foil" : "", pr.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(C.user, "cpWelcome")}<div class="filters">
-        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="cpCardsQ" autocomplete="off">${searchInMenu(f.in, "cpIn")}</div>
-        ${colourFilter(f.cols, "cpCol", "mt6")}
-        <div class="row mt6">
-          <select data-change="cpType" aria-label="Type"><option value="">All types</option>${C.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-          <select data-change="cpRarity" aria-label="Rarity"><option value="">All rarities</option>${C.db.rarities.map((k) => `<option value="${esc(k)}" ${f.rarity === k ? "selected" : ""}>${esc(RARITY_NAMES[k] ? `${RARITY_NAMES[k]} (${k})` : k)}</option>`).join("")}</select>
-        </div>
-        <div class="row mt6"><select data-change="cpSet" aria-label="Set"><option value="">All sets</option>${C.db.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></div>
-        ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="cpOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
-      </div>
+    return `${x.startPanel(C.user, "cpWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "cpCol", "mt6"), ownedAct: "cpOwned",
+        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="cpCardsQ" autocomplete="off">${searchInMenu(f.in, "cpIn")}`,
+        count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
-        const n = own.get(c.i);
+        const n = own.get(c.i), k = pickedPrint(c, f);
         const first = byCost && !byPrice.on && i > 0 && !c.legend && shown[i - 1].legend; // the rest starts a fresh row after the Legends
-        return `<div class="tile ${first ? "gstart" : ""}" data-act="cpOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        return `<div class="tile ${first ? "gstart" : ""}" ${k ? `data-act="cpOpenSlot" data-id="${esc(k)}"` : `data-act="cpOpen" data-c="${c.i}"`}><div class="rel">${k ? slotImg(k) : cardImg(c)}${badge(k || c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       })).join("") || `<p class="muted">${noneText(f.cols, "No cards match.")}</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="cpMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
+
+  /** What the binder's "+ Add cards" dialog lists for a search (app.js). */
+  /** What a deck still needs, for the "Add missing cards" dialog the games share. */
+  const missing = (id) => ({ user: C.user, target, need: deckNeeds(C.user.decks.find((d) => d.id === id), C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing).map((y) => ({ key: y.key, n: y.missing, name: y.c.name, line: y.c.number || "" })) });
+  async function addMissing(id, bid) {
+    const need = missing(id).need, own = ensureBinder(), b = C.user.binders.find((y) => y.id === bid) || own;
+    let user = C.user;
+    for (const y of need) user = addToBinder(user, b.id, y.key, y.n, C.db);
+    await commit(user, "add deck to collection");
+    return b;
+  }
+  const adding = () => ({
+    hint: "Search name, number or type",
+    rows: (text) => {
+      const q = text.trim().toLowerCase(), own = ownedByCard(C.user, C.db);
+      return findCards(C.db.cards, q, { num: (c) => c.number.toLowerCase() === q, fits: (c) => c.ltype.includes(q) || c.lnum.includes(q) }).map((c) => {
+        return { act: "cpOpen", attrs: `data-c="${c.i}"`, name: esc(c.name) + dots(c), line: [c.number, c.type].filter(Boolean).join(" · "), own: own.get(c.i) || 0 };
+      });
+    },
+  });
 
   // ---------------------------------------------------------- card detail
 
@@ -253,20 +273,19 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="cpBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      <div class="row wrap my8 bctl"><select data-change="cpBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, number or type" value="${esc(S.view.q || "")}" data-input="cpBinderQ" autocomplete="off">
-        ${priceSwitch()}</div>
-      ${colourFilter(cols, "cpBinderCol")}`;
+      ${binderControls({ p: "cp", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: colourFilter(cols, "cpBinderCol"),
+        menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: C.db.cardOf(s.id), print: C.db.printing(s.id) })).filter((y) => y.card), S.view.f, C.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
-    if (q || cols.length) {
-      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = C.db.cardOf(s.id); return c && colourHit(c, cols) && (!q || c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q)); });
+    if (q || cols.length || menusOn(S.view.f)) {
+      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = C.db.cardOf(s.id); return c && menusFit(FITS, S.view.f, c, [C.db.printing(s.id)], C.db) && colourHit(c, cols) && (!q || c.lname.includes(q) || c.lnum.includes(q) || c.ltype.includes(q)); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = C.db.cardOf(s.id);
         return `<div class="tile" data-act="cpOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dots(c)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">${noneText(cols, "No cards in this binder match.")}</p>`}</div>`;
     }
-    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
-    html += `<div class="pager" id="pager">`;
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Tap + Add cards at the top to fill it.</p>`;
+    html += `${x.dragTip()}<div class="pager" id="pager">`;
     for (let p = 0; p < pages; p++) {
       const pc = cells.slice(p * 9, p * 9 + 9);
       const first = pc.find(Boolean);
@@ -349,7 +368,7 @@ export function install(x) {
       <div class="row wrap mt6"><span class="muted">${esc(FORMAT_NAME)}</span><span class="grow">${COLOUR_ORDER.filter((k) => limits[k]).map((k) => `<span class="cyram">${ramChip(k)} RAM ${limits[k]}</span>`).join("")}</span><button class="txt" data-act="cpPickLegends">${d.legends.length ? "Change Legends" : "Choose Legends"}</button></div>
       <div class="row wrap mt8"><b class="${sizeOk(cnt.total) ? "ok" : "warn"}">Deck ${plural(cnt.total, "card")}</b><span class="muted">of ${DECK_MIN} to ${DECK_MAX}</span><span class="grow"></span><span class="muted">Sideboard ${cnt.side} of ${SIDE}</span></div>
       ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "cpShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
-      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="cpAddDeckToBinder">+ Add to collection</button></div>
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="addMissing">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(FORMAT_NAME)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)} · Can be sold (€$) ${cnt.sell}</p>
       <div class="muted">Cost curve</div>
@@ -694,16 +713,7 @@ export function install(x) {
       const d = C.user.decks.find((y) => y.id === S.modal.deckId);
       copy(deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
-    cpAddDeckToBinder: async () => {
-      const d = deck(), need = deckNeeds(d, C.db, ownedByCard(C.user, C.db)).filter((y) => y.missing);
-      if (!need.length) { toast("You already own every card in this deck"); return; }
-      const b = ensureBinder();
-      let user = C.user;
-      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, C.db);
-      await commit(user, "add deck to collection");
-      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
-    },
-    cpDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list", "cpDeckCopy"], ["Download ›", "cpDeckDlMenu"], ["Save for offline", "cpDeckOffline"], ["Rename", "cpDeckRename"], ["Delete deck", "cpDeckDelete"]]),
+    cpDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list", "cpDeckCopy"], ["Download ›", "cpDeckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "cpDeckOffline"], ["Rename", "cpDeckRename"], ["Delete deck", "cpDeckDelete"]]),
     cpDeckCopy: () => { closeMenu(); copy(deckText(deck(), C.db), "Deck list copied"); },
     cpDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, C.db) + "\n", "text/plain"); },
     cpDeckOffline: () => { closeMenu(); const d = deck(); offline.open(cpSpec(`cyberpunk:deck:${d.id}`, d.name, [...d.legends, ...Object.keys(d.cards), ...Object.keys(d.side)])); },
@@ -788,10 +798,7 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    cpType: (v) => { C.cards.type = v; C.cards.limit = 60; render(); },
     cpIn: (v) => { C.cards.in = v; C.cards.limit = 60; render(); },
-    cpRarity: (v) => { C.cards.rarity = v; C.cards.limit = 60; render(); },
-    cpSet: (v) => { C.cards.set = v; C.cards.limit = 60; render(); },
     cpDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.cytarget = Number(v); renderModal(); },
     cpBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     cpBackupFile: async (_v, el) => {
@@ -831,5 +838,5 @@ export function install(x) {
   }
   const resetFilters = () => { C.cards = newCards(); C.dq = null; };
   const clearCards = () => { C.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => C.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.cpMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, clearCards, cards: () => C.cards, grading, adding, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.cpMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

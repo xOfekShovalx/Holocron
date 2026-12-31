@@ -1,7 +1,8 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { listByPrice, sortRow, versionTile } from "./price-sort.js";
+import { listByPrice, versionTile } from "./price-sort.js";
+import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { deckHead, tiles } from "./style-a.js";
@@ -11,6 +12,7 @@ import {
   SorceryDb, ELEMENTS, RARITIES, SORT_MODES, FINISH, group, elementsExactly, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodeSorcery, decodeSorcery, checkSorcery, importSorceryCollection,
   COPIES, FORMATS, formatOf, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
+  FITS, filterMenus,
 } from "./sorcery-logic.js";
 import { SORCERY_STARTERS } from "./sorcery-starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
@@ -23,9 +25,9 @@ const ELEM_FILE = { A: "air", E: "earth", F: "fire", W: "water" }; // symbols cu
 const elemImg = (k, alt = "") => (ELEM_FILE[k] ? `<img src="symbols/elements/${ELEM_FILE[k]}.png" alt="${alt}">` : "");
 
 export function install(x) {
-  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", els: [], type: "", rarity: "", owned: false, sort: "", limit: 60 });
+  const newCards = () => ({ q: "", els: [], set: "", type: "", rarity: "", owned: false, sort: "", limit: 60 });
   const R = (S.r = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of element circles (air, earth, fire, water, none); several can be picked, and a card has to have exactly those. */
@@ -39,7 +41,7 @@ export function install(x) {
     R.loading = true;
     try {
       const [cards, prices] = await Promise.all([fetchJson("sorcery/cards.json"), fetchJson("sorcery/prices.json").catch(() => null)]);
-      R.db = new SorceryDb(cards, prices);
+      R.db = new SorceryDb(cards, prices); R.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { R.err = "Couldn't load the Sorcery card data. Check your connection and try again. (" + e.message + ")"; R.loading = false; render(); if (S.modal?.kind === "soWelcome") renderModal(); return; }
     R.user = await loadUser().catch((e) => { R.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     R.user = resortAll(R.user);
@@ -82,12 +84,14 @@ export function install(x) {
   async function refreshDb() {
     if (!R.db) return !R.loading;
     const [cards, prices] = await Promise.all([fetchJson("sorcery/cards.json"), fetchJson("sorcery/prices.json").catch(() => null)]);
-    R.db = new SorceryDb(cards, prices);
+    R.db = new SorceryDb(cards, prices); R.db.priceSrc = S.prefs.priceSrc;
     return true;
   }
   /** Try again after the cards didn't load: main() starts the download again. */
   function retry() { R.err = null; render(); }
   function reload(text) { if (R.db) { R.user = resortAll(decodeSorcery(text)); render(); } else R.user = null; }
+  /** The price source changed: binders in price order follow it (the new order is saved with the next change). */
+  function priceChanged() { if (R.db) { R.db.priceSrc = S.prefs.priceSrc; if (R.user) R.user = resortAll(R.user); } }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, R.db) })) });
   const target = () => R.user.binders.find((b) => b.id === S.prefs.rtarget) || R.user.binders.find((b) => !b.trade) || R.user.binders[0] || null;
   function ensureBinder() {
@@ -110,7 +114,9 @@ export function install(x) {
   const plainImg = (id) => { const p = plainOf(id); return tileImg(p ? { ...p, finish: "s" } : p, p?.card.name || id); };
   const plainBg = (id) => { const src = R.db.img(plainOf(id)); return src ? `<span class="dbg" aria-hidden="true"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""></span>` : ""; };
   const cardImg = (c) => tileImg(R.db.printing(c.def), c.name);
-  const badge = (id) => (S.prefs.prices ? priceBadge(fmt(pv(id))) : "");
+  /** One copy's price in the chosen source, or the other one's when it has none there, as in the other games. */
+  const one = (k) => { const [e, u] = R.db.price(k); return usd() && u != null || e == null && u != null ? money(u, "USD") : money(e, e == null && usd() ? "USD" : "EUR"); };
+  const badge = (id) => (S.prefs.prices ? priceBadge(one(id)) : "");
   /** A deck card in Visual view: one picture per copy, up to 3, fanned like the Star Wars decks. */
   const fan = (k, n) => (n > 1 ? `<div class="fan mfan">${Array.from({ length: Math.min(3, n) }, (_, i) => `<div class="${i === 0 ? "front" : `c${i + 1}`}">${slotImg(k)}</div>`).reverse().join("")}</div>` : slotImg(k));
   // the price source chosen in the menu: Cardmarket euros, or TCGplayer dollars
@@ -137,11 +143,15 @@ export function install(x) {
 
   // ---------------------------------------------------------- cards tab
 
+  const menus = () => filterMenus(R.db);
+  /** With a set or rarity picked: the card's first printing that fits, to show in place of its usual picture. */
+  const pickedPrint = (c, f) => (!f.set && !f.rarity ? "" : R.db.printingKeys(c).find((k) => menusFit({ card: {}, print: FITS.print }, f, c, [R.db.printing(k)])) || "");
+
   function tabCards() {
     const f = R.cards, own = ownedByCard(R.user, R.db);
     let list = R.db.cards.filter((c) => cardMatches(c, f, own));
     // while filtering: sites first (like Star Wars leaders and bases), then avatars, then cheapest first; a search keeps its name ranking first
-    const byCost = !!(f.els.length || f.type || f.rarity || f.owned), costKey = (c) => [c.site ? 0 : c.avatar ? 1 : 2, c.cost ?? 99];
+    const byCost = !!(f.els.length || f.set || f.type || f.rarity || f.owned), costKey = (c) => [c.site ? 0 : c.avatar ? 1 : 2, c.cost ?? 99];
     const q = f.q.trim().toLowerCase();
     if (q || byCost) {
       const rank = (c) => !q ? 0 : (c.lname === q ? 0 : c.lname.startsWith(q) ? 1 : c.lname.includes(q) ? 2 : 3);
@@ -150,28 +160,41 @@ export function install(x) {
     // a price order from the Sort menu goes over all of the above, and lists every version of these cards
     const hit = new Set(list), have = ownedMap(R.user);
     const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: R.db, all: () => R.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: R.db.price(pr.key) }))),
-      keep: ({ c, k }) => hit.has(c) && (!f.owned || have[k]) });
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && menusFit({ card: {}, print: FITS.print }, f, c, [pr]) });
     const verTile = ({ c, k, pr }) => versionTile({ act: "soOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [FINISH[pr.finish], pr.product, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(R.user, "soWelcome")}<div class="filters">
-        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type or rules text"))}" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">${searchInMenu(f.in, "soIn")}</div>
-        ${elementFilter(f.els, "soEl", "mt6")}
-        <div class="row mt6">
-          <select data-change="soType" aria-label="Type"><option value="">All types</option>${R.db.types.map((k) => `<option ${f.type === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-          <select data-change="soRarity" aria-label="Rarity"><option value="">All rarities</option>${RARITIES.map((k) => `<option ${f.rarity === k ? "selected" : ""}>${k}</option>`).join("")}</select>
-        </div>
-        ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="soOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
-      </div>
+    return `${x.startPanel(R.user, "soWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: elementFilter(f.els, "soEl", "mt6"), ownedAct: "soOwned",
+        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type or rules text"))}" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">${searchInMenu(f.in, "soIn")}`,
+        count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
-        const n = own.get(c.i);
+        const n = own.get(c.i), k = pickedPrint(c, f);
         const first = byCost && !byPrice.on && i > 0 && !c.site && shown[i - 1].site; // the rest starts a fresh row after the sites
-        return `<div class="tile ${first ? "gstart" : ""}" data-act="soOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        return `<div class="tile ${first ? "gstart" : ""}" ${k ? `data-act="soOpenSlot" data-id="${esc(k)}"` : `data-act="soOpen" data-c="${c.i}"`}><div class="rel">${k ? slotImg(k) : cardImg(c)}${badge(k || c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="soMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
+
+  /** What the binder's "+ Add cards" dialog lists for a search (app.js). */
+  /** What a deck still needs, for the "Add missing cards" dialog the games share. */
+  const missing = (id) => ({ user: R.user, target, need: deckNeeds(R.user.decks.find((d) => d.id === id), R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing).map((y) => ({ key: y.key, n: y.missing, name: y.c.name, line: y.c.type || "" })) });
+  async function addMissing(id, bid) {
+    const need = missing(id).need, own = ensureBinder(), b = R.user.binders.find((y) => y.id === bid) || own;
+    let user = R.user;
+    for (const y of need) user = addToBinder(user, b.id, y.key, y.n, R.db);
+    await commit(user, "add deck to collection");
+    return b;
+  }
+  const adding = () => ({
+    hint: "Search name or type",
+    rows: (text) => {
+      const q = text.trim().toLowerCase(), own = ownedByCard(R.user, R.db);
+      return findCards(R.db.cards, q, { fits: (c) => c.ltype.includes(q) }).map((c) => {
+        return { act: "soOpen", attrs: `data-c="${c.i}"`, name: esc(c.name) + dots(c), line: [c.type, c.rarity].filter(Boolean).join(" · "), own: own.get(c.i) || 0 };
+      });
+    },
+  });
 
   // ---------------------------------------------------------- card detail
 
@@ -261,20 +284,19 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="soBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      <div class="row wrap my8 bctl"><select data-change="soBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name or type" value="${esc(S.view.q || "")}" data-input="soBinderQ" autocomplete="off">
-        ${priceSwitch()}</div>
-      ${elementFilter(els, "soBinderEl")}`;
+      ${binderControls({ p: "so", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: elementFilter(els, "soBinderEl"),
+        menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: R.db.cardOf(s.id), print: R.db.printing(s.id) })).filter((y) => y.card), S.view.f, R.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
-    if (q || els.length) {
-      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = R.db.cardOf(s.id); return c && elementsExactly(c, els) && (!q || c.lname.includes(q) || c.ltype.includes(q)); });
+    if (q || els.length || menusOn(S.view.f)) {
+      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = R.db.cardOf(s.id); return c && menusFit(FITS, S.view.f, c, [R.db.printing(s.id)], R.db) && elementsExactly(c, els) && (!q || c.lname.includes(q) || c.ltype.includes(q)); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = R.db.cardOf(s.id);
         return `<div class="tile" data-act="soOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dots(c)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
-    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the printing you have.</p>`;
-    html += `<div class="pager" id="pager">`;
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Tap + Add cards at the top to fill it.</p>`;
+    html += `${x.dragTip()}<div class="pager" id="pager">`;
     for (let p = 0; p < pages; p++) {
       const pc = cells.slice(p * 9, p * 9 + 9);
       const first = pc.find(Boolean);
@@ -304,16 +326,17 @@ export function install(x) {
     // search and filters, as on the Star Wars deck list
     const f = R.dq ||= { q: "", tags: new Set(), status: null, filters: false };
     const tagsOf = (d) => new Set(Object.keys(d.cards).flatMap((k) => [...(R.db.cardOf(k)?.elements || "")])), missOf = (d) => deckNeeds(d, R.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
-    const filtering = !!(q || f.tags.size || f.status);
+    const filtering = !!(q || f.tags.size || f.status || f.fmt);
     const shown = R.user.decks.filter((d) => {
       if (q && ![d.name, d.avatar && R.db.cardOf(d.avatar)?.name].some((n) => n && n.toLowerCase().includes(q))) return false;
       if (f.tags.size) { const t = tagsOf(d); if ([...f.tags].some((k) => !t.has(k))) return false; }
+      if (f.fmt && formatOf(d) !== f.fmt) return false;
       if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
       return true;
     });
     const allTags = ["A", "E", "F", "W"];
-    const search = R.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and avatars" value="${esc(f.q)}" data-input="soDecksQ" autocomplete="off"><button class="txt" data-act="soDeckFilters">${f.tags.size || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="soDeckStatus" data-k="${k}">${v}</button>`).join("")}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="soDeckTag" data-k="${esc(k)}">${ELEM_FILE[k] ? `<span class="eic">${elemImg(k)}<i class="edot e${k}"></i></span> ` : ""}${esc(ELEMENTS[k])}</button>`).join("")}</div>` : ""}
+    const search = R.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and avatars" value="${esc(f.q)}" data-input="soDecksQ" autocomplete="off"><button class="txt" data-act="soDeckFilters">${f.tags.size || f.status || f.fmt ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="soDeckStatus" data-k="${k}">${v}</button>`).join("")}${formatChips(FORMATS, f)}${allTags.map((k) => `<button class="chip ${f.tags.has(k) ? "on" : ""}" data-act="soDeckTag" data-k="${esc(k)}">${ELEM_FILE[k] ? `<span class="eic">${elemImg(k)}<i class="edot e${k}"></i></span> ` : ""}${esc(ELEMENTS[k])}</button>`).join("")}</div>` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${R.user.decks.length} ${R.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const av = d.avatar && R.db.cardOf(d.avatar), issues = deckIssues(d, R.db).length;
@@ -353,7 +376,7 @@ export function install(x) {
           <button class="txt" data-act="soDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${spellbook >= F.spell ? "ok" : "warn"}">Spellbook ${spellbook}/${F.spell}+</b><b class="${atlas >= F.atlas ? "ok" : "warn"}">Atlas ${atlas}/${F.atlas}+</b></div>
       ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "soShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
-      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="soAddDeckToBinder">+ Add to collection</button></div>
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="addMissing">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.short || F.name)} rules.</p>`}
       ${rows.length ? `<p class="stat">${esc(kindLine)}</p>` : ""}
       ${spells.length ? `<div class="muted">Cost curve (spellbook)</div>
@@ -628,7 +651,7 @@ export function install(x) {
       confirms.soStarterGo({ sid: s.id });
     },
     soNewDeck: (el) => { closeMenu(); S.modal = { kind: "soPick", mode: "avatar", q: "", create: true, format: FORMATS[el?.dataset?.f] ? el.dataset.f : "constructed" }; renderModal(); },
-    soDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "soSetFormat", `data-f="${k}"`])),
+    soDeckFormat: (el) => formatMenu(el, "soDeckMenu", Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "soSetFormat", `data-f="${k}"`])),
     soSetFormat: (el) => { closeMenu(); if (FORMATS[el.dataset.f]) editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
     soDeckImportOpen: () => { closeMenu(); S.modal = { kind: "soDeckImport" }; renderModal(); $("#importText")?.focus(); },
     soDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
@@ -686,16 +709,7 @@ export function install(x) {
       const d = R.user.decks.find((y) => y.id === S.modal.deckId);
       copy(deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
-    soAddDeckToBinder: async () => {
-      const d = deck(), need = deckNeeds(d, R.db, ownedByCard(R.user, R.db)).filter((y) => y.missing);
-      if (!need.length) { toast("You already own every card in this deck"); return; }
-      const b = ensureBinder();
-      let user = R.user;
-      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, R.db);
-      await commit(user, "add deck to collection");
-      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
-    },
-    soDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list (Curiosa)", "soDeckCopy"], ["Download ›", "soDeckDlMenu"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
+    soDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "soDeckFormat", 'data-from="menu"'], ["Copy deck list (Curiosa)", "soDeckCopy"], ["Download ›", "soDeckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "soDeckOffline"], ["Rename", "soDeckRename"], ["Delete deck", "soDeckDelete"]]),
     soDeckCopy: () => { closeMenu(); copy(deckText(deck(), R.db), "Deck list copied"); },
     soDeckDownload: () => { closeMenu(); const d = deck(); download(fileName(d.name, "txt"), deckText(d, R.db), "text/plain"); },
     soDeckOffline: () => { closeMenu(); const d = deck(); offline.open(sorcerySpec(`sorcery:deck:${d.id}`, d.name, [d.avatar, ...Object.keys(d.cards)].filter(Boolean))); },
@@ -783,9 +797,7 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    soType: (v) => { R.cards.type = v; R.cards.limit = 60; render(); },
     soIn: (v) => { R.cards.in = v; R.cards.limit = 60; render(); },
-    soRarity: (v) => { R.cards.rarity = v; R.cards.limit = 60; render(); },
     soDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.rtarget = Number(v); renderModal(); },
     soBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     soBackupFile: async (_v, el) => {
@@ -827,5 +839,5 @@ export function install(x) {
   }
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
   const clearCards = () => { R.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => R.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, clearCards, cards: () => R.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => R.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

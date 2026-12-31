@@ -93,6 +93,16 @@ an atlas of at least 30 sites, with up to 4 copies of an Ordinary card, 3 Except
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited.
 
+## The same rows, filters and menus in every game
+
+`js/controls.js` draws the rows of a binder and of the Cards screen for all eight games. A binder has search and "+ Add cards", then
+the order, the price source and Filters, then the game's colour circles; the Cards screen has its menus in the same order everywhere.
+Each game's `-logic.js` says which menus it has (`filterMenus`) and when a card fits one (`FITS`): set, type, rarity, format where the
+game has formats with card rules, and the game's own (class, stage, attribute and so on). Set and rarity have to fit the same printing.
+"+ Add cards" searches the whole game and adds to the open binder. Every deck's menu has the same entries in the same order: Change
+format (not in Cyberpunk, which has one), copy, download, Add missing cards to collection, save for offline, rename, delete. Magic's
+rarity menu needs the rarity letters that `tools/build_mtg.py` writes into `mtg/cards.json`, and stays away without them.
+
 ## Price order on the Cards screen
 
 Every game has a Sort menu above "Owned only" (`js/price-sort.js`): default, price high to low, price low to high. In a price order

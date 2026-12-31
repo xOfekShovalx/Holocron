@@ -1,6 +1,8 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
+import { menusFit } from "./controls.js";
+import { slotValue } from "./price-sort.js";
 // The Collector, Pokémon TCG side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
 
@@ -13,7 +15,7 @@ export const subName = (s) => SUB_NAMES[s] || s;
 const SUB_ORDER = ["Basic", "Stage1", "Stage2", "Restored", "BREAK", "MEGA", "VMAX", "VSTAR", "VUNION", "LEGEND", "LV.X", "Item", "Supporter", "Stadium", "Tool", "Technical Machine", "Goldenrod Game Corner", "Rocket's Secret Machine", "Normal", "Special"];
 export const RARITY_ORDER = ["Common", "Uncommon", "Rare", "Holo Rare", "Rare Holo", "Double rare", "Ultra Rare", "Illustration rare", "Special illustration rare", "Hyper rare", "Secret Rare",
   "ACE SPEC Rare", "Shiny rare", "Shiny Ultra Rare", "Radiant Rare", "Amazing Rare", "Holo Rare V", "Holo Rare VMAX", "Holo Rare VSTAR", "Mega Hyper Rare", "Mega Attack Rare", "Promo"];
-export const SORT_MODES = { TYPE: "Type (each on new pages)", NUMBER: "Set and number", SET: "Set, newest first", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+export const SORT_MODES = { TYPE: "Type", NUMBER: "Set and number", SET: "Set, newest first", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order" };
 /** Binder groups, in page order: one per energy type, then Trainers and Energy cards. */
 export const GROUPS = [...TYPE_ORDER.map((k) => TYPES[k]), "Trainer", "Energy", "Other"];
 /** Versions with a holographic finish get the same rainbow shine as the other games' foils. */
@@ -106,13 +108,26 @@ export function group(c) {
 }
 /** Energy circles: the card has every type picked (a Fire/Water card shows under Fire). */
 export const hasTypes = (c, picked) => !picked.length || picked.every((k) => c.types.includes(k));
-export function cardMatches(c, f, owned) {
+/** What the filter menus go by, for a card and for one printing (controls.js). */
+export const FITS = {
+  card: { kind: (c, v) => c.kind === v, sub: (c, v) => c.sub === v, format: (c, v, db) => legalIn(db, c, v) === true },
+  print: { set: (p, v) => p.set === v, rarity: (p, v) => p.rarity === v, mark: (p, v) => p.mark === v },
+};
+export function filterMenus(db) {
+  const series = [];
+  for (const s of db.sets) { const last = series.at(-1), o = [s.code, s.name + (s.date ? ` (${s.date.slice(0, 4)})` : "")]; if (last?.serie === s.serie) last.opts.push(o); else series.push({ serie: s.serie, label: serieName(s.serie), opts: [o] }); }
+  return [
+    { k: "set", label: "Set", all: "All sets", groups: series },
+    { k: "kind", label: "Card kind", all: "All kinds", opts: Object.entries(KINDS) },
+    { k: "rarity", label: "Rarity", all: "All rarities", opts: db.rarities.map((k) => [k, k]) },
+    ...(db.legal ? [{ k: "format", label: "Format", all: "Any format", opts: Object.entries(FORMATS).map(([k, F]) => [k, `Legal in ${F.name}`]) }] : []),
+    { k: "sub", label: "Stage or kind", all: "All stages", opts: db.subs.map((k) => [k, subName(k)]) },
+    { k: "mark", label: "Regulation mark", all: "All marks", opts: db.marks.map((k) => [k, `Mark ${k}`]) },
+  ];
+}
+export function cardMatches(c, f, owned, db) {
   if (f.types?.length && !hasTypes(c, f.types)) return false;
-  if (f.kind && c.kind !== f.kind) return false;
-  if (f.sub && c.sub !== f.sub) return false;
-  if (f.rarity && !c.printings.some((p) => p.rarity === f.rarity)) return false;
-  if (f.set && !c.printings.some((p) => p.set === f.set)) return false;
-  if (f.mark && !c.printings.some((p) => p.mark === f.mark)) return false;
+  if (!menusFit(FITS, f, c, c.printings, db)) return false;
   if (f.owned && !owned.get(c.i)) return false;
   const q = (f.q || "").trim().toLowerCase();
   if (q && !fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext], other: [c.lother] })) return false;
@@ -124,7 +139,7 @@ const KIND_RANK = { P: 0, T: 1, E: 2 };
 const numKey = (db, p) => [p ? db.set.get(p.set)?.order || 0 : 1e9, p?.local || ""];
 export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
-  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? db.price(s.id)[1] ?? -1 }; };
+  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: slotValue(db, s.id) }; };
   const byNum = (a, b) => { const [x, y] = [numKey(db, a.p), numKey(db, b.p)]; return x[0] - y[0] || numCmp(x[1], y[1]); };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || byNum(a, b) || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
   const cmp = {
@@ -357,6 +372,10 @@ export function liveLine(db, key, n) {
 // one of each Prism Star (◇) card, and at least one Basic Pokémon. Standard and Expanded follow the lists TCGdex keeps
 // from pokemon.com (regulation marks for Standard; series and the banned card list for Expanded), sent in cards.json.
 export const DECK_SIZE = 60, COPIES = 4;
+/** The sets' series, by TCGdex's code. */
+const SERIES = { base: "Original series", gym: "Gym", neo: "Neo", lc: "Legendary Collection", ecard: "e-Card", ex: "EX", pop: "POP", dp: "Diamond & Pearl", pl: "Platinum", hgss: "HeartGold & SoulSilver", col: "Call of Legends",
+  bw: "Black & White", xy: "XY", sm: "Sun & Moon", swsh: "Sword & Shield", sv: "Scarlet & Violet", me: "Mega Evolution", tk: "Trainer kits", mc: "McDonald's", misc: "Other products" };
+export const serieName = (k) => SERIES[k] || k.toUpperCase();
 export const FORMATS = { standard: { name: "Standard" }, expanded: { name: "Expanded" } };
 export const formatOf = (d) => (FORMATS[d?.format] ? d.format : "standard");
 /** The Black & White ACE SPEC cards, whose rarity line doesn't say so (newer ones have the rarity "ACE SPEC Rare"). */

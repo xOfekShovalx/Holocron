@@ -1,6 +1,8 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
+import { menusFit } from "./controls.js";
+import { slotValue } from "./price-sort.js";
 import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // The Collector, Flesh and Blood side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
@@ -15,7 +17,7 @@ export const EDITIONS = { A: "Alpha", F: "1st Edition", U: "Unlimited", N: "" };
 export const FOILS = { S: "Standard", R: "Rainbow Foil", C: "Cold Foil", G: "Gold Cold Foil" };
 export const ARTS = { EA: "Extended Art", FA: "Full Art", AA: "Alternate Art", AB: "Alternate Border", AT: "Alternate Text", HS: "Half Size" };
 export const RARITY = { C: "Common", R: "Rare", S: "Super Rare", M: "Majestic", L: "Legendary", F: "Fabled", T: "Token", P: "Promo", V: "Marvel", B: "Basic" };
-export const SORT_MODES = { CLASS: "Class (each class on new pages)", SET: "Set and number", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+export const SORT_MODES = { CLASS: "Class", SET: "Set and number", NAME: "Name", COST: "Cost, low first", VALUE: "Price, high first", MANUAL: "My own order" };
 /** Type menu on the Cards tab: label -> test on the lowercased type line. */
 export const TYPES = {
   Hero: (t) => /\bhero\b/.test(t),
@@ -85,19 +87,22 @@ export class FabDb {
 /** Binder group of a card: its first class (Generic last). */
 export const classGroup = (c) => (c ? c.classes[0] : "Unknown");
 
+/** What a card costs to play; heroes, equipment and others without a cost go last, an X just before them. */
+const COST = (c) => (!c || c.cost === "" || c.cost == null ? 99 : Number.isFinite(Number(c.cost)) ? Number(c.cost) : 98);
 const cmpName = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || (a.c?.pitch ?? 9) - (b.c?.pitch ?? 9);
 export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
   const info = (s) => {
     const p = db.printing(s.id), c = p?.card || null;
     const g = c ? db.classes.indexOf(classGroup(c)) : 999;
-    return { s, p, c, g, so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? -1 };
+    return { s, p, c, g, so: p ? db.set.get(p.set)?.order || 0 : 0, v: slotValue(db, s.id) };
   };
   const together = (a, b) => cmpName(a, b) || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
   const cmp = {
     CLASS: (a, b) => a.g - b.g || (a.c?.kind ?? 9) - (b.c?.kind ?? 9) || together(a, b),
     SET: (a, b) => a.so - b.so || (a.p?.id || "").localeCompare(b.p?.id || "") || together(a, b),
     NAME: together,
+    COST: (a, b) => COST(a.c) - COST(b.c) || together(a, b),
     VALUE: (a, b) => b.v - a.v || together(a, b),
   }[mode] || ((a, b) => a.s.pos - b.s.pos);
   return slots.map(info).sort(cmp).map((x, i) => ({ ...x.s, pos: i }));
@@ -142,11 +147,25 @@ export function addToBinder(user, binderId, id, delta, db) {
 
 /** Pitch circles: a card matches when its pitch is one of those picked (0 = no pitch, like heroes and equipment). */
 export const pitchOk = (c, picked) => !picked.length || picked.includes(c.pitch);
-/** Cards tab filters. f: {q, in (the field searched: "", name, text or type), pitch:[], cls, type, owned}. */
+/** What the filter menus go by, for a card and for one printing (controls.js). */
+export const FITS = {
+  card: { type: (c, v) => !TYPES[v] || TYPES[v](c.ltype), format: (c, v) => !!FORMATS[v] && legalIn(c, v), cls: (c, v) => c.classes.includes(v) },
+  print: { set: (p, v) => p.set === v, rarity: (p, v) => p.rarity === v },
+};
+export function filterMenus(db) {
+  const has = new Set(db.cards.flatMap((c) => c.prints.map((p) => p.rarity)));
+  return [
+    { k: "set", label: "Set", all: "All sets", opts: db.sets.map((s) => [s.code, s.name]) },
+    { k: "type", label: "Type", all: "All types", opts: Object.keys(TYPES).map((k) => [k, k]) },
+    { k: "rarity", label: "Rarity", all: "All rarities", opts: Object.entries(RARITY).filter(([k]) => has.has(k)) },
+    { k: "format", label: "Format", all: "Any format", opts: Object.entries(FORMATS).map(([k, F]) => [k, `Legal in ${F.name}`]) },
+    { k: "cls", label: "Class", all: "All classes", opts: db.classes.map((k) => [k, k]) },
+  ];
+}
+/** Cards tab filters. f: {q, in (the field searched: "", name, text or type), pitch:[], set, type, rarity, format, cls, owned}. */
 export function cardMatches(c, f, owned) {
   if (f.pitch?.length && !pitchOk(c, f.pitch)) return false;
-  if (f.cls && !c.classes.includes(f.cls)) return false;
-  if (f.type && TYPES[f.type] && !TYPES[f.type](c.ltype)) return false;
+  if (!menusFit(FITS, f, c, c.prints)) return false;
   if (f.owned && !owned.get(c.i)) return false;
   const q = (f.q || "").trim().toLowerCase();
   if (q && !(fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext] }) || (!f.in && c.prints.some((p) => p.id.toLowerCase() === q.replace(/\s+/g, ""))))) return false;

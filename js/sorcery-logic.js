@@ -1,6 +1,8 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
+import { menusFit } from "./controls.js";
+import { slotValue } from "./price-sort.js";
 import { ourList, ourGroups, tcgTag, fromTcgSet } from "./logic.js";
 // The Collector, Sorcery: Contested Realm side: card data, owned cards, binder sorting and layout, decks.
 // No DOM here, so it runs under node for tests.
@@ -9,7 +11,7 @@ export const ELEMENTS = { A: "Air", E: "Earth", F: "Fire", W: "Water", N: "No el
 export const RARITIES = ["Ordinary", "Exceptional", "Elite", "Unique"];
 export const TYPES = ["Avatar", "Minion", "Magic", "Aura", "Artifact", "Site"];
 export const FINISH = { s: "Standard", f: "Foil" };
-export const SORT_MODES = { ELEMENT: "Element (each on new pages)", SET: "Set", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+export const SORT_MODES = { ELEMENT: "Element", SET: "Set", NAME: "Name", COST: "Cost, low first", VALUE: "Price, high first", MANUAL: "My own order" };
 /** Binder groups, in page order. */
 export const GROUPS = ["Avatars", "Air", "Earth", "Fire", "Water", "Several elements", "No element"];
 
@@ -72,10 +74,16 @@ export function elementsExactly(c, picked) {
   if (picked.includes("N")) return picked.length === 1 && !c.elements;
   return c.elements.length === picked.length && picked.every((k) => c.elements.includes(k));
 }
+/** What the filter menus go by, for a card and for one printing (controls.js). A Sorcery card has one rarity in every set. */
+export const FITS = { card: { type: (c, v) => c.type === v, rarity: (c, v) => c.rarity === v }, print: { set: (p, v) => p.set === v } };
+export const filterMenus = (db) => [
+  { k: "set", label: "Set", all: "All sets", opts: db.sets.map((s) => [s.code, s.name]) },
+  { k: "type", label: "Type", all: "All types", opts: db.types.map((k) => [k, k]) },
+  { k: "rarity", label: "Rarity", all: "All rarities", opts: RARITIES.map((k) => [k, k]) },
+];
 export function cardMatches(c, f, owned) {
   if (f.els?.length && !elementsExactly(c, f.els)) return false;
-  if (f.type && c.type !== f.type) return false;
-  if (f.rarity && c.rarity !== f.rarity) return false;
+  if (!menusFit(FITS, f, c, c.prints)) return false;
   if (f.owned && !owned.get(c.i)) return false;
   const q = (f.q || "").trim().toLowerCase();
   if (q && !fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext] })) return false;
@@ -85,13 +93,14 @@ export function cardMatches(c, f, owned) {
 const COST = (c) => (c?.cost ?? 99);
 export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
-  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? -1 }; };
+  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: slotValue(db, s.id) }; };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
   const cmp = {
     // each element's sites open its pages, the way Star Wars leaders and bases open an aspect's pages
     ELEMENT: (a, b) => a.g - b.g || !!b.c?.site - !!a.c?.site || COST(a.c) - COST(b.c) || together(a, b),
     SET: (a, b) => a.so - b.so || together(a, b),
     NAME: together,
+    COST: (a, b) => COST(a.c) - COST(b.c) || together(a, b),
     VALUE: (a, b) => b.v - a.v || together(a, b),
   }[mode] || ((a, b) => a.s.pos - b.s.pos);
   return slots.map(info).sort(cmp).map((x, i) => ({ ...x.s, pos: i }));

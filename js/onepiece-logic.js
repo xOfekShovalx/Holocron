@@ -1,6 +1,8 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
+import { menusFit } from "./controls.js";
+import { slotValue } from "./price-sort.js";
 import { tcgTag } from "./logic.js";
 // The Collector, One Piece Card Game side: card data, owned cards, binder sorting and layout, collection import.
 // No DOM here, so it runs under node for tests.
@@ -10,7 +12,7 @@ export const COLOUR_ORDER = ["R", "G", "B", "P", "K", "Y"];
 export const TYPES = ["Leader", "Character", "Event", "Stage", "DON!!"];
 export const RARITY_ORDER = ["L", "C", "UC", "R", "SR", "SEC", "SP", "TR", "P", "DON!!"];
 export const RARITY_NAMES = { L: "Leader", C: "Common", UC: "Uncommon", R: "Rare", SR: "Super Rare", SEC: "Secret Rare", SP: "Special", TR: "Treasure Rare", P: "Promo" };
-export const SORT_MODES = { COLOUR: "Colour (each on new pages)", NUMBER: "Card number", SET: "Set", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+export const SORT_MODES = { COLOUR: "Colour", SET: "Set and number", NUMBER: "Card number", NAME: "Name", COST: "Cost, low first", VALUE: "Price, high first", MANUAL: "My own order" };
 /** Binder groups, in page order: one per colour, then cards with two or more colours, then DON!! cards. */
 export const GROUPS = ["Red", "Green", "Blue", "Purple", "Black", "Yellow", "Several colours", "DON!!", "Other"];
 
@@ -71,12 +73,21 @@ export function coloursExactly(c, picked) {
   if (!picked.length) return true;
   return c.colours.length === picked.length && picked.every((k) => c.colours.includes(k));
 }
+/** What the filter menus go by, for a card and for one printing (controls.js). */
+export const FITS = {
+  card: { type: (c, v) => c.type === v, format: (c, v) => !!FORMATS[v] && legalIn(c, v) },
+  print: { set: (p, v) => p.set === v, rarity: (p, v) => p.rarity === v },
+};
+export const filterMenus = (db) => [
+  { k: "set", label: "Set", all: "All sets", opts: db.sets.map((s) => [s.code, s.name]) },
+  { k: "type", label: "Type", all: "All types", opts: db.types.map((k) => [k, k]) },
+  { k: "rarity", label: "Rarity", all: "All rarities", opts: db.rarities.map((k) => [k, RARITY_NAMES[k] ? `${RARITY_NAMES[k]} (${k})` : k]) },
+  { k: "format", label: "Format", all: "Any format", opts: Object.entries(FORMATS).map(([k, F]) => [k, `Legal in ${F.short || F.name}`]) },
+];
 export function cardMatches(c, f, owned, db) {
   if (f.cols?.length && !coloursExactly(c, f.cols)) return false;
   if (f.attrs?.length && !c.attribute.split("/").some((a) => f.attrs.includes(a.trim()))) return false;
-  if (f.type && c.type !== f.type) return false;
-  if (f.rarity && !c.prints.some((p) => p.rarity === f.rarity)) return false;
-  if (f.set && !c.prints.some((p) => p.set === f.set)) return false;
+  if (!menusFit(FITS, f, c, c.prints)) return false;
   if (f.owned && !owned.get(c.i)) return false;
   const q = (f.q || "").trim().toLowerCase();
   if (q && !fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext], other: [c.lnum] })) return false;
@@ -88,7 +99,7 @@ const COST = (c) => (c?.leader ? -1 : c?.cost ?? 99);
 const numKey = (c) => (c?.number ? "0" + c.number.replace(/^([A-Z]+)(\d?)-/, (_, a, b) => `${a}${b ? b.padStart(2, "0") : "00"}-`) : "1");
 export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
-  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? db.price(s.id)[1] ?? -1 }; };
+  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: slotValue(db, s.id) }; };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || numKey(a.c).localeCompare(numKey(b.c)) || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
   const cmp = {
     // each colour's leaders open its pages, the way Star Wars leaders and bases open an aspect's pages
@@ -96,6 +107,7 @@ export function sortSlots(slots, mode, db) {
     NUMBER: (a, b) => numKey(a.c).localeCompare(numKey(b.c)) || (a.p?.version || "").localeCompare(b.p?.version || "") || together(a, b),
     SET: (a, b) => a.so - b.so || numKey(a.c).localeCompare(numKey(b.c)) || together(a, b),
     NAME: together,
+    COST: (a, b) => COST(a.c) - COST(b.c) || together(a, b),
     VALUE: (a, b) => b.v - a.v || together(a, b),
   }[mode] || ((a, b) => a.s.pos - b.s.pos);
   return slots.map(info).sort(cmp).map((x, i) => ({ ...x.s, pos: i }));
@@ -289,6 +301,8 @@ export function standardProblem(c, day) {
   const nice = `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][mo - 1]} ${dd}, ${y}`;
   return `${c.name} (${c.number}) is Block ${b}, out of Standard since ${nice}`;
 }
+/** Whether a card may be played in a format on a day: not banned and, in Standard, not rotated out. */
+export const legalIn = (c, f, day = new Date().toISOString().slice(0, 10)) => !BANNED.includes(c.number) && !(FORMATS[f].rotation && standardProblem(c, day));
 /** Can this card go in a deck with this leader (colours only; type is checked separately)? */
 export const fitsLeader = (c, leader) => !!leader && !!c.colours && [...c.colours].every((k) => leader.colours.includes(k));
 export function deckCounts(d, db) {

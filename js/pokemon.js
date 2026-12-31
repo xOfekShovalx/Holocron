@@ -1,16 +1,18 @@
 // The Collector: the Pokémon TCG side (cards, binders, decks, shopping list, import and export, backups).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
 import { searchInMenu, searchHint } from "./search.js";
-import { listByPrice, sortRow, versionTile } from "./price-sort.js";
+import { listByPrice, versionTile } from "./price-sort.js";
+import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { rowTools, listTip } from "./binder-list.js";
 import {
-  PokemonDb, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
+  PokemonDb, serieName, TYPES, TYPE_ORDER, KINDS, subName, SORT_MODES, group, hasTypes, sortSlots, layoutSlots, ownedMap, ownedByCard, addToBinder,
   cardMatches, encodePokemon, decodePokemon, checkPokemon, energy, energies, importPokemonCollection, liveLine,
   DECK_SIZE, COPIES, FORMATS, formatOf, formatRule, legalIn, isBasicEnergy, ruleName, deckKey, deckCounts, deckIssues, deckNeeds, deckText, importPokemonDeck,
+  FITS, filterMenus,
 } from "./pokemon-logic.js";
 import { POKEMON_STARTERS } from "./pokemon-starters.js";
 import { moveSlot, parseCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
@@ -20,9 +22,9 @@ export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or e
 const BACK = `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11.5 18.5L5 12l6.5-6.5"/></svg>`;
 
 export function install(x) {
-  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, closeMenu, copy, download, store, fetchJson } = x;
+  const { S, priceSwitch, priceBadge, recordValue, valueChart, offline, $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson } = x;
   // a fresh Cards-tab search and filters; switching games starts the next game from these
-  const newCards = () => ({ q: "", types: [], kind: "", sub: "", rarity: "", set: "", mark: "", owned: false, sort: "", limit: 60 });
+  const newCards = () => ({ q: "", types: [], kind: "", sub: "", rarity: "", set: "", mark: "", format: "", owned: false, sort: "", limit: 60 });
   const P = (S.pk = { db: null, user: null, err: null, loading: false, cards: newCards() });
 
   /** One row of energy discs; several can be picked, and a card has to have all of them. */
@@ -36,7 +38,7 @@ export function install(x) {
     P.loading = true;
     try {
       const [cards, prices] = await Promise.all([fetchJson("pokemon/cards.json"), fetchJson("pokemon/prices.json").catch(() => null)]);
-      P.db = new PokemonDb(cards, prices);
+      P.db = new PokemonDb(cards, prices); P.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { P.err = "Couldn't load the Pokémon card data. Check your connection and try again. (" + e.message + ")"; P.loading = false; render(); if (S.modal?.kind === "pkWelcome") renderModal(); return; }
     P.user = await loadUser().catch((e) => { P.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
     P.user = resortAll(P.user);
@@ -89,7 +91,7 @@ export function install(x) {
     if (!P.db) return !P.loading;
     if (path.includes("/pokemon/text")) { const t = await fetchJson("pokemon/text.json"); P.db.setText(t); return true; }
     const [cards, prices] = await Promise.all([fetchJson("pokemon/cards.json"), fetchJson("pokemon/prices.json").catch(() => null)]);
-    const db = new PokemonDb(cards, prices);
+    const db = new PokemonDb(cards, prices); db.priceSrc = S.prefs.priceSrc;
     P.db = db;
     loadText(db);
     return true;
@@ -98,6 +100,8 @@ export function install(x) {
   function retry() { P.err = null; render(); }
   /** Data that arrived from another device (sync). */
   function reload(text) { if (P.db) { P.user = resortAll(decodePokemon(text)); render(); } else P.user = null; }
+  /** The price source changed: binders in price order follow it (the new order is saved with the next change). */
+  function priceChanged() { if (P.db) { P.db.priceSrc = S.prefs.priceSrc; if (P.user) P.user = resortAll(P.user); } }
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, P.db) })) });
   const target = () => P.user.binders.find((b) => b.id === S.prefs.pktarget) || P.user.binders.find((b) => !b.trade) || P.user.binders[0] || null;
   function ensureBinder() {
@@ -141,9 +145,13 @@ export function install(x) {
 
   // ---------------------------------------------------------- cards tab
 
+  const menus = () => filterMenus(P.db);
+  /** With a set or rarity picked: the card's first printing that fits, to show in place of its usual picture. */
+  const pickedPrint = (c, f) => (!f.set && !f.rarity && !f.mark ? "" : P.db.printingKeys(c).find((k) => menusFit({ card: {}, print: FITS.print }, f, c, [P.db.printing(k)])) || "");
+
   function tabCards() {
     const f = P.cards, own = ownedByCard(P.user, P.db);
-    let list = P.db.cards.filter((c) => cardMatches(c, f, own));
+    let list = P.db.cards.filter((c) => cardMatches(c, f, own, P.db));
     const q = f.q.trim().toLowerCase();
     // a search ranks exact names first; filters alone keep the newest cards first
     if (q) {
@@ -153,39 +161,43 @@ export function install(x) {
     // a price order from the Sort menu goes over all of the above, and lists every version of these cards
     const hit = new Set(list), have = ownedMap(P.user);
     const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: P.db, all: () => P.db.cards.flatMap((c) => c.prints.map((pr) => ({ c, k: pr.key, pr, p: P.db.price(pr.key) }))),
-      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && (!f.set || pr.set === f.set) && (!f.rarity || pr.rarity === f.rarity) && (!f.mark || pr.mark === f.mark) });
+      keep: ({ c, k, pr }) => hit.has(c) && (!f.owned || have[k]) && menusFit({ card: {}, print: FITS.print }, f, c, [pr]) });
     const verTile = ({ c, k, pr }) => versionTile({ act: "pkOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version, setNum(pr), setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    const series = [];
-    for (const s of P.db.sets) { const last = series[series.length - 1]; if (!last || last.serie !== s.serie) series.push({ serie: s.serie, sets: [s] }); else last.sets.push(s); }
     const textWait = q && (f.in === "text" || !f.in) && !P.db.hasText && !P.textFailed;
-    return `${x.startPanel(P.user, "pkWelcome")}<div class="filters">
-        <div class="row sq"><input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, attack, ability or set number"))}" value="${esc(f.q)}" data-input="pkCardsQ" autocomplete="off">${searchInMenu(f.in, "pkIn")}</div>
-        ${typeFilter(f.types, "pkType", "mt6")}
-        <div class="row mt6">
-          <select data-change="pkKind" aria-label="Card kind"><option value="">Pokémon, Trainers and Energy</option>${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${f.kind === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-          <select data-change="pkSub" aria-label="Stage or kind"><option value="">All stages and kinds</option>${P.db.subs.map((k) => `<option value="${esc(k)}" ${f.sub === k ? "selected" : ""}>${esc(subName(k))}</option>`).join("")}</select>
-        </div>
-        <div class="row mt6">
-          <select data-change="pkRarity" aria-label="Rarity"><option value="">All rarities</option>${P.db.rarities.map((k) => `<option value="${esc(k)}" ${f.rarity === k ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-          <select data-change="pkMark" aria-label="Regulation mark"><option value="">All regulation marks</option>${P.db.marks.map((k) => `<option value="${esc(k)}" ${f.mark === k ? "selected" : ""}>Mark ${esc(k)}</option>`).join("")}</select>
-        </div>
-        <div class="row mt6"><select data-change="pkSet" aria-label="Set"><option value="">All sets</option>${series.map((g) => `<optgroup label="${esc(serieName(g.serie))}">${g.sets.map((s) => `<option value="${esc(s.code)}" ${f.set === s.code ? "selected" : ""}>${esc(s.name)}${s.date ? ` (${esc(s.date.slice(0, 4))})` : ""}</option>`).join("")}</optgroup>`).join("")}</select></div>
-        ${sortRow(f, S.prefs.priceSrc)}
-        <div class="row mt6"><button class="chip ${f.owned ? "on" : ""}" data-act="pkOwned">Owned only</button><span class="muted grow">${plural(list.length, byPrice.on ? "version" : "card")}</span>${priceSwitch()}</div>
-        ${textWait ? `<p class="small muted m4">Attack and ability text is still downloading; names and set numbers already work.</p>` : ""}
-      </div>
+    return `${x.startPanel(P.user, "pkWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: typeFilter(f.types, "pkType", "mt6"), ownedAct: "pkOwned",
+        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, attack, ability or set number"))}" value="${esc(f.q)}" data-input="pkCardsQ" autocomplete="off">${searchInMenu(f.in, "pkIn")}`,
+        count: `${plural(list.length, byPrice.on ? "version" : "card")}`, note: `
+        ${textWait ? `<p class="small muted m4">Attack and ability text is still downloading; names and set numbers already work.</p>` : ""}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
-        const n = own.get(c.i);
-        return `<div class="tile" data-act="pkOpen" data-c="${c.i}"><div class="rel">${cardImg(c)}${badge(c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
+        const n = own.get(c.i), k = pickedPrint(c, f);
+        return `<div class="tile" ${k ? `data-act="pkOpenSlot" data-id="${esc(k)}"` : `data-act="pkOpen" data-c="${c.i}"`}><div class="rel">${k ? slotImg(k) : cardImg(c)}${badge(k || c.def)}</div><div class="nm">${esc(c.name)}${dots(c)}${n ? ` · <span class="ok">own ${n}</span>` : ""}</div></div>`;
       })).join("") || `<p class="muted">No cards match.</p>`}</div>
       ${list.length > f.limit ? `<button class="btn sec more" data-act="pkMore">Show more (${list.length - f.limit} left)</button>` : ""}
       <p class="fan-notice">${esc(FAN_NOTICE)}</p>`;
   }
-  const SERIES = { base: "Original series", gym: "Gym", neo: "Neo", lc: "Legendary Collection", ecard: "e-Card", ex: "EX", pop: "POP", dp: "Diamond & Pearl", pl: "Platinum", hgss: "HeartGold & SoulSilver", col: "Call of Legends",
-    bw: "Black & White", xy: "XY", sm: "Sun & Moon", swsh: "Sword & Shield", sv: "Scarlet & Violet", me: "Mega Evolution", tk: "Trainer kits", mc: "McDonald's", misc: "Other products" };
-  const serieName = (k) => SERIES[k] || k.toUpperCase();
+
+  /** What the binder's "+ Add cards" dialog lists for a search (app.js). */
+  /** What a deck still needs, for the "Add missing cards" dialog the games share. */
+  const missing = (id) => ({ user: P.user, target, need: deckNeeds(P.user.decks.find((d) => d.id === id), P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => ({ key: y.key, n: y.missing, name: y.c.name, line: setNum(P.db.printing(y.key)) })) });
+  async function addMissing(id, bid) {
+    const need = missing(id).need, own = ensureBinder(), b = P.user.binders.find((y) => y.id === bid) || own;
+    let user = P.user;
+    for (const y of need) user = addToBinder(user, b.id, y.key, y.n, P.db);
+    await commit(user, "add deck to collection");
+    return b;
+  }
+  const adding = () => ({
+    hint: "Search name or set number",
+    rows: (text) => {
+      const q = text.trim().toLowerCase(), own = ownedByCard(P.user, P.db);
+      return findCards([...P.db.cards].reverse(), q, { num: (c) => c.lnums.includes(q), fits: (c) => c.ltype.includes(q) || c.lother.includes(q) }).map((c) => {
+        const k = q ? ((c) => { const i = c.lnums.indexOf(q); return i < 0 ? "" : c.printings[i >> 1]?.keys[0]; })(c) : "";
+        return { act: k ? "pkOpenSlot" : "pkOpen", attrs: k ? `data-id="${esc(k)}"` : `data-c="${c.i}"`, name: esc(c.name) + dots(c), line: [subName(c.sub) || KINDS[c.kind], setNum(P.db.printing(c.def)), c.printings.length > 1 ? plural(c.printings.length, "printing") : ""].filter(Boolean).join(" · "), own: own.get(c.i) || 0 };
+      });
+    },
+  });
 
   // ---------------------------------------------------------- card detail
 
@@ -282,20 +294,19 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="pkBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      <div class="row wrap my8 bctl"><select data-change="pkBinderSort" aria-label="Sort" class="wauto">${Object.entries(SORT_MODES).map(([k, n]) => `<option value="${k}" ${b.sort === k ? "selected" : ""}>${n}</option>`).join("")}</select><input type="search" class="grow" placeholder="Search this binder: name, set number or type" value="${esc(S.view.q || "")}" data-input="pkBinderQ" autocomplete="off">
-        ${priceSwitch()}</div>
-      ${typeFilter(types, "pkBinderType")}`;
+      ${binderControls({ p: "pk", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: typeFilter(types, "pkBinderType"),
+        menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: P.db.cardOf(s.id), print: P.db.printing(s.id) })).filter((y) => y.card), S.view.f, P.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
-    if (q || types.length) {
-      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = P.db.cardOf(s.id); return c && hasTypes(c, types) && (!q || c.lname.includes(q) || c.lother.includes(q) || c.ltype.includes(q)); });
+    if (q || types.length || menusOn(S.view.f)) {
+      const hits = [...b.slots].sort((p, r) => p.pos - r.pos).filter((s) => { const c = P.db.cardOf(s.id); return c && menusFit(FITS, S.view.f, c, [P.db.printing(s.id)], P.db) && hasTypes(c, types) && (!q || c.lname.includes(q) || c.lother.includes(q) || c.ltype.includes(q)); });
       const pageOf = (s) => Math.floor(cells.indexOf(s) / 9) + 1;
       return html + `<p class="muted">${plural(hits.reduce((a, s) => a + s.qty, 0), "card")} found</p><div class="grid">${hits.map((s) => {
         const c = P.db.cardOf(s.id);
         return `<div class="tile" data-act="pkOpenSlot" data-id="${esc(s.id)}"><div class="rel">${slotImg(s.id)}${s.qty > 1 ? `<span class="mqty">x${s.qty}</span>` : ""}${gradeTag(s)}${badge(s.id)}</div><div class="nm">${esc(c.name)}${dots(c)} · page ${pageOf(s)}</div></div>`;
       }).join("") || `<p class="muted">No cards in this binder match.</p>`}</div>`;
     }
-    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Open a card in Cards and tap + next to the version you have.</p>`;
-    html += `<div class="pager" id="pager">`;
+    if (!b.slots.length) return html + `<p class="muted">This binder is empty. Tap + Add cards at the top to fill it.</p>`;
+    html += `${x.dragTip()}<div class="pager" id="pager">`;
     for (let p = 0; p < pages; p++) {
       const pc = cells.slice(p * 9, p * 9 + 9);
       const first = pc.find(Boolean);
@@ -345,15 +356,16 @@ export function install(x) {
     const own = ownedByCard(P.user, P.db);
     const f = P.dq ||= { q: "", types: [], status: null, filters: false };
     const missOf = (d) => deckNeeds(d, P.db, own).reduce((a, y) => a + y.missing, 0), q = f.q.trim().toLowerCase();
-    const filtering = !!(q || f.types.length || f.status);
+    const filtering = !!(q || f.types.length || f.status || f.fmt);
     const shown = P.user.decks.filter((d) => {
       if (q && !d.name.toLowerCase().includes(q) && !Object.keys(d.cards).some((k) => P.db.cardOf(k)?.lname.includes(q))) return false;
       if (f.types.length) { const t = deckTypes(d); if (f.types.some((k) => !t.includes(k))) return false; }
+      if (f.fmt && formatOf(d) !== f.fmt) return false;
       if (f.status) { const m = missOf(d); if (f.status === "complete" ? m : !m) return false; }
       return true;
     });
-    const search = P.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and the cards in them" value="${esc(f.q)}" data-input="pkDecksQ" autocomplete="off"><button class="txt" data-act="pkDeckFilters">${f.types.length || f.status ? "Filters •" : "Filters"}</button></div>
-    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="pkDeckStatus" data-k="${k}">${v}</button>`).join("")}</div>${typeFilter(f.types, "pkDeckType")}` : ""}
+    const search = P.user.decks.length ? `<div class="row my8"><input type="search" placeholder="Search decks and the cards in them" value="${esc(f.q)}" data-input="pkDecksQ" autocomplete="off"><button class="txt" data-act="pkDeckFilters">${f.types.length || f.status || f.fmt ? "Filters •" : "Filters"}</button></div>
+    ${f.filters ? `<div class="chips">${[["complete", "Complete"], ["missing", "Missing cards"]].map(([k, v]) => `<button class="chip ${f.status === k ? "on" : ""}" data-act="pkDeckStatus" data-k="${k}">${v}</button>`).join("")}${formatChips(FORMATS, f)}</div>${typeFilter(f.types, "pkDeckType")}` : ""}
     ${filtering ? `<p class="muted">${shown.length} of ${P.user.decks.length} ${P.user.decks.length === 1 ? "deck" : "decks"}. Clear the filters to move decks.</p>` : ""}` : "";
     return `<h2>Decks</h2>${tip}${search}<div id="decklist">${shown.map((d) => {
       const face = faceOf(d), issues = deckIssues(d, P.db).length, miss = missOf(d), { total } = deckCounts(d, P.db), t = deckTypes(d);
@@ -386,7 +398,7 @@ export function install(x) {
           <button class="txt" data-act="pkDeckFormat">Change format</button></div></div>
       <div class="row wrap mt8"><b class="${cnt.total === DECK_SIZE ? "ok" : "warn"}">Deck ${cnt.total}/${DECK_SIZE}</b><span class="muted">${KIND_GROUPS.map(([k, g]) => `${g} ${cnt[k] || 0}`).join(" · ")}</span></div>
       ${tiles([miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "pkShowMissing" } : { label: "Owned", value: String(needs.reduce((a, y) => a + y.n, 0) - miss), cls: "ok" }, { label: "Value", value: "~" + fmt(val), wide: true }])}
-      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="pkAddDeckToBinder">+ Add to collection</button></div>
+      <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="addMissing">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.name)} rules.</p>`}
       ${rows.length ? `<p class="small m4">Card effects that change deck building aren't checked.</p>` : ""}
       <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="pkDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="pkDeckVisual" data-v="1">Visual</button></div>
@@ -666,7 +678,7 @@ export function install(x) {
       confirms.pkStarterGo({ sid: st.id });
     },
     pkNewDeck: (el) => { closeMenu(); P.newFormat = FORMATS[el?.dataset?.f] ? el.dataset.f : "standard"; S.modal = { kind: "prompt", title: `New ${FORMATS[P.newFormat].name} deck`, value: "", yes: "Create", then: "pkCreateDeck" }; renderModal(); $("#promptIn")?.focus(); },
-    pkDeckFormat: (el) => openMenu(el, Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "pkSetFormat", `data-f="${k}"`])),
+    pkDeckFormat: (el) => formatMenu(el, "pkDeckMenu", Object.entries(FORMATS).map(([k, f]) => [(formatOf(deck()) === k ? "✓ " : "") + f.name, "pkSetFormat", `data-f="${k}"`])),
     pkSetFormat: (el) => { closeMenu(); if (FORMATS[el.dataset.f]) editDeck(S.view.id, (y) => ({ ...y, format: el.dataset.f })); },
     pkDeckImportOpen: () => { closeMenu(); S.modal = { kind: "pkDeckImport" }; renderModal(); $("#importText")?.focus(); },
     pkDeckRead: () => { S.modal.paste = $("#importText").value; readDeck(S.modal.paste); },
@@ -712,16 +724,7 @@ export function install(x) {
       const d = P.user.decks.find((y) => y.id === S.modal.deckId);
       copy(deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
-    pkAddDeckToBinder: async () => {
-      const d = deck(), need = deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing);
-      if (!need.length) { toast("You already own every card in this deck"); return; }
-      const b = ensureBinder();
-      let user = P.user;
-      for (const y of need) user = addToBinder(user, b.id, y.key, y.missing, P.db);
-      await commit(user, "add deck to collection");
-      toast(`Added ${need.reduce((a, y) => a + y.missing, 0)} missing cards to ${b.name}`);
-    },
-    pkDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Copy deck list (Pokémon TCG Live)", "pkDeckCopy"], ["Download ›", "pkDeckDlMenu"], ["Save for offline", "pkDeckOffline"], ["Rename", "pkDeckRename"], ["Delete deck", "pkDeckDelete"]]),
+    pkDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "pkDeckFormat", 'data-from="menu"'], ["Copy deck list (Pokémon TCG Live)", "pkDeckCopy"], ["Download ›", "pkDeckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "pkDeckOffline"], ["Rename", "pkDeckRename"], ["Delete deck", "pkDeckDelete"]]),
     pkDeckCopy: () => { closeMenu(); copy(deckText(deck(), P.db), "Deck list copied. Pokémon TCG Live and Limitless can import it."); },
     pkDeckOffline: () => { closeMenu(); const d = deck(); offline.open(pkSpec(`pokemon:deck:${d.id}`, d.name, Object.keys(d.cards))); },
     pkDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "pkRenameDeck" }; renderModal(); },
@@ -796,11 +799,6 @@ export function install(x) {
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
     pkIn: (v) => { P.cards.in = v; P.cards.limit = 60; render(); },
-    pkKind: (v) => { P.cards.kind = v; P.cards.limit = 60; render(); },
-    pkSub: (v) => { P.cards.sub = v; P.cards.limit = 60; render(); },
-    pkRarity: (v) => { P.cards.rarity = v; P.cards.limit = 60; render(); },
-    pkMark: (v) => { P.cards.mark = v; P.cards.limit = 60; render(); },
-    pkSet: (v) => { P.cards.set = v; P.cards.limit = 60; render(); },
     pkDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.pktarget = Number(v); renderModal(); },
     pkBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     pkBackupFile: async (_v, el) => {
@@ -840,5 +838,5 @@ export function install(x) {
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
   const resetFilters = () => { P.cards = newCards(); P.dq = null; };
   const clearCards = () => { P.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => P.cards, grading, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { resetFilters, clearCards, cards: () => P.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

@@ -1,6 +1,8 @@
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
+import { menusFit } from "./controls.js";
+import { slotValue } from "./price-sort.js";
 import { tcgTag, ourList, ourGroups } from "./logic.js";
 // The Collector, Cyberpunk TCG side: card data, owned cards, binder sorting and layout, collection import.
 // No DOM here, so it runs under node for tests.
@@ -10,7 +12,7 @@ export const COLOUR_ORDER = ["R", "Y", "G", "B"]; // the order the sets number t
 export const TYPES = ["Legend", "Unit", "Gear", "Program"];
 export const RARITY_ORDER = ["C", "UC", "R", "E", "S", "IR", "IO", "IL", "IS", "NR"];
 export const RARITY_NAMES = { C: "Common", UC: "Uncommon", R: "Rare", E: "Epic", S: "Secret", IR: "Iconic Rare", IO: "Iconic", IL: "Iconic Legend", IS: "Iconic Secret", NR: "Nova Rare" };
-export const SORT_MODES = { COLOUR: "Colour (each on new pages)", NUMBER: "Card number", SET: "Set", NAME: "Name", VALUE: "Price, high first", MANUAL: "My own order (drag cards)" };
+export const SORT_MODES = { COLOUR: "Colour", SET: "Set and number", NUMBER: "Card number", NAME: "Name", COST: "Cost, low first", VALUE: "Price, high first", MANUAL: "My own order" };
 /** Binder groups, in page order: one per colour. */
 export const GROUPS = ["Red", "Yellow", "Green", "Blue", "Other"];
 /** The retail main set: its printing is a card's default picture. */
@@ -70,11 +72,16 @@ export const group = (c) => COLOURS[c?.colours] || "Other";
 export const colourHit = (c, picked) => !picked.length || (c.colours.length === picked.length && picked.every((k) => c.colours.includes(k)));
 /** What an empty list says: with several colours picked, the reason is that no card has them all. */
 export const noneText = (picked, plain) => (picked?.length > 1 ? "No card here has all the colours you picked. Pick one colour to see its cards." : plain);
+/** What the filter menus go by, for a card and for one printing (controls.js). */
+export const FITS = { card: { type: (c, v) => c.type === v }, print: { set: (p, v) => p.set === v, rarity: (p, v) => p.rarity === v } };
+export const filterMenus = (db) => [
+  { k: "set", label: "Set", all: "All sets", opts: db.sets.map((s) => [s.code, s.name]) },
+  { k: "type", label: "Type", all: "All types", opts: db.types.map((k) => [k, k]) },
+  { k: "rarity", label: "Rarity", all: "All rarities", opts: db.rarities.map((k) => [k, RARITY_NAMES[k] ? `${RARITY_NAMES[k]} (${k})` : k]) },
+];
 export function cardMatches(c, f, owned, db) {
   if (f.cols?.length && !colourHit(c, f.cols)) return false;
-  if (f.type && c.type !== f.type) return false;
-  if (f.rarity && !c.prints.some((p) => p.rarity === f.rarity)) return false;
-  if (f.set && !c.prints.some((p) => p.set === f.set)) return false;
+  if (!menusFit(FITS, f, c, c.prints)) return false;
   if (f.owned && !owned.get(c.i)) return false;
   const q = fold(f.q).trim();
   if (q && !fieldHit(f.in, q, { name: [c.lname], type: [c.ltype], text: [c.ltext], other: [c.lnum] })) return false;
@@ -86,7 +93,7 @@ const COST = (c) => (c?.legend ? -1 : c?.cost ?? 99);
 const numKey = (p) => { const m = /(\d+)([a-z]?)/i.exec(p?.number || ""); return m ? m[1].padStart(4, "0") + m[2] : "9999"; };
 export function sortSlots(slots, mode, db) {
   if (mode === "MANUAL") return slots;
-  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: db.price(s.id)[0] ?? db.price(s.id)[1] ?? -1 }; };
+  const info = (s) => { const p = db.printing(s.id), c = p?.card || null; return { s, p, c, g: GROUPS.indexOf(group(c)), so: p ? db.set.get(p.set)?.order || 0 : 0, v: slotValue(db, s.id) }; };
   const together = (a, b) => (a.c?.name || "").localeCompare(b.c?.name || "") || numKey(a.p).localeCompare(numKey(b.p)) || (a.s.id < b.s.id ? -1 : a.s.id > b.s.id ? 1 : 0);
   const cmp = {
     // each colour's Legends open its pages, the way Star Wars leaders and bases open an aspect's pages
@@ -94,6 +101,7 @@ export function sortSlots(slots, mode, db) {
     NUMBER: (a, b) => numKey(a.p).localeCompare(numKey(b.p)) || a.so - b.so || together(a, b),
     SET: (a, b) => a.so - b.so || numKey(a.p).localeCompare(numKey(b.p)) || together(a, b),
     NAME: together,
+    COST: (a, b) => COST(a.c) - COST(b.c) || together(a, b),
     VALUE: (a, b) => b.v - a.v || together(a, b),
   }[mode] || ((a, b) => a.s.pos - b.s.pos);
   return slots.map(info).sort(cmp).map((x, i) => ({ ...x.s, pos: i }));

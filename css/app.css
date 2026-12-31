@@ -92,11 +92,11 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 /* search and filters sit above the first card and scroll with the list; never pinned, so they can't jump in over the cards (Ofek's pick, Dec 31) */
 .filters{padding:6px 0}
 /* compact filter controls so the cards get more of the screen */
-.filters input[type=search],.filters select{padding:7px 10px;border-radius:10px}
+.filters input[type=search]{padding:7px 10px;border-radius:10px}
+.filters select{padding:8px 30px 8px 14px}
 .sq{gap:6px}.sq input[type=search]{min-width:0}.sq select.sin{width:auto;flex:none;max-width:9.5em}
 .filters .chip{min-height:32px;padding:4px 10px}
 .filters .mt6{margin-top:5px}
-.filters .psrc{padding:5px 10px}
 /* Magic colour filter: one row of mana circles; pick several for multicolour cards */
 .manas{display:flex;justify-content:center;gap:10px;padding:2px 0}
 .mcol{width:34px;height:34px;border-radius:50%;font-weight:800;font-size:15px;line-height:34px;text-align:center;opacity:.55;border:2px solid #0006;transition:opacity .15s,box-shadow .15s}
@@ -107,9 +107,13 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 /* Star Wars aspect circles (binder filter) */
 .sV{background:#3b82f6}.sC{background:#22c55e}.sA{background:#ef4444}.sU{background:#eab308}.sH{background:#e5e7eb}.sI{background:#111;border-color:#c8ccd4}.sN{background:#6b7280;border-style:dashed;border-color:#c8ccd4}
 .filters .row{gap:6px}
-/* price filter: the currency sign sits inside each box */
 .sortrow .txt{min-height:36px;padding:4px 6px;font-size:14px}
 .filters select{width:auto;flex:1}
+/* the filter menus, two to a row on a phone and all beside each other on a wide screen; an odd one out takes its whole row */
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:5px 0 0}
+.fgrid select{width:100%;min-width:0;text-overflow:ellipsis}
+@media (max-width:699px){.fgrid select:last-child:nth-child(odd){grid-column:1/-1}}
+@media (min-width:700px){.fgrid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}}
 .more{display:block;margin:16px auto;color:var(--dim)}
 
 /* modal / sheet */
@@ -261,8 +265,6 @@ body.mtg #toast{background:#f1e7da;color:#1a120c}
   .pager .page{flex-basis:50%}
   .pager .page:nth-child(even){scroll-snap-align:none}
 }
-.bctl input[type=search]{min-width:200px;flex:1 1 200px;margin:0}
-.bctl .grow{width:auto}
 @media (orientation:landscape) and (min-width:760px){
   .pager .page:nth-child(odd) .pocket-grid{margin-right:0}  /* the two pages meet in the middle, like an open binder */
   .pager .page:nth-child(even) .pocket-grid{margin-left:0}
@@ -683,7 +685,18 @@ button.tile:active{background:var(--s2)}
 .prices{background:var(--s1);border-radius:16px;padding:2px 14px;margin:12px 0}
 .prices>div{display:flex;justify-content:space-between;align-items:center;min-height:44px}.prices>div+div{border-top:1px solid var(--s2)}
 .prices span{color:var(--dim)}
-.filters select.psrc,select.psrc{padding:6px 32px 6px 12px}
+.filters select.psrc,select.psrc{padding:6px 28px 6px 12px;background-position:right 10px center}
+.filters select.psrc{flex:none;margin-left:0}
+/* a binder's rows (js/controls.js): search and + Add cards; sort, prices and Filters; the menus while Filters is open */
+.bctl{margin:8px 0}.bctl .row{gap:6px}.bctl>.row+.row,.bctl>.fgrid{margin-top:8px}
+.bctl input[type=search]{flex:1 1 0;width:auto;margin:0}
+.bctl .txt{padding:10px 6px}
+.bctl .row>select:not(.psrc){flex:1 1 0;width:auto;min-width:0;padding:9px 26px 9px 13px;background-position:right 10px center;font-size:14.5px;text-overflow:ellipsis}
+.bctl .psrc{margin:0;min-height:40px}
+.bctl .flt{flex:none;min-height:40px;font-size:14.5px;padding:7px 13px}
+.bctl .fclear{justify-content:flex-end;margin-top:0}
+.scanic{flex:none;width:44px;height:44px;border-radius:12px;background:var(--s1);color:var(--ink);display:grid;place-items:center}
+.sortrow>select:not(.psrc){flex:1}
 /* the tabs' own headings (Binders, other games' Decks, Shopping list) as Style A page titles */
 .bhead h2,#main>h2:first-child,#main>.startpanel+h2{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:6px 4px 12px}
 .bhead{align-items:center}
