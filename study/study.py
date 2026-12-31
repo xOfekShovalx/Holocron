@@ -3,7 +3,7 @@
 tries simulated phone photos against them. Writes numbers only to study/out/<game>.json, and the fingerprints to
 study/out/<game>-hashes.json (not for Magic). Usage: python3 study/study.py <game> [--limit N] [--workers N]
 """
-import base64, io, json, os, random, sys, time, urllib.request  # noqa: E401
+import base64, hashlib, io, json, os, random, sys, time, urllib.request  # noqa: E401
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
