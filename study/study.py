@@ -117,6 +117,10 @@ def card_of(game):
     return out
 
 
+def short(url):
+    return hashlib.sha256(url.encode()).digest()[:6]
+
+
 def main():
     game, rnd = sys.argv[1], random.Random(7)
     pics, who = G.pictures(game), card_of(game)
@@ -168,15 +172,17 @@ def main():
     dist = lambda q: np.bitwise_count(M64 ^ q).sum(1)
 
     res = {k: 0 for k in ("n", "card", "name", "picture", "good", "goodWrongCard", "goodWrongName", "check", "checkWrongCard", "unsure")}
-    ds, wrong, near = [], [], []
+    ds, wrong, near, shots = [], [], [], []
     for i in kept:
         im = Image.open(io.BytesIO(kept[i]))
         d = dist(fp(gray(im)).view(np.uint64))
         near.append(int(d[card[idx] != card[i]].min()))
         ph, box = photo(im, rnd)
         best = np.full(len(M64), 999)
-        for c in crops(ph, box):
-            best = np.minimum(best, dist(fp(gray(c)).view(np.uint64)))
+        seen = [fp(gray(c)) for c in crops(ph, box)]
+        shots.append(short(urls[i]) + b"".join(q.tobytes() for q in seen))
+        for q in seen:
+            best = np.minimum(best, dist(q.view(np.uint64)))
         order = np.argsort(best, kind="stable")[:40]
         a = idx[order[0]]
         other = next((int(best[o]) for o in order if card[idx[o]] != card[a]), 512)
@@ -214,7 +220,13 @@ def main():
     os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
     json.dump(out, open(os.path.join(HERE, "out", game + ".json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps({k: v for k, v in out.items() if k != "wrong"}, indent=1))
-    if game != "mtg":
+    if game == "mtg":  # too many for JSON: 6 bytes naming the picture (build_game_hashes.name_of), then its 64-byte fingerprint
+        with open(os.path.join(HERE, "out", "mtg-hashes.bin"), "wb") as f:
+            for r in sorted(short(urls[i]) + M[k].tobytes() for k, i in enumerate(idx)):
+                f.write(r)
+        with open(os.path.join(HERE, "out", "mtg-photos.bin"), "wb") as f:  # the test photos: the picture's name, then 27 crops
+            f.write(b"".join(shots))
+    else:
         json.dump({"v": 1, "bits": 512, "entries": [[base64.b64encode(M[k].tobytes()).decode(), pics[urls[i]]] for k, i in enumerate(idx)]}, open(os.path.join(HERE, "out", game + "-hashes.json"), "w"), separators=(",", ":"))
     if tops:
         pitch = {r[0]: c[1] for c in G.load("fab", "cards.json")["cards"] for r in c[12]}
