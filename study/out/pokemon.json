@@ -1,0 +1,106 @@
+{
+ "game": "pokemon",
+ "pictures": 19810,
+ "fingerprints": 19800,
+ "failed": 10,
+ "failedExamples": [
+  [
+   "https://assets.tcgdex.net/en/ex/ex7/88/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/xy/g1/19/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/xy/dc1/1/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/xy/xy10/79/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/sm/sm3/165/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/swsh/swsh6/181/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/sv/sv10/028/low.webp",
+   "HTTP Error 404: Not Found"
+  ],
+  [
+   "https://assets.tcgdex.net/en/me/30th/B/low.webp",
+   "HTTP Error 404: Not Found"
+  ]
+ ],
+ "MB": 376,
+ "seconds": 441,
+ "sizes": {
+  "(245, 337)": 19800
+ },
+ "photos": {
+  "n": 400,
+  "card": 397,
+  "name": 400,
+  "picture": 387,
+  "good": 395,
+  "goodWrongCard": 0,
+  "goodWrongName": 0,
+  "check": 0,
+  "checkWrongCard": 0,
+  "unsure": 5
+ },
+ "distance": [
+  16,
+  45,
+  66,
+  78,
+  91,
+  110,
+  133
+ ],
+ "nearestOtherCard": [
+  1,
+  94,
+  114,
+  128,
+  146,
+  188,
+  210
+ ],
+ "leftPerArt": {
+  "20": 19455,
+  "40": 19313,
+  "60": 19217
+ },
+ "wrong": [
+  [
+   "Ethan's Ho-Oh ex",
+   "Ethan's Ho-Oh ex",
+   67,
+   1,
+   "https://assets.tcgdex.net/en/me/me02.5/026/low.webp",
+   "https://assets.tcgdex.net/en/sv/sv10/039/low.webp"
+  ],
+  [
+   "Iono's Bellibolt ex",
+   "Iono's Bellibolt ex",
+   93,
+   3,
+   "https://assets.tcgdex.net/en/me/me02.5/070/low.webp",
+   "https://assets.tcgdex.net/en/sv/sv09/053/low.webp"
+  ],
+  [
+   "Team Rocket's Watchtower",
+   "Team Rocket's Watchtower",
+   74,
+   0,
+   "https://assets.tcgdex.net/en/me/me02.5/210/low.webp",
+   "https://assets.tcgdex.net/en/sv/sv10/180/low.webp"
+  ]
+ ]
+}
