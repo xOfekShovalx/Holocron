@@ -1,0 +1,53 @@
+{
+ "game": "sorcery",
+ "pictures": 3203,
+ "fingerprints": 3203,
+ "failed": 0,
+ "failedExamples": [],
+ "MB": 183,
+ "seconds": 45,
+ "sizes": {
+  "(380, 531)": 1668,
+  "(487, 680)": 1517,
+  "(496, 680)": 9,
+  "(497, 680)": 3,
+  "(495, 680)": 1,
+  "(375, 525)": 1
+ },
+ "photos": {
+  "n": 400,
+  "card": 400,
+  "name": 400,
+  "picture": 208,
+  "good": 400,
+  "goodWrongCard": 0,
+  "goodWrongName": 0,
+  "check": 0,
+  "checkWrongCard": 0,
+  "unsure": 0
+ },
+ "distance": [
+  28,
+  40,
+  56,
+  67,
+  80,
+  99,
+  121
+ ],
+ "nearestOtherCard": [
+  129,
+  146,
+  157,
+  165,
+  174,
+  199,
+  209
+ ],
+ "leftPerArt": {
+  "20": 1400,
+  "40": 1250,
+  "60": 1237
+ },
+ "wrong": []
+}
