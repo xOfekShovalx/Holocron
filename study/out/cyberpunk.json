@@ -1,0 +1,49 @@
+{
+ "game": "cyberpunk",
+ "pictures": 553,
+ "fingerprints": 553,
+ "failed": 0,
+ "failedExamples": [],
+ "MB": 7,
+ "seconds": 7,
+ "sizes": {
+  "(200, 279)": 550,
+  "(200, 280)": 3
+ },
+ "photos": {
+  "n": 400,
+  "card": 400,
+  "name": 400,
+  "picture": 239,
+  "good": 400,
+  "goodWrongCard": 0,
+  "goodWrongName": 0,
+  "check": 0,
+  "checkWrongCard": 0,
+  "unsure": 0
+ },
+ "distance": [
+  25,
+  46,
+  65,
+  78,
+  91,
+  107,
+  139
+ ],
+ "nearestOtherCard": [
+  151,
+  163,
+  174,
+  183,
+  192,
+  203,
+  223
+ ],
+ "leftPerArt": {
+  "20": 277,
+  "40": 268,
+  "60": 265
+ },
+ "wrong": []
+}
