@@ -2049,9 +2049,9 @@ export function showPage(page) {
 // the spread stays put when the iPad is turned
 addEventListener("resize", () => { if (S.view?.type === "binder") showPage(S.view.page || 0); });
 
-// the title bar hides while the list scrolls down, the filters scroll off with the list, and both are back at the top
-var barLastY = 0, barLock = 0;
-/** --toph: the title bar's height, the room kept free above the list and where the filters pin. Its height doesn't change when it slides away. */
+// the title bar hides while the list scrolls down and is back at the top of the list; search and filters are part of the list
+var barLastY = 0;
+/** --toph: the title bar's height, the room kept free above the list. Its height doesn't change when it slides away. */
 function setTopHeight() { const t = $("#top"); if (t && t.offsetHeight) document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }
 function showBar(on) {
   const hidden = document.body.classList.contains("hidebar");
@@ -2067,8 +2067,8 @@ function toTop() {
     b.id = "totop"; b.type = "button"; b.hidden = true; b.setAttribute("aria-label", "Back to the top");
     b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5l-7 7m7-7l7 7M12 5v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     b.addEventListener("click", () => {
-      const m = $("#main"); barLock = Date.now() + 900; showBar(true);
-      m.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      // the bar stays away until the list gets there (the scroll handler below), also when a finger stops the list on its way up
+      $("#main").scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     });
     document.body.append(b);
   }
@@ -2090,14 +2090,15 @@ function freeBar() { if (document.body.classList.contains("hidebar") && $("#main
 $("#main").addEventListener("scroll", () => {
   const y = $("#main").scrollTop, d = y - barLastY;
   document.body.classList.toggle("scrolled", y > 4);
-  if (Date.now() < barLock) { barLastY = y; return; }
   if (y < 40) { showBar(true); barLastY = y; return; }
   if (Math.abs(d) < 8) return;
   // typing: the keyboard is open. A search box keeps its cursor after the keyboard closes (Android), so on a scroll down with
-  // the keyboard gone it lets go of the box and the bar hides as usual.
+  // the keyboard gone it lets go of the box and the bar hides as usual. The same once the search box itself has scrolled off:
+  // nobody types in a box they can't see, and the keyboard would cover the to-top button.
   const field = document.activeElement?.matches?.("input, select, textarea") ? document.activeElement : null;
-  const typing = field && keyboardOpen();
-  // scrolling back up leaves the bar away: it comes back only at the top of the list (or with the to-top button)
+  const scrolledOff = field?.closest(".filters") && field.getBoundingClientRect().bottom < $("#top").offsetHeight;
+  const typing = field && !scrolledOff && keyboardOpen();
+  // scrolling back up leaves the bar away: it comes back only at the top of the list
   if (d < 0) return void (barLastY = y);
   else if (!typing && !dragging && barCanHide()) { if (field?.closest(".filters")) field.blur(); showBar(false); }
   barLastY = y;
