@@ -2049,7 +2049,7 @@ export function showPage(page) {
 // the spread stays put when the iPad is turned
 addEventListener("resize", () => { if (S.view?.type === "binder") showPage(S.view.page || 0); });
 
-// the title bar and pinned filters hide while the list scrolls down and come back on any scroll up
+// the title bar hides while the list scrolls down, the filters scroll off with the list, and both are back at the top
 var barLastY = 0, barLock = 0;
 /** --toph: the title bar's height, the room kept free above the list and where the filters pin. Its height doesn't change when it slides away. */
 function setTopHeight() { const t = $("#top"); if (t && t.offsetHeight) document.documentElement.style.setProperty("--toph", t.offsetHeight + "px"); }

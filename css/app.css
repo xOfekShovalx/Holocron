@@ -10,8 +10,8 @@ img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-tou
 
 /* top bar and nav */
 /* The title bar floats over the top of the list; the list starts below it (#main::before keeps its height free). While the list
-   scrolls down, the bar and the pinned filters slide away; any scroll up brings them back. They only move (transform), so the list
-   never changes size mid-scroll, which made iPad scrolling jolt. Clear at the top of a page, frosted once cards pass under it. */
+   scrolls down, the bar slides away and the filters scroll off with the list; both are back at the top. The bar only moves
+   (transform), so the list never changes size mid-scroll, which made iPad scrolling jolt. Clear at the top of a page, frosted once cards pass under it. */
 #top{display:flex;align-items:center;padding:calc(10px + var(--safe-t)) 16px 8px;gap:8px;position:absolute;top:0;left:0;right:0;z-index:20;
   transition:transform .2s ease,background-color .2s ease;will-change:transform}
 body.scrolled #top{background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -83,12 +83,16 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 
 /* cards grid */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.grid .tile{cursor:pointer}
+/* stretch: .tile also styles the number boxes on deck pages, which hug their text. A card tile has to fill its width, or a leader on
+   its side (.rel.side, sized from its box) shrinks to nothing and long names run past the edge instead of ending in "..." */
+.grid .tile{cursor:pointer;align-items:stretch}
 .grid .gstart{grid-column-start:1} /* Cards tab while filtering: the rest starts a fresh row after Star Wars leaders and bases or Sorcery sites */
 .tile .nm{font-size:12px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .vline{margin-top:0;color:var(--ink)}
-.filters{position:sticky;top:var(--toph,64px);z-index:4;background:var(--bg);padding:6px 0;transition:transform .2s ease}
-body.hidebar .filters{transform:translateY(calc(-100% - 8px - var(--toph,64px)))}
+.filters{position:sticky;top:var(--toph,64px);z-index:4;background:var(--bg);padding:6px 0}
+/* while the title bar is away the filters are not pinned: they scroll off with the list, in their own place. Sliding them away
+   instead left that place empty above the first cards. Their size and place in the list stay the same, so nothing jumps. */
+body.hidebar .filters{position:relative;top:0}
 /* compact filter controls so the cards get more of the screen */
 .filters input[type=search],.filters select{padding:7px 10px;border-radius:10px}
 .sq{gap:6px}.sq input[type=search]{min-width:0}.sq select.sin{width:auto;flex:none;max-width:9.5em}
