@@ -1,0 +1,542 @@
+{
+ "game": "fab",
+ "pictures": 10439,
+ "fingerprints": 10437,
+ "failed": 2,
+ "failedExamples": [
+  [
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/GEM071.webp",
+   "HTTP Error 403: Forbidden"
+  ],
+  [
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/FAB402-CF.webp",
+   "HTTP Error 403: Forbidden"
+  ]
+ ],
+ "MB": 536,
+ "seconds": 693,
+ "sizes": {
+  "(546, 763)": 5038,
+  "(546, 762)": 4838,
+  "(200, 279)": 513,
+  "(200, 280)": 44,
+  "(546, 764)": 4
+ },
+ "photos": {
+  "n": 399,
+  "card": 275,
+  "name": 399,
+  "picture": 209,
+  "good": 213,
+  "goodWrongCard": 1,
+  "goodWrongName": 0,
+  "check": 12,
+  "checkWrongCard": 8,
+  "unsure": 174
+ },
+ "distance": [
+  31,
+  51,
+  68,
+  82,
+  92,
+  107,
+  137
+ ],
+ "nearestOtherCard": [
+  0,
+  2,
+  5,
+  62,
+  136,
+  169,
+  207
+ ],
+ "leftPerArt": {
+  "20": 8378,
+  "40": 7651,
+  "60": 6870
+ },
+ "wrong": [
+  [
+   "Aether Flare",
+   "Aether Flare",
+   83,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ARC132.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ARC134.webp"
+  ],
+  [
+   "Aether Flare",
+   "Aether Flare",
+   86,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP325.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP323.webp"
+  ],
+  [
+   "Arcanic Crackle",
+   "Arcanic Crackle",
+   59,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON237.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON236.webp"
+  ],
+  [
+   "Arcanic Shockwave",
+   "Arcanic Shockwave",
+   91,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ELE074.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ELE073.webp"
+  ],
+  [
+   "Assault and Battery",
+   "Assault and Battery",
+   65,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/RHI021.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ARR007.webp"
+  ],
+  [
+   "Astral Etchings",
+   "Astral Etchings",
+   74,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MST134.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MST135.webp"
+  ],
+  [
+   "Bare Swing",
+   "Bare Swing",
+   87,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ARR017.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ARR009.webp"
+  ],
+  [
+   "Big Bertha",
+   "Big Bertha",
+   65,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/EVO177.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/EVO179.webp"
+  ],
+  [
+   "Blackout Kick",
+   "Blackout Kick",
+   75,
+   4,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP106.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP105.webp"
+  ],
+  [
+   "Blast to Oblivion",
+   "Blast to Oblivion",
+   84,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ROS080.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/AUA007.webp"
+  ],
+  [
+   "Blessing of Deliverance",
+   "Blessing of Deliverance",
+   66,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LGS024-RF.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LGS025-RF.webp"
+  ],
+  [
+   "Blessing of Ingenuity",
+   "Blessing of Ingenuity",
+   90,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DYN100.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DYN099.webp"
+  ],
+  [
+   "Blessing of Serenity",
+   "Blessing of Serenity",
+   88,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/CRU041.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/CRU043.webp"
+  ],
+  [
+   "Blistering Assault",
+   "Blistering Assault",
+   104,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DTD092.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DTD091.webp"
+  ],
+  [
+   "Blizzard Bolt",
+   "Blizzard Bolt",
+   70,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ELE046.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ELE045.webp"
+  ],
+  [
+   "Bolt of Courage",
+   "Bolt of Courage",
+   97,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SBL012.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ASB021.webp"
+  ],
+  [
+   "Bonebreaker Bellow",
+   "Bonebreaker Bellow",
+   95,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/RHI020.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/RHI024.webp"
+  ],
+  [
+   "Buckling Blow",
+   "Buckling Blow",
+   71,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/WTR059.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/WTR057.webp"
+  ],
+  [
+   "Captain's Call",
+   "Captain's Call",
+   63,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON260.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON261.webp"
+  ],
+  [
+   "Check-Raise",
+   "Check-Raise",
+   79,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/AOL024.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/AOL019.webp"
+  ],
+  [
+   "Convulsions from the Bellows of Hell",
+   "Convulsions from the Bellows of Hell",
+   68,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LEV019.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON133.webp"
+  ],
+  [
+   "Corpse Cover",
+   "Corpse Cover",
+   68,
+   0,
+   "https://tcgplayer-cdn.tcgplayer.com/product/716563_200w.jpg",
+   "https://tcgplayer-cdn.tcgplayer.com/product/716561_200w.jpg"
+  ],
+  [
+   "Cosmic Suture",
+   "Cosmic Suture",
+   106,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OMN128.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OMN127.webp"
+  ],
+  [
+   "Crankshaft",
+   "Crankshaft",
+   69,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DYN102.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DYN103.webp"
+  ],
+  [
+   "Cross the Line",
+   "Cross the Line",
+   104,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/BOL013.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON047.webp"
+  ],
+  [
+   "Crush the Weak",
+   "Crush the Weak",
+   79,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/CRU032.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/CRU034.webp"
+  ],
+  [
+   "Death Touch",
+   "Death Touch",
+   86,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT163.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT162.webp"
+  ],
+  [
+   "Debilitate",
+   "Debilitate",
+   99,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPG072.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/BVO010.webp"
+  ],
+  [
+   "Descendent Gustwave",
+   "Descendent Gustwave",
+   66,
+   4,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/KAT018.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT076.webp"
+  ],
+  [
+   "Dig In",
+   "Dig In",
+   51,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/FAB384-RF.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/FAB386-RF.webp"
+  ],
+  [
+   "Dig In",
+   "Dig In",
+   77,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP036.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP038.webp"
+  ],
+  [
+   "Dig In",
+   "Dig In",
+   81,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP038.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP037.webp"
+  ],
+  [
+   "Disable",
+   "Disable",
+   46,
+   3,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPG073.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SBR029.webp"
+  ],
+  [
+   "Disable",
+   "Disable",
+   63,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPG074.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/WTR048.webp"
+  ],
+  [
+   "Dramatic Pause",
+   "Dramatic Pause",
+   67,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP199.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP200.webp"
+  ],
+  [
+   "Duty Bound Blitz",
+   "Duty Bound Blitz",
+   88,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/PEN185.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/PEN183.webp"
+  ],
+  [
+   "Easy Prey",
+   "Easy Prey",
+   93,
+   2,
+   "https://tcgplayer-cdn.tcgplayer.com/product/730327_200w.jpg",
+   "https://tcgplayer-cdn.tcgplayer.com/product/730329_200w.jpg"
+  ],
+  [
+   "Emeritus Scolding",
+   "Emeritus Scolding",
+   110,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SBZ022.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SBZ028.webp"
+  ],
+  [
+   "Engage Steel",
+   "Engage Steel",
+   73,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPW108.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPW107.webp"
+  ],
+  [
+   "Engulfing Light",
+   "Engulfing Light",
+   96,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MON048.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/BOL023.webp"
+  ],
+  [
+   "Exploding Aether",
+   "Exploding Aether",
+   78,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OSC015.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ROS194.webp"
+  ],
+  [
+   "Fate Foreseen",
+   "Fate Foreseen",
+   66,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP405.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP406.webp"
+  ],
+  [
+   "Felling Swing",
+   "Felling Swing",
+   89,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DYN082.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DYN084.webp"
+  ],
+  [
+   "Flex Claws",
+   "Flex Claws",
+   81,
+   6,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ZEN021.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MST180.webp"
+  ],
+  [
+   "Flex Speed",
+   "Flex Speed",
+   109,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP147.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP148.webp"
+  ],
+  [
+   "Freewheeling Renegades",
+   "Freewheeling Renegades",
+   101,
+   5,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT212.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT211.webp"
+  ],
+  [
+   "Geyser of Seismic Stirrings",
+   "Geyser of Seismic Stirrings",
+   115,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPG103.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MPG105.webp"
+  ],
+  [
+   "Give 'Em a Piece of Your Mind",
+   "Give 'Em a Piece of Your Mind",
+   51,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP152.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SUP153.webp"
+  ],
+  [
+   "Gravekeeping",
+   "Gravekeeping",
+   85,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MST202.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/MST201.webp"
+  ],
+  [
+   "Haven Veil",
+   "Haven Veil",
+   107,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OMN138.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OMN137.webp"
+  ],
+  [
+   "Herald of Protection",
+   "Herald of Protection",
+   113,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DTD014.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DTD015.webp"
+  ],
+  [
+   "Herald of Rebirth",
+   "Herald of Rebirth",
+   117,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DTD021.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/DTD022.webp"
+  ],
+  [
+   "Hungering Demigon",
+   "Hungering Demigon",
+   92,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LGS167-RF.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LGS166-RF.webp"
+  ],
+  [
+   "Hunt a Killer",
+   "Hunt a Killer",
+   107,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/HNT133.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/HNT131.webp"
+  ],
+  [
+   "Incision",
+   "Incision",
+   96,
+   0,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/HNT207.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/HNT206.webp"
+  ],
+  [
+   "Infecting Shot",
+   "Infecting Shot",
+   72,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SAZ030.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/AAZ011.webp"
+  ],
+  [
+   "Infectious Host",
+   "Infectious Host",
+   54,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT194.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OUT193.webp"
+  ],
+  [
+   "Interlude",
+   "Interlude",
+   78,
+   4,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/TCC062.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/TCC075.webp"
+  ],
+  [
+   "Jack-o'-lantern",
+   "Jack-o'-lantern",
+   57,
+   2,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LGS178.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/LGS176.webp"
+  ],
+  [
+   "Leg Tap",
+   "Leg Tap",
+   83,
+   1,
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/1HP116.webp",
+   "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/WTR102.webp"
+  ]
+ ]
+}
