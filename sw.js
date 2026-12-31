@@ -144,12 +144,14 @@ function unpacked(hit) {
 }
 
 let trimming = false;
-async function trimImages() {
+/** Drops the oldest card pictures past MAX_IMAGES. When the browser has no space left for a new one (full), at least a quarter of them
+ * goes, so the collection itself can still be saved: browsers count each picture from another site as several megabytes. */
+async function trimImages(full = false) {
   if (trimming) return;
   trimming = true;
   try {
     const c = await caches.open(IMG_CACHE), keys = await c.keys();
-    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_IMAGES))) await c.delete(k);
+    for (const k of keys.slice(0, Math.max(full ? Math.ceil(keys.length / 4) : 0, keys.length - MAX_IMAGES))) await c.delete(k);
   } catch { /* trimming is best effort */ }
   trimming = false;
 }
@@ -189,7 +191,7 @@ self.addEventListener("fetch", (e) => {
       }
       const r = await fetch(e.request);
       if (r.ok || r.type === "opaque") {
-        c.put(e.request, r.clone()).then(() => { if (Math.random() < 0.05) trimImages(); }).catch(() => trimImages());
+        c.put(e.request, r.clone()).then(() => { if (Math.random() < 0.05) trimImages(); }).catch(() => trimImages(true));
       }
       return r;
     }));

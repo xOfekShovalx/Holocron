@@ -40,7 +40,7 @@ export function install(x) {
       const [cards, prices] = await Promise.all([fetchJson("lorcana/cards.json"), fetchJson("lorcana/prices.json").catch(() => null)]);
       C.db = new LorcanaDb(cards, prices); C.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { C.err = "Couldn't load the Lorcana card data. Check your connection and try again. (" + e.message + ")"; C.loading = false; render(); if (S.modal?.kind === "lcWelcome") renderModal(); return; }
-    C.user = await loadUser().catch((e) => { C.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
+    C.user = await loadUser().catch((e) => { C.notice = store.trouble(e); return fresh(); });
     C.user = resortAll(C.user);
     C.loading = false;
     if (C.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(C.notice)}</p>` };
@@ -54,7 +54,7 @@ export function install(x) {
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "INK", slots: [] }], decks: [] });
   async function loadUser() {
-    const text = await store.loadText(KEY);
+    const text = await store.openText(KEY);
     if (text == null) { const u = fresh(); await store.saveText(KEY, encodeLorcana(u)); return u; }
     try {
       const u = decodeLorcana(text);
@@ -62,7 +62,7 @@ export function install(x) {
       if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshotText(text, "daily", GAME);
       return u;
     } catch {
-      await store.keepBroken(text);
+      await store.keepBroken(text, KEY);
       for (const snap of await store.listSnapshots(GAME)) {
         try { const u = decodeLorcana(snap.data); await store.saveText(KEY, snap.data); C.notice = `Your Lorcana data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
       }
@@ -74,7 +74,7 @@ export function install(x) {
     if (reason) await store.snapshotText(encodeLorcana(C.user), reason, GAME);
     C.user = user;
     if (draw) render();
-    try { await store.saveText(KEY, encodeLorcana(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodeLorcana(user)); x.syncChanged?.(GAME); } catch (e) { toast(store.notSaved(e)); }
   }
   /** Data that arrived from another device (sync). */
   /** Newer card data arrived in the background (the saved copy opened first): swap it in. */

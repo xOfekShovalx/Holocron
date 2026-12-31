@@ -38,7 +38,7 @@ export function install(x) {
       const [cards, sets] = await Promise.all([fetchJson("mtg/cards.json"), fetchJson("mtg/sets.json")]);
       M.db = new MtgDb(cards, sets); M.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { M.err = "Couldn't load the Magic card data. Check your connection and try again. (" + e.message + ")"; M.loading = false; render(); if (S.modal?.kind === "mWelcome") renderModal(); return; }
-    M.user = await loadUser().catch((e) => { M.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
+    M.user = await loadUser().catch((e) => { M.notice = store.trouble(e); return fresh(); });
     M.loading = false;
     if (M.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(M.notice)}</p>` };
     // the first visit to this game (nothing saved yet, not syncing from another device): offer the starting decks once
@@ -51,7 +51,7 @@ export function install(x) {
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOR", slots: [] }], decks: [] });
   async function loadUser() {
-    const text = await store.loadText(KEY);
+    const text = await store.openText(KEY);
     if (text == null) { const u = fresh(); await store.saveText(KEY, encodeMtg(u)); return u; }
     try {
       const u = decodeMtg(text);
@@ -59,7 +59,7 @@ export function install(x) {
       if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshotText(text, "daily", GAME);
       return u;
     } catch {
-      await store.keepBroken(text);
+      await store.keepBroken(text, KEY);
       for (const snap of await store.listSnapshots(GAME)) {
         try { const u = decodeMtg(snap.data); await store.saveText(KEY, snap.data); M.notice = `Your Magic data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
       }
@@ -71,7 +71,7 @@ export function install(x) {
     if (reason) await store.snapshotText(encodeMtg(M.user), reason, GAME);
     M.user = user;
     if (draw) render();
-    try { await store.saveText(KEY, encodeMtg(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodeMtg(user)); x.syncChanged?.(GAME); } catch (e) { toast(store.notSaved(e)); }
   }
   /** Data that arrived from another device (sync). */
   /** Newer card data arrived in the background (the saved copy opened first): swap it in. path is the file that changed. */

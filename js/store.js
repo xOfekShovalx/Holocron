@@ -18,9 +18,10 @@ function openDb() {
 }
 
 let dbp = null;
-const idb = () => (dbp ||= openDb());
+/** The open database. A failed or lost connection isn't kept, so the next use opens it again (iPhones drop it now and then). */
+const idb = () => (dbp ||= openDb().then((d) => { d.onclose = d.onversionchange = () => { dbp = null; d.close?.(); }; return d; }, (e) => { dbp = null; throw e; }));
 
-function tx(store, mode, fn) {
+function once(store, mode, fn) {
   return idb().then((d) => new Promise((res, rej) => {
     const t = d.transaction(store, mode);
     const out = fn(t.objectStore(store));
@@ -30,15 +31,50 @@ function tx(store, mode, fn) {
   }));
 }
 
+const PICTURES = "collector-img-v1"; // the card pictures sw.js keeps as they're seen: the only thing here that can be downloaded again
+/** One read or write. When it fails it's tried again on a new connection, and a write also after clearing the kept card pictures:
+ * they can fill the space a browser gives a site, and the collection comes before them ("Save for offline" copies stay). */
+async function tx(store, mode, fn) {
+  try { return await once(store, mode, fn); } catch { dbp = null; }
+  try { return await once(store, mode, fn); } catch (e) {
+    if (mode === "readonly" || !(await clearPictures())) throw e;
+  }
+  return once(store, mode, fn);
+}
+async function clearPictures() {
+  try { return typeof caches !== "undefined" && (await caches.delete(PICTURES)); } catch { return false; }
+}
+
+// Collections that couldn't be opened this time. The app then shows an empty one, which must never be saved over the real one,
+// so saving stays off for that game until the app is opened again.
+const unopened = new Set();
+class Unopened extends Error { constructor() { super("your saved cards couldn't be opened. Close The Collector and open it again."); this.unopened = true; } }
+const put = (key, text) => (unopened.has(key) ? Promise.reject(new Unopened()) : tx("kv", "readwrite", (s) => s.put(text, key)));
+
+/** One game's saved text when the game opens; null when nothing is saved yet. */
+export async function openText(key) {
+  try { const text = await tx("kv", "readonly", (s) => s.get(key)); unopened.delete(key); return text; } catch { unopened.add(key); throw new Unopened(); }
+}
+
+/** What to tell the person when their collection couldn't be opened or saved. */
+export function trouble(e) {
+  if (e?.unopened) return "Your saved cards couldn't be opened just now. They are still on this device, and nothing will be saved over them. Close The Collector and open it again.";
+  if (isFull(e)) return "This device has no space left for The Collector, so nothing can be saved. Free up some space, then open it again.";
+  return `This browser blocked storage, so nothing can be saved.${e?.message ? ` (${e.message})` : ""}`;
+}
+const isFull = (e) => /quota/i.test(`${e?.name} ${e?.message}`);
+/** The short line under a change that couldn't be saved. */
+export const notSaved = (e) => "Couldn't save: " + (e?.unopened ? e.message : isFull(e) ? "this device has no space left" : e?.message || "the browser didn't allow it");
+
 /** Loads the saved data. Returns {user, notice}; user is null on a fresh install. */
 export async function loadUser() {
-  const text = await tx("kv", "readonly", (s) => s.get("user"));
+  const text = await openText("user");
   if (text == null) return { user: null, notice: null };
   try {
     return { user: decodeUser(text), notice: null };
   } catch {
     // never overwrite a save we can't read: keep it aside, fall back to the newest good snapshot
-    await tx("kv", "readwrite", (s) => s.put(text, `broken-${Date.now()}`));
+    await keepBroken(text, "user");
     for (const snap of await listSnapshots()) {
       try {
         const u = decodeUser(snap.data);
@@ -50,7 +86,7 @@ export async function loadUser() {
   }
 }
 
-export const saveUser = (u) => tx("kv", "readwrite", (s) => s.put(encodeUser(u), "user"));
+export const saveUser = (u) => put("user", encodeUser(u));
 
 export const getPref = (k) => tx("kv", "readonly", (s) => s.get(`pref:${k}`));
 export const setPref = (k, v) => tx("kv", "readwrite", (s) => s.put(v, `pref:${k}`));
@@ -75,8 +111,11 @@ export async function snapshotText(data, reason, game) {
 
 /** Magic data lives under its own key, so the Star Wars save is never touched by it. */
 export const loadText = (key) => tx("kv", "readonly", (s) => s.get(key));
-export const saveText = (key, text) => tx("kv", "readwrite", (s) => s.put(text, key));
-export const keepBroken = (text) => tx("kv", "readwrite", (s) => s.put(text, `broken-${Date.now()}`));
+export const saveText = put;
+/** Puts a save that can't be read aside. When even that fails, the save stays where it is and nothing is saved over it. */
+export async function keepBroken(text, key) {
+  try { await tx("kv", "readwrite", (s) => s.put(text, `broken-${Date.now()}`)); } catch { unopened.add(key); throw new Unopened(); }
+}
 
 /** Asks the browser to keep this site's data (Safari honours it for Home Screen apps). */
 export async function askPersistent() {

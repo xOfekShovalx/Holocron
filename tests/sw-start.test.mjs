@@ -81,3 +81,14 @@ test("a light picture whose full one is saved shows the full one, found by its e
   assert.equal(await (await d.ask(`https://wsrv.nl/?url=${encodeURIComponent("https://cdn.swu-db.com/images/cards/X/7.png")}&w=300`)).text(), "p7");
   assert.ok(!d.looked.some((x) => x[1] === "every entry"));
 });
+
+test("no space left for a new picture: the oldest quarter of the kept pictures goes", async () => {
+  const { s, d } = await device(), url = "https://cdn.swu-db.com/images/cards/NEW/1.png";
+  s.deploy({ [url.slice(SCOPE.length)]: "a new picture" });
+  const kept = async () => (await (await d.caches.open("collector-img-v1")).keys()).map((k) => k.url), before = await kept(), open = d.caches.open;
+  d.caches.open = async (n) => { const c = await open(n); if (n === "collector-img-v1") c.put = async () => { throw new Error("QuotaExceededError"); }; return c; };
+  assert.equal(await (await d.ask(url)).text(), "a new picture", "the picture still shows");
+  await d.settle();
+  d.caches.open = open;
+  assert.deepEqual(await kept(), before.slice(Math.ceil(before.length / 4)));
+});

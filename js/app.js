@@ -95,7 +95,7 @@ async function commit(user, snapReason, draw = true) {
   if (snapReason) await store.snapshot(S.user, snapReason);
   S.user = user;
   if (draw) render();
-  try { await store.saveUser(user); SY.changed("swu"); } catch (e) { toast("Couldn't save: " + e.message); }
+  try { await store.saveUser(user); SY.changed("swu"); } catch (e) { toast(store.notSaved(e)); }
 }
 const resort = (b) => (b.sort === "MANUAL" ? b : { ...b, slots: sortSlots(b.slots, b.sort, S.db) });
 const editBinder = (id, fn) => commit({ ...S.user, binders: S.user.binders.map((b) => (b.id === id ? resort(fn(b)) : b)) });
@@ -2274,7 +2274,7 @@ async function start() {
     return;
   }
   let loaded;
-  try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: "This browser blocked storage, so nothing can be saved. (" + e.message + ")" }; }
+  try { loaded = await store.loadUser(); } catch (e) { loaded = { user: null, notice: store.trouble(e) }; }
   try {
     S.prefs.deckVisual = !!(await store.getPref("deckVisual"));
     // price source: Cardmarket unless the person chose otherwise; an earlier "Show prices" off means off

@@ -40,7 +40,7 @@ export function install(x) {
       const [cards, prices] = await Promise.all([fetchJson("pokemon/cards.json"), fetchJson("pokemon/prices.json").catch(() => null)]);
       P.db = new PokemonDb(cards, prices); P.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { P.err = "Couldn't load the Pokémon card data. Check your connection and try again. (" + e.message + ")"; P.loading = false; render(); if (S.modal?.kind === "pkWelcome") renderModal(); return; }
-    P.user = await loadUser().catch((e) => { P.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
+    P.user = await loadUser().catch((e) => { P.notice = store.trouble(e); return fresh(); });
     P.user = resortAll(P.user);
     P.loading = false;
     if (P.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(P.notice)}</p>` };
@@ -64,7 +64,7 @@ export function install(x) {
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "TYPE", slots: [] }], decks: [] });
   async function loadUser() {
-    const text = await store.loadText(KEY);
+    const text = await store.openText(KEY);
     if (text == null) { const u = fresh(); await store.saveText(KEY, encodePokemon(u)); return u; }
     try {
       const u = decodePokemon(text);
@@ -72,7 +72,7 @@ export function install(x) {
       if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshotText(text, "daily", GAME);
       return u;
     } catch {
-      await store.keepBroken(text);
+      await store.keepBroken(text, KEY);
       for (const snap of await store.listSnapshots(GAME)) {
         try { const u = decodePokemon(snap.data); await store.saveText(KEY, snap.data); P.notice = `Your Pokémon data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
       }
@@ -84,7 +84,7 @@ export function install(x) {
     if (reason) await store.snapshotText(encodePokemon(P.user), reason, GAME);
     P.user = user;
     if (draw) render();
-    try { await store.saveText(KEY, encodePokemon(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodePokemon(user)); x.syncChanged?.(GAME); } catch (e) { toast(store.notSaved(e)); }
   }
   /** Newer card data arrived in the background (the saved copy opened first): swap it in. */
   async function refreshDb(path = "") {

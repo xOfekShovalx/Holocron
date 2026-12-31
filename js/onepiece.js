@@ -42,7 +42,7 @@ export function install(x) {
       const [cards, prices] = await Promise.all([fetchJson("onepiece/cards.json"), fetchJson("onepiece/prices.json").catch(() => null)]);
       O.db = new OnePieceDb(cards, prices); O.db.priceSrc = S.prefs.priceSrc;
     } catch (e) { O.err = "Couldn't load the One Piece card data. Check your connection and try again. (" + e.message + ")"; O.loading = false; render(); if (S.modal?.kind === "opWelcome") renderModal(); return; }
-    O.user = await loadUser().catch((e) => { O.notice = "This browser blocked storage, so nothing can be saved. (" + e.message + ")"; return fresh(); });
+    O.user = await loadUser().catch((e) => { O.notice = store.trouble(e); return fresh(); });
     O.user = resortAll(O.user);
     O.loading = false;
     if (O.notice) S.modal = { kind: "info", title: "The Collector", html: `<p>${esc(O.notice)}</p>` };
@@ -56,7 +56,7 @@ export function install(x) {
   }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "COLOUR", slots: [] }], decks: [] });
   async function loadUser() {
-    const text = await store.loadText(KEY);
+    const text = await store.openText(KEY);
     if (text == null) { const u = fresh(); await store.saveText(KEY, encodeOnePiece(u)); return u; }
     try {
       const u = decodeOnePiece(text);
@@ -64,7 +64,7 @@ export function install(x) {
       if (!snaps.length || snaps[0].time < Date.now() - 864e5) store.snapshotText(text, "daily", GAME);
       return u;
     } catch {
-      await store.keepBroken(text);
+      await store.keepBroken(text, KEY);
       for (const snap of await store.listSnapshots(GAME)) {
         try { const u = decodeOnePiece(snap.data); await store.saveText(KEY, snap.data); O.notice = `Your One Piece data couldn't be read, so The Collector restored the version from ${store.fmtTime(snap.time)}. The damaged copy was kept.`; return u; } catch { /* next */ }
       }
@@ -76,7 +76,7 @@ export function install(x) {
     if (reason) await store.snapshotText(encodeOnePiece(O.user), reason, GAME);
     O.user = user;
     if (draw) render();
-    try { await store.saveText(KEY, encodeOnePiece(user)); x.syncChanged?.(GAME); } catch (e) { toast("Couldn't save: " + e.message); }
+    try { await store.saveText(KEY, encodeOnePiece(user)); x.syncChanged?.(GAME); } catch (e) { toast(store.notSaved(e)); }
   }
   /** Data that arrived from another device (sync). */
   /** Newer card data arrived in the background (the saved copy opened first): swap it in. */

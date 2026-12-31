@@ -51,7 +51,7 @@ h3{font-size:16px;margin:16px 4px 6px;color:var(--pri)}
 .chips>.chip{flex:none;white-space:nowrap}
 .row>button.txt{white-space:nowrap;flex:none}
 /* Magic colour filter: centred; on a narrow screen it wraps into centred lines instead of scrolling off the edge */
-input[type=text],input[type=search],input[type=password],input[type=number],select,textarea{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
+input[type=text],input[type=search],input[type=password],input[type=email],input[type=number],select,textarea{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;width:100%}
 textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
 .panel{background:var(--s2);border-radius:18px;padding:14px;margin:8px 0}
@@ -655,7 +655,7 @@ body.lor #toast{background:#f8f3e6;color:#110823}
    Big page titles, filled controls without outlines, pill-shaped filters and buttons, softer panels, a quieter tab bar.
    Colours stay each game's own (the variables above and the game themes); only shapes, spacing and weight change here. */
 .ptitle{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:6px 4px 12px}
-input[type=text],input[type=search],input[type=password],input[type=number],textarea{background:var(--s1);border:1px solid transparent;border-radius:12px}
+input[type=text],input[type=search],input[type=password],input[type=email],input[type=number],textarea{background:var(--s1);border:1px solid transparent;border-radius:12px}
 select{background-color:var(--s2);border:0;border-radius:999px;padding:9px 34px 9px 14px;font-size:15px;font-weight:500;min-height:40px;
   -webkit-appearance:none;appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa6bf' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
