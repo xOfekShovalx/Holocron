@@ -108,6 +108,44 @@ export function confidence(best, same = () => false) {
 }
 
 /**
+ * The colour of a Flesh and Blood card's pitch: 1 red, 2 yellow, 3 blue, or 0 when it can't be told. The same card comes in
+ * three colours with one picture, and what tells them apart in a photo is a thin coloured line between the card's border and its
+ * name. rgba: w x h pixels, the top fifth of an upright card, its full width. The cream name bar is the measure of white, so
+ * warm or dim light doesn't matter. Pure, for tests.
+ */
+export function pitchColour(rgba, w, h) {
+  const H5 = h * 5, SLICES = 9, x0 = 0.24 * w, x1 = 0.76 * w, votes = [0, 0, 0, 0];
+  for (let s = 0; s < SLICES; s++) { // in slices, so a card lying a little crooked still has a sharp line
+    const a = Math.round(x0 + ((x1 - x0) * s) / SLICES), b = Math.round(x0 + ((x1 - x0) * (s + 1)) / SLICES), rows = [];
+    for (let y = 0; y < h; y++) {
+      let r = 0, g = 0, l = 0; for (let x = a; x < b; x++) { const i = (y * w + x) * 4; r += rgba[i]; g += rgba[i + 1]; l += rgba[i + 2]; }
+      rows.push([r / (b - a), g / (b - a), l / (b - a)]);
+    }
+    const lum = rows.map((c) => (c[0] * 3 + c[1] * 6 + c[2]) / 10);
+    // the name bar: the bright band closest to where it belongs
+    const zone = lum.slice(Math.round(H5 * 0.05), Math.round(H5 * 0.13)).sort((p, q) => q - p), top = zone[Math.floor(zone.length * 0.15)], cut = top * 0.62;
+    let bar = null;
+    for (let y = 0, from = -1; y <= h; y++) {
+      if (y < h && lum[y] >= cut) { if (from < 0) from = y; continue; }
+      if (from >= 0 && y - from >= H5 * 0.02) { const off = Math.abs((from + y) / 2 / H5 - 0.085); if (!bar || off < bar.off) bar = { from, to: y, off }; }
+      from = -1;
+    }
+    if (!bar || top < 40) continue;
+    let white = [0, 0, 0], n = 0; for (let y = bar.from; y < bar.to; y++) if (lum[y] >= top * 0.85) { n++; for (let c = 0; c < 3; c++) white[c] += rows[y][c]; }
+    white = white.map((v) => Math.max(1, v / n));
+    let red = 0, yellow = 0, blue = 0;
+    for (let y = Math.max(0, Math.round(bar.from - H5 * 0.032)); y < Math.max(bar.from + 1, bar.to - H5 * 0.045); y++) {
+      const [r, g, l] = rows[y].map((v, c) => v / white[c]);
+      red = Math.max(red, r - Math.max(g, l)); yellow = Math.max(yellow, Math.min(r, g) - l - Math.abs(r - g) * 0.6); blue = Math.max(blue, l - r);
+    }
+    const best = [0, red, yellow, blue], k = best.indexOf(Math.max(...best)), next = Math.max(...best.filter((_, i) => i !== k));
+    if (best[k] > 0.06) votes[k] += Math.min(0.4, best[k] - next);
+  }
+  const k = votes.indexOf(Math.max(...votes)), rest = votes.reduce((p, q) => p + q, 0) - votes[k];
+  return k && votes[k] > 0.12 && votes[k] > rest * 2 ? k : 0;
+}
+
+/**
  * Where the card is in a picture: the box of pixels that differ from the background (the colour around the edges).
  * rgba: w x h pixels. Returns {x, y, w, h}, or null when nothing stands out. Works best on a plain background.
  */
@@ -420,20 +458,25 @@ function tightBox(pts) {
  * first one held still, so copies are added by hand (+1 copy).
  */
 export class AutoPicker {
-  constructor(keyOf, same) { this.keyOf = keyOf; this.same = same; this.last = null; this.run = []; }
+  /** nearOf(ids): the same for cards that look alike but for a detail (Flesh and Blood's red, yellow and blue). A read that couldn't
+      make out the detail (vague) of a card like the last one is that card, and one that says the detail changed has to say so 3 times. */
+  constructor(keyOf, same, nearOf = keyOf) { this.keyOf = keyOf; this.same = same; this.nearOf = nearOf; this.last = null; this.run = []; }
   feed(r) {
     if (!r || !r.best.length) { this.run = []; return { wait: "look" }; }
-    const key = this.keyOf(r.best[0].ids);
-    if (key === this.last) { this.run = []; return { wait: "same" }; }
-    if (this.run.length && this.run[0].key !== key) this.run = [];
-    this.run.push({ key, best: r.best });
-    if (this.run.length < 2) return { wait: "hold" };
+    const near = this.nearOf(r.best[0].ids), key = r.vague ? null : this.keyOf(r.best[0].ids), alike = this.last?.near === near;
+    if (alike && (!key || !this.last.key || key === this.last.key)) { this.run = []; return { wait: "same" }; }
+    if (this.run.some((x) => x.near !== near || (key && x.key && x.key !== key))) this.run = [];
+    this.run.push({ key, near, best: r.best });
+    const clear = this.run.filter((x) => x.key), use = clear.length ? clear : this.run;
+    if (clear.length < (alike ? 3 : 2) && this.run.length < 4) return { wait: "hold" };
     // the reads together: each picture counts its closest one
     const by = new Map();
-    for (const x of this.run) for (const b of x.best) { const k = b.ids.join(), was = by.get(k); if (!was || b.dist < was.dist) by.set(k, b); }
-    const best = [...by.values()].sort((a, b) => a.dist - b.dist).slice(0, 4), conf = confidence(best, this.same);
+    for (const x of use) for (const b of x.best) { const k = b.ids.join(), was = by.get(k); if (!was || b.dist < was.dist) by.set(k, b); }
+    const best = [...by.values()].sort((a, b) => a.dist - b.dist).slice(0, Math.max(4, ...use.map((x) => x.best.length)));
+    let conf = confidence(best, this.same);
     if (conf === "unsure" && this.run.length < 4) return { wait: "hold" };
-    this.last = key; this.run = [];
+    if (conf === "good" && clear.length < 2) conf = "check";
+    this.last = { key: clear[0]?.key || null, near }; this.run = [];
     return { add: { best, conf } };
   }
 }

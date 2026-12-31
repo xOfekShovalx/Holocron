@@ -121,7 +121,7 @@ GitHub Pages gives every file a new ETag on every deploy, so ETags can't tell. W
 
 ## Card scanner
 
-The Scan button (Cards and binders, Star Wars: Unlimited) opens the camera with four modes: **1 card**, **3x3** (a binder page),
+The Scan button (Cards and binders, in Star Wars: Unlimited and Flesh and Blood) opens the camera with four modes: **1 card**, **3x3** (a binder page),
 **Auto** (a stack) and **Table** (loose cards). The **Photos** button takes pictures from the gallery: in 3 x 3 mode each photo is a
 binder page, and the 9 pockets are found on their own (no lining up), in Table mode loose cards, otherwise one card. Without a camera (or with it turned down) Photos still works.
 
@@ -149,7 +149,21 @@ closest picture and drops it when it doesn't come close, so patterns aren't take
 On simulated photos (6 to 20 cards, any angle) 98 to 100% of whole cards were read right on plain, dark and wood tables and
 on a creased sheet, 90% on a patterned playmat and about two thirds on a dark carpet, with no card made up.
 
-The list of scanned cards is kept on the device (`scanList` in the preferences) until it's imported into a binder or removed.
+### Other games
+
+`js/scanner.js` knows no game. Each game gives it an adapter (`scan()` in the game's file, `SWU_SCAN` in `js/app.js`; the fields are listed above `install`): its
+fingerprint file, how to show a card, which printings count as the same card, and its import screen. A game without one has no Scan button.
+
+The other games' fingerprints are `<game>/hashes.json`, made at deploy time by `tools/build_game_hashes.py` from the addresses in
+`tools/game_pictures.py`. A deploy takes over the live site's fingerprints and downloads only new pictures; `tools/hashes/<game>.json`
+is the first full run, for when the site can't be read. Without fingerprints for a game the scanner says it couldn't read the card list; nothing else changes.
+
+**Flesh and Blood**: red, yellow and blue versions of a card have the same picture, so its fingerprint says which card it is, not which colour.
+`pitchColour` (`js/scan-core.js`) reads the coloured line above the name from the photo, with the cream name bar as the measure of white, and
+`scanOrder` (`js/fab-logic.js`) puts that colour first. When the line can't be read the card is marked. Reprints with the same picture in
+several sets can't always be told apart; "Other match" goes through them first, then the other colours.
+
+The list of scanned cards is kept on the device (`scanList` in the preferences, `scanList-fab` for Flesh and Blood) until it's imported into a binder or removed.
 
 `tools/build_hashes.py` makes the fingerprints (Python, same math as the app: `tools/scanhash.py`, checked by `tests/scan.test.mjs`).
 The daily job adds fingerprints for new pictures only.

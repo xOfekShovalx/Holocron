@@ -22,7 +22,7 @@ import { install as installPokemon } from "./pokemon.js";
 import { install as installCyberpunk } from "./cyberpunk.js";
 import { install as installLorcana } from "./lorcana.js";
 import { install as installOffline } from "./offline.js";
-import { install as installScanner } from "./scanner.js";
+import { install as installScanner, pickId, versionOf } from "./scanner.js";
 import { install as installSync } from "./sync.js";
 import { linkPlan, linkText, asCollection, GAME_NAMES as LINK_GAMES } from "./links.js";
 import { backSteps, depth, topLayer } from "./back.js";
@@ -299,8 +299,8 @@ function render() {
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
   // Style A: a big page title on the main tabs (the Shop has its own heading)
   // (Binders tabs and the other games' Decks tabs have their own heading, styled the same way in app.css)
-  const ptitle = !S.view && !S.needsSetup && (S.tab === "cards" || (S.tab === "decks" && !other))
-    ? `<div class="row ptrow"><h1 class="ptitle grow">${PAGE_TITLES[S.tab]}</h1>${!other && S.tab === "cards" ? SCAN_BTN : ""}</div>` : "";
+  const ptitle = !S.view && (other || !S.needsSetup) && (S.tab === "cards" || (S.tab === "decks" && !other))
+    ? `<div class="row ptrow"><h1 class="ptitle grow">${PAGE_TITLES[S.tab]}</h1>${S.tab === "cards" && scanGame() ? SCAN_BTN : ""}</div>` : "";
   redraw(main, ptitle + (other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]()), main.dataset.key === key);
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
@@ -1367,7 +1367,7 @@ const A = {
     for (const [id, n] of Object.entries(r.add)) user = addToBinder(bid, id, n, user);
     closeModal();
     await commit(user, "import collection");
-    if (m.scan && m.scan === r) SC.added(); // the scanner's list, now in a binder
+    SC.added(m);
     toast(`Imported ${plural(sum(r.add), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
   },
   openBackup: () => { closeMenu(); S.view = { type: "backup" }; render(); fillSnapshots(); },
@@ -2197,9 +2197,15 @@ const SY = installSync({
 
 const OFF = installOffline({ S, store, esc, plural, toast, renderModal });
 Object.assign(MODALS, OFF.modals); Object.assign(A, OFF.actions);
-// the card scanner (Star Wars): Scan on the Cards tab and in binders
-const SC = installScanner({ S, esc, toast, renderModal, fetchJson, cardImg, plural, changed: () => BACK?.changed(),
-  list: { get: () => store.getPref("scanList"), set: (v) => store.setPref("scanList", v) } });
+// the card scanner: Scan on the Cards tab and in binders, in every game that gives it what it needs (scan() in the game's own file)
+const swuFamily = (ids) => { const c = S.db.byId.get(ids[0]); return c ? c.identity + "|" + versionOf(c.variant) : ids[0]; }; // foil twins have their own pictures
+const SWU_SCAN = {
+  file: "data/swu-hashes.json", list: "scanList", review: "csv", pick: pickId, group: swuFamily, key: (ids) => S.db.byId.get(ids[0])?.identity || ids[0],
+  show: (id) => { const c = S.db.byId.get(id); return c && { pic: cardImg(c, { effects: false }), name: esc(c.fullName), line: `${c.set} ${c.number} · ${c.variant}` }; },
+};
+/** The open game's scanner, or null. */
+const scanGame = () => (S.game === "swu" ? S.db && SWU_SCAN : side()?.scan?.()) || null;
+const SC = installScanner({ S, esc, toast, renderModal, fetchJson, plural, changed: () => BACK?.changed(), game: scanGame, prefs: { get: (k) => store.getPref(k), set: (k, v) => store.setPref(k, v) } });
 Object.assign(MODALS, SC.modals); Object.assign(A, SC.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
 const M = installMtg({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
@@ -2208,7 +2214,7 @@ Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
@@ -2343,6 +2349,7 @@ for (const type of ["pointerup", "click", "keydown"]) document.addEventListener(
 const dataPending = new Set();
 let dataTimer = null;
 function dataUpdated(path) {
+  if (/hashes\.json$/.test(path)) return SC.refresh(path); // the scanner's fingerprints: no screen shows them
   dataPending.add(path);
   clearTimeout(dataTimer);
   dataTimer = setTimeout(applyDataUpdates, 1500);

@@ -12,8 +12,9 @@ import {
   FabDb, IMG, PITCH_NAMES, RARITY, SORT_MODES, TYPES, versionLabel, classGroup, sortSlots, layoutSlots, ownedMap, ownedByCard,
   addToBinder, cardMatches, pitchOk, encodeFab, decodeFab, checkFab, importFabCollection,
   FORMATS, legality, legalIn, isArena, copiesAllowed, fitsHero, deckCounts, deckIssues, deckNeeds, deckText, importFabDeck,
-  FITS, filterMenus,
+  FITS, filterMenus, scanPick, scanGroup, scanOrder, scanTidy,
 } from "./fab-logic.js";
+import { pitchColour } from "./scan-core.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 import { parseKey, FOILS, EDITIONS } from "./fab-logic.js";
 import { FAB_STARTERS } from "./fab-starters.js";
@@ -278,7 +279,7 @@ export function install(x) {
         <div class="grow"><h2 class="m0">${esc(b.name)}</h2><div class="muted">${plural(b.slots.reduce((a, s) => a + s.qty, 0), "card")} · ~${fmt(v)}</div></div>
         <button class="icon" data-act="fBinderMenu" aria-label="Binder options">${ICON.more}</button></div>
       ${valueChart(GAME, b.id)}
-      ${binderControls({ p: "f", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: pitchFilter(cols, "fBinderPitch"),
+      ${binderControls({ p: "f", view: S.view, sorts: SORT_MODES, sort: b.sort, price: priceSwitch(), circles: pitchFilter(cols, "fBinderPitch"), scan: x.scanIcon,
         menus: () => menusFor(menus(), FITS, b.slots.map((s) => ({ card: F.db.cardOf(s.id), print: F.db.printing(s.id) })).filter((y) => y.card), S.view.f, F.db) })}`;
     const q = (S.view.q || "").trim().toLowerCase();
     if (q || cols.length || menusOn(S.view.f)) {
@@ -633,6 +634,7 @@ export function install(x) {
       for (const [id, n] of Object.entries(r.add)) user = addToBinder(user, bid, id, n, F.db);
       closeModal();
       await commit(user, "import collection");
+      x.scanned(m);
       toast(`Imported ${plural(Object.values(r.add).reduce((a, n) => a + n, 0), "card")} into ${user.binders.find((b) => b.id === bid)?.name || "your binder"}`);
     },
     fNewBinder: () => { closeMenu(); S.modal = { kind: "prompt", title: "New binder", value: "", trade: false, yes: "Create", then: "fCreateBinder" }; renderModal(); $("#promptIn")?.focus(); },
@@ -862,6 +864,25 @@ export function install(x) {
   /** The binders or decks and how to save a new order, for dragging rows of a list. */
   const listDragCtx = (kind) => ({ rows: F.user[kind], save: (rows) => commit({ ...F.user, [kind]: rows }, null, false) }); // the list already shows the new order
 
+  /** What the scanner needs from this game (see install in scanner.js). */
+  let kinMemo = null; // card name -> the numbers of its pictures in the fingerprint list
+  function sameName(matcher, name) {
+    if (kinMemo?.matcher !== matcher || kinMemo.db !== F.db) {
+      const by = new Map();
+      matcher.ids.forEach((ids, i) => { const c = F.db.cardOf(ids[0]); if (c) by.get(c.name)?.push(i) || by.set(c.name, [i]); });
+      kinMemo = { matcher, db: F.db, by };
+    }
+    return kinMemo.by.get(name) || [];
+  }
+  const scan = () => F.db && F.user && {
+    file: "fab/hashes.json", list: "scanList-fab", review: "fImport", detail: 360, pick: scanPick,
+    group: (ids) => scanGroup(ids[0], F.db), tidy: (best) => scanTidy(best, F.db),
+    key: (ids) => { const c = F.db.cardOf(ids[0]); return c ? `${c.name}|${c.pitch || 0}` : ids[0]; },
+    near: (ids) => F.db.cardOf(ids[0])?.name || ids[0],
+    show: (id) => { const p = F.db.printing(id), v = versionLabel(id); return p && { pic: img({ ...p, foil: "S" }, p.card.name), name: esc(p.card.name) + dot(p.card), line: `${F.db.set.get(p.set)?.name || p.set} ${p.id}${v ? " · " + v : ""}` }; },
+    refine: (found, at) => scanOrder(found, F.db, (name) => sameName(at.matcher, name).map((i) => ({ ids: at.matcher.ids[i], dist: at.dist(i), i })), () => { const t = at.top(); return pitchColour(t.px, t.w, t.h); }),
+  };
+
   /** What the Collection page needs from this game: every printing, pictures, prices and the action that opens a card. */
   let printsMemo = null;
   const collection = () => F.db && F.user && {
@@ -879,5 +900,5 @@ export function install(x) {
   }
   const resetFilters = () => { F.cards = newCards(); F.dq = null; };
   const clearCards = () => { F.cards = newCards(); };
-  return { resetFilters, clearCards, cards: () => F.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => F.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => F.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => F.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

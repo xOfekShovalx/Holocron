@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker } from "../js/scan-core.js";
+import { hashGray, fromB64, Matcher, confidence, findCard, guideBoxes, W, H, findGrid, findCards, findOutlines, AutoPicker, pitchColour } from "../js/scan-core.js";
 import { versionOf } from "../js/scanner.js";
 import { splitDeckName } from "../js/style-a.js";
 
@@ -152,6 +152,29 @@ test("auto scan gives an unsure card more reads, then adds it marked", () => {
   assert.equal(p.feed(r).add.conf, "unsure");
   assert.equal(guideBoxes("table", 390, 700).length, 0);
   assert.equal(guideBoxes("auto", 390, 844, 100, 280).length, 1);
+});
+
+test("auto scan with cards that differ only in colour: an unread colour isn't a new card, a changed one takes three reads", () => {
+  const near = (ids) => ids[0].slice(0, -1), p = new AutoPicker((ids) => ids[0], (a, b) => a.ids[0] === b.ids[0], near), added = [];
+  const show = (...reads) => reads.map(([id, vague]) => { const o = p.feed({ best: [{ ids: [id], dist: 50 }], conf: "good", vague }); if (o.add) added.push(o.add.best[0].ids[0]); return o.add ? "add" : o.wait; });
+  assert.deepEqual(show(["snatch1"], ["snatch1"], ["snatch3", true], ["snatch2", true]), ["hold", "add", "same", "same"]);
+  assert.deepEqual(show(["snatch3"], ["snatch3"], ["snatch1"], ["snatch3"], ["snatch3"], ["snatch3"]), ["hold", "hold", "same", "hold", "hold", "add"]);
+  // never a clear look at its colour: four reads, marked; a later clear read of it isn't another card
+  assert.deepEqual(show(["leap1", true], ["leap1", true], ["leap1", true], ["leap1", true], ["leap2"], ["leap2"], ["leap2"]), ["hold", "hold", "hold", "add", "same", "same", "same"]);
+  // unclear reads between the clear ones don't start it over
+  assert.deepEqual(show(["other2"], ["other1", true], ["other2"]), ["hold", "hold", "add"]);
+  assert.deepEqual(added, ["snatch1", "snatch3", "leap1", "other2"]);
+});
+
+test("the pitch line above a Flesh and Blood name is read as red, yellow or blue, in warm, dim and cold light", () => {
+  const w = 300, h = 84, lines = { 1: [200, 40, 50], 2: [240, 225, 50], 3: [40, 155, 210], 0: [120, 110, 100] };
+  // black border, the frame, the coloured line, the frame, the cream name bar with a name in it, art
+  const card = (line, light) => { const px = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = y < 14 ? [8, 8, 8] : y < 17 ? [110, 100, 90] : y < 21 ? line : y < 24 ? [90, 80, 70] : y < 48 ? (y > 30 && y < 42 && x % 13 < 4 ? [40, 35, 30] : [240, 232, 218]) : [30, 90, 60];
+    for (let k = 0; k < 3; k++) px[(y * w + x) * 4 + k] = c[k] * light[k]; px[(y * w + x) * 4 + 3] = 255; } return px; };
+  for (const light of [[1, 1, 1], [1, 0.85, 0.62], [0.4, 0.4, 0.42], [0.8, 0.92, 1]]) for (const p of [1, 2, 3]) assert.equal(pitchColour(card(lines[p], light), w, h), p, `pitch ${p} in light ${light}`);
+  assert.equal(pitchColour(new Uint8ClampedArray(w * h * 4), w, h), 0);
+  assert.equal(pitchColour(new Uint8ClampedArray(w * h * 4).fill(200), w, h), 0);
 });
 
 test("a foil and its normal card are one version, so a plain card isn't marked to check", () => {

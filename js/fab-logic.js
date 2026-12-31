@@ -172,6 +172,48 @@ export function cardMatches(c, f, owned) {
   return true;
 }
 
+// ---------------------------------------------------------------- the scanner (js/scanner.js)
+
+/** Which printing of a scanned picture to add: editions and foils share one picture. foil: Rainbow, else Cold, else Gold; plain
+ * otherwise. Of the editions the newest look: no edition, Unlimited, 1st, Alpha. */
+export function scanPick(ids, foil) {
+  const order = foil ? "RCGS" : "SRCG", ed = "NUFA", rank = (id) => { const p = parseKey(id); return order.indexOf(p.foil) * 10 + ed.indexOf(p.edition); };
+  return [...ids].sort((a, b) => rank(a) - rank(b))[0];
+}
+/** The card and version a scanned picture shows: name, pitch and art, whatever the set. */
+export const scanGroup = (id, db) => { const p = db.printing(id); return p ? [p.card.lname, p.card.pitch || 0, ...[...p.arts].sort()].join("|") : id; };
+/** How far a card in the wrong pitch colour is put back, in bits: more than any two pictures of one card differ by. */
+const WRONG_PITCH = 40;
+/**
+ * The scanner's answers for one card, put in order. Red, yellow and blue versions of a card have the same picture, so the
+ * fingerprints can't tell them apart: the coloured line at the card's top does. found: the closest pictures [{ids, dist, i}];
+ * alike(name): every picture of the cards with that name, with how far each is; pitch(): 1, 2, 3, or 0 when it can't be read.
+ * Returns {best, vague}: the card's own printings first, then its other colours, then other cards. vague: the colour isn't known.
+ */
+export function scanOrder(found, db, alike, pitch) {
+  const card = (e) => db.cardOf(e.ids[0]), first = card(found[0]);
+  if (!first) return { best: found.slice(0, 4) };
+  const kin = alike(first.name).filter(card), colours = new Set(kin.map((e) => card(e).pitch));
+  let read = 0;
+  if (colours.size > 1) { read = pitch(); if (!colours.has(read)) read = 0; }
+  const all = [...kin.map((e) => (read && card(e).pitch !== read ? { ...e, dist: e.dist + WRONG_PITCH } : e)), ...found.filter((e) => card(e)?.name !== first.name)].sort((a, b) => a.dist - b.dist);
+  const top = scanGroup(all[0].ids[0], db), seen = new Map(), best = [];
+  for (const e of all) { // not only reprints of one picture: the other colours and the next cards have to be in reach too
+    const g = scanGroup(e.ids[0], db), n = seen.get(g) || 0;
+    if (n >= (g === top ? 5 : 1)) continue;
+    seen.set(g, n + 1); best.push(e);
+    if (best.length === 8) break;
+  }
+  return { best, vague: colours.size > 1 && !read };
+}
+
+/** "Other match": the card's other printings, then its other colours, then other cards. */
+export function scanTidy(best, db) {
+  const top = scanGroup(best[0].ids[0], db), name = db.cardOf(best[0].ids[0])?.name;
+  const far = (e) => (e === best[0] ? 0 : scanGroup(e.ids[0], db) === top ? 1 : name && db.cardOf(e.ids[0])?.name === name ? 2 : 3);
+  return best.map((e, i) => [far(e), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+}
+
 // ---------------------------------------------------------------- saved data
 // {"format":"collector-fab","version":1,"binders":[{id,name,trade,sort,slots:[{id,qty,pos}]}],"decks":[]}
 

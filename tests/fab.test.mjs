@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { FabDb, parseKey, versionLabel, IMG, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, encodeFab, decodeFab, classGroup, pitchOk } from "../js/fab-logic.js";
+import { FabDb, parseKey, versionLabel, IMG, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, encodeFab, decodeFab, classGroup, pitchOk, scanPick, scanGroup, scanOrder, scanTidy } from "../js/fab-logic.js";
+import { confidence } from "../js/scan-core.js";
 
 const file = new URL("../fab/cards.json", import.meta.url);
 const have = existsSync(file);
@@ -131,4 +132,25 @@ test("Living Legend: restricted is 1 copy, living legends are legal, old data fa
   assert.equal(L.copiesAllowed(card("llll"), "ll"), 3);
   assert.equal(L.legalIn(card("xln"), "ll"), true); // data without the fourth letter
   assert.equal(L.legalIn(card("bln"), "ll"), false);
+});
+
+test("scanner: which printing a picture stands for, and colours put in order", () => {
+  assert.equal(scanPick(["ARC123.FS", "ARC123.US", "ARC123.UR"], false), "ARC123.US");
+  assert.equal(scanPick(["ARC123.FS", "ARC123.US", "ARC123.UR", "ARC123.FR"], true), "ARC123.UR");
+  assert.equal(scanPick(["MST131.NS", "MST131.NC"], true), "MST131.NC");
+  assert.equal(scanPick(["GEM001.NC"], false), "GEM001.NC");
+  const row = (name, pitch, ...keys) => [name, pitch, "1", "4", "3", null, null, "Generic Action - Attack", "", "Generic", "", 0, keys.map((k) => [k, "C", k + ".webp", null, "x"])];
+  const db = new FabDb({ sets: [["TST", "Test", "2026-01-01"]], cards: [row("Leap", 1, "TST001.NS", "OLD001.NS"), row("Leap", 2, "TST002.NS"), row("Leap", 3, "TST003.NS"), row("Hop", 1, "TST004.NS"), row("Lone", 1, "TST005.NS")] });
+  const e = (id, dist) => ({ ids: [id], dist, i: 0 }), leap = [e("TST001.NS", 50), e("TST002.NS", 48), e("TST003.NS", 49), e("OLD001.NS", 60)], ids = (l) => l.map((x) => x.ids[0]);
+  const alike = (name) => (name === "Leap" ? leap : [e("TST005.NS", 40)]), found = [leap[1], leap[2], leap[0], e("TST004.NS", 80)];
+  const red = scanOrder(found, db, alike, () => 1);
+  assert.deepEqual(ids(red.best), ["TST001.NS", "OLD001.NS", "TST004.NS", "TST002.NS", "TST003.NS"]); assert.equal(red.vague, false);
+  assert.deepEqual(ids(scanTidy(red.best, db)), ["TST001.NS", "OLD001.NS", "TST002.NS", "TST003.NS", "TST004.NS"]);
+  const same = (a, b) => scanGroup(a.ids[0], db) === scanGroup(b.ids[0], db);
+  assert.equal(confidence(red.best, same), "good");
+  // the colour can't be read: the closest first, and marked
+  const dark = scanOrder(found, db, alike, () => 0);
+  assert.equal(dark.vague, true); assert.equal(dark.best[0].ids[0], "TST002.NS"); assert.equal(confidence(dark.best, same), "unsure");
+  // one colour only: nobody looks for the line
+  assert.equal(scanOrder([e("TST005.NS", 40)], db, alike, () => assert.fail("read the colour")).vague, false);
 });
