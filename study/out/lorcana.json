@@ -1,0 +1,53 @@
+{
+ "game": "lorcana",
+ "pictures": 3632,
+ "fingerprints": 3756,
+ "failed": 0,
+ "failedExamples": [],
+ "MB": 60,
+ "seconds": 25,
+ "sizes": {
+  "(200, 280)": 2387,
+  "(200, 279)": 860,
+  "(200, 278)": 160,
+  "(200, 143)": 117,
+  "(200, 286)": 23,
+  "(200, 285)": 18
+ },
+ "photos": {
+  "n": 400,
+  "card": 400,
+  "name": 400,
+  "picture": 380,
+  "good": 400,
+  "goodWrongCard": 0,
+  "goodWrongName": 0,
+  "check": 0,
+  "checkWrongCard": 0,
+  "unsure": 0
+ },
+ "distance": [
+  34,
+  52,
+  71,
+  83,
+  96,
+  113,
+  134
+ ],
+ "nearestOtherCard": [
+  114,
+  130,
+  140,
+  149,
+  158,
+  189,
+  213
+ ],
+ "leftPerArt": {
+  "20": 3606,
+  "40": 3501,
+  "60": 3432
+ },
+ "wrong": []
+}
