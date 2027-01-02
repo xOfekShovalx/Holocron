@@ -618,7 +618,7 @@ function tabCards() {
   const any = { ...f, owned: false };
   const byPrice = listByPrice(list, f, S.prefs.priceSrc, { db: S.db, all: () => S.db.cards.map((c) => ({ c, k: c.id, p: [S.db.eur(c), swuUsd(c)] })),
     keep: ({ c, k }) => (!f.owned || o[k]) && cardMatches(c, any, o) });
-  const verTile = ({ c, k }) => versionTile({ act: "openCard", id: k, pic: cardImg(c, { effects: false }), badge: priceBadge(swuPrice(c)), name: c.fullName, own: o[k], line: [c.variant, `${c.set} ${c.number}`] });
+  const verTile = ({ c, k }) => versionTile({ act: "openCard", id: k, pic: cardImg(c), badge: priceBadge(swuPrice(c)), name: c.fullName, own: o[k], line: [c.variant, `${c.set} ${c.number}`] });
   list = byPrice.list;
   const side = (f.cols.length > 0 || !!f.q.trim()) && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -2394,16 +2394,22 @@ async function refreshSwuDb(path) {
   return true;
 }
 
+/** The version of this code; the deploy fills in the same one as in sw.js (tools/stamp_version.py). */
+const BUILD = "holocron-v1";
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "data-updated" && typeof e.data.path === "string") dataUpdated(e.data.path); });
   const hadController = !!navigator.serviceWorker.controller;
-  let newer = false;
+  let newer = false, reg = null, lastCheck = 0;
   // a new site version installs in the background and is there the next time the app opens. An app left open switches to it while
   // nobody is looking: in the background, on the home screen, without the opening. Never in view: that was a jump right after opening.
   const switchUnseen = () => {
     if (!newer || document.visibilityState !== "hidden" || S.home !== true || S.modal || S.menu) return;
+    try {
+      if (sessionStorage.getItem("collector-switched") === BUILD) return; // it already reloaded from this version: never again and again
+      sessionStorage.setItem("collector-switched", BUILD);
+      sessionStorage.setItem("collector-quiet", "1");
+    } catch { return; }
     newer = false;
-    try { sessionStorage.setItem("collector-quiet", "1"); } catch { /* the opening plays */ }
     location.reload();
   };
   // in view, a bar at the bottom offers it instead: "An update is ready" with Update (the opening is skipped)
@@ -2421,10 +2427,26 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     });
     document.body.appendChild(bar);
   };
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) { newer = true; offerReload(); switchUnseen(); } });
-  document.addEventListener("visibilitychange", () => { switchUnseen(); offerReload(); });
+  /** The version the app would open with now; "" when the saved app is from before it could tell. */
+  const askVersion = () => new Promise((res) => {
+    const w = navigator.serviceWorker.controller;
+    if (!w) { res(""); return; }
+    const ch = new MessageChannel(), t = setTimeout(() => res(""), 1500);
+    ch.port1.onmessage = (e) => { clearTimeout(t); ch.port1.close(); res(typeof e.data === "string" ? e.data : ""); };
+    w.postMessage({ type: "version" }, [ch.port2]);
+  });
+  const savedVersion = async () => (await askVersion()) || askVersion(); // asked again: the first can go to a version on its way out
+  // Compares instead of only waiting for the browser's notice: the switch can happen while this page is still loading, or while it's
+  // asleep in the background, and then the notice is gone (an iPad kept the old page that way, and said it had the latest version).
+  const compare = async (switched) => {
+    const v = await savedVersion();
+    if (v ? v === BUILD && !window.__collectorSwitched : !switched) return;
+    newer = true; offerReload(); switchUnseen();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", () => compare(hadController));
+  document.addEventListener("visibilitychange", () => { switchUnseen(); offerReload(); if (document.visibilityState === "visible") compare(); });
+  compare(window.__collectorSwitched);
   // look for a new version when the app is opened, when it comes back into view (at most every 10 minutes) and every 30 minutes
-  let reg = null, lastCheck = 0;
   const check = (force) => {
     if (!reg || (!force && Date.now() - lastCheck < 6e5)) return;
     lastCheck = Date.now();
@@ -2440,9 +2462,11 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     if (!reg) { toast("Updates can't be checked here"); return; }
     toast("Checking for a new version…");
     lastCheck = Date.now();
-    await reg.update().catch(() => {});
-    if (reg.installing || reg.waiting) toast("Downloading the new version. An Update button shows at the bottom when it's ready.");
-    else if (!S.updateReady) toast("You have the latest version");
+    try { await reg.update(); } catch { toast("Couldn't check for a new version. Try again when you're online."); return; }
+    await compare();
+    if (S.updateReady) { offerReload(); toast("A new version is ready. Press Update at the bottom."); }
+    else if (reg.installing || reg.waiting) toast("Downloading the new version. An Update button shows at the bottom when it's ready.");
+    else toast("You have the latest version");
   };
 }
 start();

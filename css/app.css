@@ -173,6 +173,8 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 
 /* toast */
 #toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translateX(-50%);background:#e8ecf5;color:#0b1220;padding:10px 16px;border-radius:12px;font-size:14px;z-index:120;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+/* above the update bar, not over its button */
+body:has(>.upd-bar) #toast{bottom:calc(152px + var(--safe-b))}
 /* while scanning: above the scanner, and clear of its buttons */
 body:has(>.scanner) #toast{z-index:120;bottom:auto;top:calc(70px + var(--safe-t))}
 #toast.on{opacity:1}

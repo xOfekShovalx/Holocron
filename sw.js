@@ -1,5 +1,6 @@
 // Offline support.
-// - The app itself (shell) is cached per version and replaced when a new version is published.
+// - The app itself (shell) is saved per version, all files together, and replaced as a whole when a new version is published. Its files
+//   are never refreshed one by one: that once left an iPad with the new styles and the old code.
 // - Card data (data/, mtg/, fab/, sorcery/, onepiece/, pokemon/, cyberpunk/ and lorcana/) opens from the saved copy at once and is refreshed in the background
 //   (Ofek's choice, for slow train hotspots); when a newer copy arrives the open pages are told, and they swap it in. The first
 //   visit, with nothing saved, waits for the network. It lives in its own cache that survives app updates.
@@ -7,7 +8,8 @@
 //   tools/data_versions.py), because GitHub Pages gives every file a new ETag on every deploy, changed or not.
 // - Card pictures (SWU-DB, Scryfall, Flesh and Blood's picture server, official site) are kept once seen and shown from the saved copy, so
 //   binders and decks still have their pictures without a connection. Up to MAX_IMAGES, oldest dropped first.
-const VERSION = "holocron-v1";
+const VERSION = "holocron-v1"; // the deploy fills in a version made from the app files' content (tools/stamp_version.py)
+const PRINTS = {}; // and the fingerprint of every app file, so an install never saves a file of another version
 const DATA_CACHE = "collector-data-v1";
 const IMG_CACHE = "collector-img-v1";
 const ART = "collector-art-v1"; // the opening video, logos and symbols: kept through app updates
@@ -37,8 +39,7 @@ const KEEP = new Set([VERSION, DATA_CACHE, IMG_CACHE, ART, SAVED]);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(Promise.all([
-    // cache: "reload" skips the browser's own copy, so a new version never stores files from the one before
-    caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))),
+    saveShell(),
     // the first visit saves the Star Wars data for offline use; after that the saved copy stays, and refreshData keeps it current.
     // A failure here doesn't hold back the new app version: the data is saved the next time it loads.
     ...DATA.map((u) => firstSave(new URL(u, self.registration.scope).href).catch(() => {})),
@@ -50,6 +51,33 @@ self.addEventListener("activate", (e) => {
   // only old app versions go; saved card data and pictures stay
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k)))).then(oldVideos).then(() => self.clients.claim()));
 });
+
+// The page asks which version it would get now, and offers Update when it runs another one (js/app.js).
+self.addEventListener("message", (e) => { if (e.data?.type === "version") e.ports[0]?.postMessage(VERSION); });
+
+const shellUrl = (u) => new URL(u, self.registration.scope).href;
+const PRINT_OF = new Map(SHELL.map((u) => [shellUrl(u), PRINTS[u] || ""]));
+/** Saves every app file of this version, or none: with one file missing or wrong, the version before stays and the browser tries again. */
+async function saveShell() {
+  const files = await Promise.all(SHELL.map(async (u) => [shellUrl(u), await shellFile(u)]));
+  const c = await caches.open(VERSION);
+  await Promise.all(files.map(([key, r]) => c.put(key, r)));
+}
+/** One app file, exactly as published. Right after a deploy a server on the way can still answer with the file before it. */
+async function shellFile(u) {
+  const want = PRINTS[u];
+  for (let i = 0; ; i++) {
+    try {
+      // reload skips the browser's own copy, ?v= the copies of servers on the way
+      const r = await fetch(new Request(want ? `${shellUrl(u)}?v=${want}${i || ""}` : shellUrl(u), { cache: "reload" }));
+      if (!r.ok) throw new Error(`${u}: HTTP ${r.status}`);
+      const body = await r.arrayBuffer();
+      if (want && (await hashOf(body)) !== want) throw new Error(`${u}: not this version's file`);
+      return new Response(body, { headers: { "content-type": r.headers.get("content-type") || "" } });
+    } catch (err) { if (i === 2) throw err; }
+    await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
+  }
+}
 
 // Card data is kept gzip-compressed (about a third of the size) and unpacked when it's used. x-hash is the fingerprint of the
 // file's content; x-tag keeps the server's ETag (or Last-Modified), used only when the site has no fingerprint list.
@@ -215,17 +243,21 @@ self.addEventListener("fetch", (e) => {
     // "Save for offline" downloads its own copy
     e.respondWith(fetch(e.request).catch(async () => unpacked(await savedData(url0(url)))));
   } else {
-    // app files and the site's own pictures: saved copy first, checked for a newer one once the app has started
-    const key = url0(url), store = isArt(key.slice(self.registration.scope.length)) ? ART : VERSION;
+    // app files: this version's saved copy, changed only by the next version. The site's other files and its own pictures: saved copy
+    // first, checked for a newer one once the app has started
+    const key = url0(url), store = isArt(key.slice(self.registration.scope.length)) ? ART : VERSION, print = PRINT_OF.get(key);
     // no-cache: ask the site whether the file changed, so the browser's own copy can't hold back an update
     const net = async () => {
       const r = e.request.mode === "navigate" ? await fetch(e.request) : await fetch(e.request, { cache: "no-cache" });
-      if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(store).then((c) => c.put(key, copy)).catch(() => {})); }
+      if (r.ok) {
+        const copy = r.clone(), same = print ? r.clone().arrayBuffer().then(hashOf).then((h) => h === print) : Promise.resolve(true);
+        e.waitUntil(same.then((ok) => ok && caches.open(store).then((c) => c.put(key, copy))).catch(() => {}));
+      }
       return r;
     };
     e.respondWith(caches.open(store).then((c) => c.match(key, ANY)).then((hit) => {
       if (!hit) return net();
-      e.waitUntil(later().then(net).catch(() => { /* offline: the saved copy stays */ }));
+      if (print === undefined) e.waitUntil(later().then(net).catch(() => { /* offline: the saved copy stays */ }));
       return hit;
     }));
   }

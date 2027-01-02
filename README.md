@@ -196,5 +196,10 @@ when it opens, when it comes back into view (at most every 10 minutes) and every
 "Check for updates". When a new version is ready, a bar at the bottom says "An update is ready" with an Update button (the opening is
 skipped). Left alone, the app switches by itself the next time it is on the home screen and out of view.
 
+A version is always whole. `tools/stamp_version.py` runs at deploy: it makes the version from the content of the app files, writes it
+into `sw.js` and `js/app.js`, and lists every app file's fingerprint in `sw.js`. A device saves a new version only when all its files
+match, and never refreshes them one by one. The page compares its own version with the saved one when it opens, when it comes back into
+view and in "Check for updates", so it also offers an update whose notice it missed. A deploy with only new card data is not a new version.
+
 "What's new" in the gear menu lists the last 40 updates by day. The deploy writes them into `changes.json` from the commit messages
 (`tools/changes.py`, daily data runs left out), so a commit message should say in a plain sentence what changed for the user.

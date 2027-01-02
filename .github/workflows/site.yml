@@ -183,8 +183,9 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html sw.js manifest.webmanifest .nojekyll css js data mtg fab sorcery onepiece pokemon cyberpunk lorcana icons logos media mana aspects symbols opattr _site/
-          # a new cache name per deploy, so phones and iPads switch to the new version right away
-          sed -i "s/holocron-v1/holocron-${GITHUB_SHA::12}/" _site/sw.js
+          # the app's version, made from the content of its files, so phones and iPads switch when the app itself changed, and the
+          # fingerprint of every app file, so they never save a mix of two versions
+          python3 -I tools/stamp_version.py _site
           # a fingerprint per card data file, so the app downloads only files that changed; without the list it asks file by file
           python3 -I tools/data_versions.py _site || { echo "::warning::Fingerprint list not made"; rm -f _site/data-versions.json; }
           # the recent updates for "What's new" in the gear menu
