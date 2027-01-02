@@ -18,7 +18,11 @@ import {
 import { pitchColour } from "./scan-core.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
 import { parseKey, FOILS, EDITIONS } from "./fab-logic.js";
-import { FAB_STARTERS } from "./fab-starters.js";
+import { FAB_STARTERS as LISTED } from "./fab-starters.js";
+import { byFormat, inFormatOrder } from "./starters.js";
+
+/** The starting decks, format by format. */
+const FAB_STARTERS = inFormatOrder(LISTED, FORMATS);
 
 const KEY = "fab-user", GAME = "fab", BACKUP = "collector-fab-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios. Card data: The FaB Cube (open data). Prices: Cardmarket and TCGplayer.";
@@ -547,13 +551,13 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
-    if (!F.db || !F.user) return x.startersLoading(m, FAB_STARTERS, "f", "Flesh and Blood", F.err);
+    if (!F.db || !F.user) return x.startersLoading(m, FAB_STARTERS, "f", "Flesh and Blood", F.err, FORMATS);
     const rows = FAB_STARTERS.map((s) => { const r = importFabDeck(s.list, F.db); return { s, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with some ready-made Flesh and Blood decks? You can also add them later from Decks, + New deck, Starting decks.</p>
-      ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="fWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
+      ${byFormat(rows, FORMATS, ({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="fWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
         <div class="lead">${r.hero ? slotImg(r.hero) : ""}</div>
-        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`, (y) => y.s)}
       <label class="switch"><input type="checkbox" data-act="fWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="fWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;

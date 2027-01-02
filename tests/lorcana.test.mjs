@@ -142,11 +142,11 @@ test("deck lists: text with headings, our own downloads, and saved decks come ba
   const u = { binders: [], decks: [d] }; assert.deepEqual(decodeLorcana(encodeLorcana(u)).decks[0], d);
 });
 
-test("starting decks: 60 cards each, at most 4 of a card, every line readable", () => {
-  assert.equal(LORCANA_STARTERS.length, 2);
+test("starting decks: 60 cards or a little more, at most 4 of a card, every line readable", () => {
+  assert.equal(LORCANA_STARTERS.length, 4);
   for (const st of LORCANA_STARTERS) {
     const rows = st.list.split("\n").map((l) => /^(\d) (\S.*)$/.exec(l));
-    assert.ok(rows.every(Boolean)); assert.equal(rows.reduce((a, r) => a + Number(r[1]), 0), 60, st.name);
+    assert.ok(rows.every(Boolean)); const n = rows.reduce((a, r) => a + Number(r[1]), 0); assert.ok(st.format === "core" ? n === 60 : n >= 60 && n <= 62, st.name);
     assert.ok(rows.every((r) => Number(r[1]) <= 4)); assert.equal(new Set(rows.map((r) => r[2])).size, rows.length);
   }
 });

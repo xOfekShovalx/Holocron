@@ -16,8 +16,12 @@ import {
   DECK_SIZE, COPIES, DON_DECK, FORMATS, formatOf, fitsLeader, deckCounts, deckIssues, uncheckedBlocks, deckNeeds, deckText, importOnePieceDeck,
   FITS, filterMenus,
 } from "./onepiece-logic.js";
-import { ONEPIECE_STARTERS } from "./onepiece-starters.js";
+import { ONEPIECE_STARTERS as LISTED } from "./onepiece-starters.js";
+import { byFormat, inFormatOrder } from "./starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+
+/** The starting decks, format by format. */
+const ONEPIECE_STARTERS = inFormatOrder(LISTED, FORMATS);
 
 const KEY = "onepiece-user", GAME = "onepiece", BACKUP = "collector-onepiece-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Bandai. ONE PIECE and the ONE PIECE Card Game, their card names and images are property of Eiichiro Oda/Shueisha, Toei Animation and Bandai. Card data and pictures: TCGplayer (via tcgcsv.com). Prices: Cardmarket and TCGplayer.";
@@ -448,13 +452,13 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
-    if (!O.db || !O.user) return x.startersLoading(m, ONEPIECE_STARTERS, "op", "One Piece", O.err);
+    if (!O.db || !O.user) return x.startersLoading(m, ONEPIECE_STARTERS, "op", "One Piece", O.err, FORMATS);
     const rows = ONEPIECE_STARTERS.map((st) => { const r = importOnePieceDeck(st.list, O.db, parseCsv); return { st, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with a ready-made One Piece deck? You can also add it later from Decks, + New deck, Starting decks.</p>
-      ${rows.map(({ st, r, n }) => `<label class="pick"><input type="checkbox" data-act="opWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
+      ${byFormat(rows, FORMATS, ({ st, r, n }) => `<label class="pick"><input type="checkbox" data-act="opWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
         <div class="lead">${r.leader ? slotImg(r.leader) : ""}</div>
-        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`, (y) => y.st)}
       <label class="switch"><input type="checkbox" data-act="opWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="opWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
@@ -644,7 +648,7 @@ export function install(x) {
       let user = { ...O.user, decks: [...O.user.decks] }, added = 0;
       for (const st of ONEPIECE_STARTERS.filter((y) => m.chosen.has(y.id))) {
         const r = importOnePieceDeck(st.list, O.db, parseCsv);
-        const d = { id: newId(), name: st.name.slice(0, 60), format: "standard", leader: r.leader, cards: r.cards };
+        const d = { id: newId(), name: st.name.slice(0, 60), format: st.format, leader: r.leader, cards: r.cards };
         user.decks.push(d);
         if (m.owned) for (const [k, n] of [[d.leader, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, O.db); added += n; }
       }
@@ -764,7 +768,7 @@ export function install(x) {
     opStarterGo: async (m) => {
       const st = ONEPIECE_STARTERS.find((y) => y.id === m.sid); if (!st) return;
       const r = importOnePieceDeck(st.list, O.db, parseCsv);
-      const d = { id: newId(), name: st.name.slice(0, 60), format: "standard", leader: r.leader, cards: r.cards };
+      const d = { id: newId(), name: st.name.slice(0, 60), format: st.format, leader: r.leader, cards: r.cards };
       await commit({ ...O.user, decks: [d, ...O.user.decks] }, "add starting deck");
       S.view = { type: "deck", id: d.id }; render();
       toast(`Added ${st.name}. ${st.source}.`);

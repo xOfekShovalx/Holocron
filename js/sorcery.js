@@ -16,8 +16,12 @@ import {
   COPIES, FORMATS, formatOf, copiesAllowed, deckCounts, deckIssues, deckNeeds, deckText, importSorceryDeck,
   FITS, filterMenus,
 } from "./sorcery-logic.js";
-import { SORCERY_STARTERS } from "./sorcery-starters.js";
+import { SORCERY_STARTERS as LISTED } from "./sorcery-starters.js";
+import { byFormat, inFormatOrder } from "./starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+
+/** The starting decks, format by format. */
+const SORCERY_STARTERS = inFormatOrder(LISTED, FORMATS);
 
 const KEY = "sorcery-user", GAME = "sorcery", BACKUP = "collector-sorcery-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. Sorcery: Contested Realm and its card names and images are property of Erik's Curiosa Limited. Card data: Sorcery's public card API. Prices: Cardmarket and TCGplayer.";
@@ -516,13 +520,13 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
-    if (!R.db || !R.user) return x.startersLoading(m, SORCERY_STARTERS, "so", "Sorcery", R.err);
+    if (!R.db || !R.user) return x.startersLoading(m, SORCERY_STARTERS, "so", "Sorcery", R.err, FORMATS);
     const rows = SORCERY_STARTERS.map((s) => { const r = importSorceryDeck(s.list, R.db); return { s, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with some ready-made Sorcery decks? You can also add them later from Decks, + New deck, Starting decks.</p>
-      ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="soWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
+      ${byFormat(rows, FORMATS, ({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="soWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
         <div class="lead">${r.avatar ? slotImg(r.avatar) : ""}</div>
-        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`, (y) => y.s)}
       <label class="switch"><input type="checkbox" data-act="soWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="soWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
@@ -647,7 +651,7 @@ export function install(x) {
       let user = { ...R.user, decks: [...R.user.decks] }, added = 0;
       for (const s of SORCERY_STARTERS.filter((y) => m.chosen.has(y.id))) {
         const r = importSorceryDeck(s.list, R.db);
-        const d = { id: newId(), name: s.name.slice(0, 60), format: "precon", avatar: r.avatar, cards: r.cards };
+        const d = { id: newId(), name: s.name.slice(0, 60), format: s.format, avatar: r.avatar, cards: r.cards };
         user.decks.push(d);
         if (m.owned) for (const [k, n] of [[d.avatar, 1], ...Object.entries(d.cards)]) if (k) { user = addToBinder(user, b.id, k, n, R.db); added += n; }
       }
@@ -768,10 +772,10 @@ export function install(x) {
     soStarterGo: async (m) => {
       const s = SORCERY_STARTERS.find((y) => y.id === m.sid); if (!s) return;
       const r = importSorceryDeck(s.list, R.db);
-      const d = { id: newId(), name: s.name.slice(0, 60), format: "precon", avatar: r.avatar, cards: r.cards };
+      const d = { id: newId(), name: s.name.slice(0, 60), format: s.format, avatar: r.avatar, cards: r.cards };
       await commit({ ...R.user, decks: [d, ...R.user.decks] }, "add starting deck");
       S.view = { type: "deck", id: d.id }; render();
-      toast(`Added ${s.name} as a Precon deck (36 spells, 16 sites). ${s.source}.`);
+      toast(`Added ${s.name}${s.format === "precon" ? " as a Precon deck (36 spells, 16 sites)" : ""}. ${s.source}.`);
     },
     soDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     soDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },

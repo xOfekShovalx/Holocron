@@ -28,8 +28,8 @@ test("aspect penalty counts duplicate icons (Vigilant Defense costs 6 in Ahsoka)
 
 test("starter decks are complete and legal", () => {
   for (const o of read("decks.json")) {
-    const d = deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), 1);
-    for (const id of [d.leader, d.base, ...Object.keys(d.cards), ...Object.keys(d.side)]) assert.ok(db.byId.has(id), `${o.name}: unknown ${id}`);
+    const d = deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, secondleader: { id: o.secondleader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), 1);
+    for (const id of [d.leader, ...(o.secondleader ? [d.leader2] : []), d.base, ...Object.keys(d.cards), ...Object.keys(d.side)]) assert.ok(db.byId.has(id), `${o.name}: unknown ${id}`);
     assert.deepEqual(deckIssues(d, db.byId), [], o.name);
   }
 });

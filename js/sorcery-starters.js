@@ -11,7 +11,7 @@ const GOTHIC = "Official Gothic preconstructed deck, list from sorcerytcg.com (D
 
 export const SORCERY_STARTERS = [
   {
-    id: "beta-air", name: "Sparkmage (Beta Air precon)", source: SOURCE,
+    id: "beta-air", name: "Sparkmage (Beta Air precon)", format: "precon", source: SOURCE,
     list: `Avatar
 1 Sparkmage
 Spellbook
@@ -50,7 +50,7 @@ Atlas
 1 Cloud City`,
   },
   {
-    id: "beta-earth", name: "Geomancer (Beta Earth precon)", source: SOURCE,
+    id: "beta-earth", name: "Geomancer (Beta Earth precon)", format: "precon", source: SOURCE,
     list: `Avatar
 1 Geomancer
 Spellbook
@@ -89,7 +89,7 @@ Atlas
 1 Sinkhole`,
   },
   {
-    id: "beta-fire", name: "Flamecaller (Beta Fire precon)", source: SOURCE,
+    id: "beta-fire", name: "Flamecaller (Beta Fire precon)", format: "precon", source: SOURCE,
     list: `Avatar
 1 Flamecaller
 Spellbook
@@ -128,7 +128,7 @@ Atlas
 1 Cornerstone`,
   },
   {
-    id: "beta-water", name: "Waveshaper (Beta Water precon)", source: SOURCE,
+    id: "beta-water", name: "Waveshaper (Beta Water precon)", format: "precon", source: SOURCE,
     list: `Avatar
 1 Waveshaper
 Spellbook
@@ -167,7 +167,7 @@ Atlas
 1 Island Leviathan`,
   },
   {
-    id: "gothic-necromancer", name: "Necromancer (Gothic precon)", source: GOTHIC,
+    id: "gothic-necromancer", name: "Necromancer (Gothic precon)", format: "precon", source: GOTHIC,
     list: `Avatar
 1 Necromancer
 Spellbook
@@ -213,7 +213,7 @@ Atlas
 2 Wasteland`,
   },
   {
-    id: "gothic-harbinger", name: "Harbinger (Gothic precon)", source: GOTHIC,
+    id: "gothic-harbinger", name: "Harbinger (Gothic precon)", format: "precon", source: GOTHIC,
     list: `Avatar
 1 Harbinger
 Spellbook
@@ -258,7 +258,7 @@ Atlas
 1 Twilight Bloom`,
   },
   {
-    id: "gothic-persecutor", name: "Persecutor (Gothic precon)", source: GOTHIC,
+    id: "gothic-persecutor", name: "Persecutor (Gothic precon)", format: "precon", source: GOTHIC,
     list: `Avatar
 1 Persecutor
 Spellbook
@@ -306,7 +306,7 @@ Atlas
 2 Wasteland`,
   },
   {
-    id: "gothic-savior", name: "Savior (Gothic precon)", source: GOTHIC,
+    id: "gothic-savior", name: "Savior (Gothic precon)", format: "precon", source: GOTHIC,
     list: `Avatar
 1 Savior
 Spellbook
@@ -349,5 +349,128 @@ Atlas
 2 Stream
 2 Troubled Town
 2 Valley`,
+  },
+  // two Constructed tournament lists, read on January 2, 2027
+  {
+    id: "cons-pathfinder", name: "Pathfinder Fire (Constructed)", format: "constructed",
+    source: "Moritz B's winning list, Siege at the Core 2026, from sorcerersatthecore.com",
+    list: `Avatar
+1 Pathfinder
+Spellbook
+1 Balor of the Evil Eye
+1 Boudicca
+1 Clamor of Harpies
+3 Colicky Dragonettes
+1 Courtesan Thaïs
+2 Infernal Legion
+1 Morgana le Fay
+2 Màzuj Ifrit
+3 Quarrelsome Kobolds
+1 Rebecks
+3 Redcap Powries
+3 Redmane Hyena
+3 Saracen Raiders
+2 Siege Giant
+3 Sinterfee
+3 Snapjaw Raptor
+4 Vile Imp
+3 War Horse
+1 Blaze of Glory
+2 Disintegrate
+2 Firebolts
+2 Gift of the Serpent
+1 Immolation
+2 Infiltrate
+2 Shatter Strike
+1 Jihad
+1 The Great Famine
+1 Char Omphalos
+1 Ring of Morrigan
+3 Toolbox
+1 Torrid Omphalos
+Atlas
+1 Accursed Desert
+1 Active Volcano
+1 Arid Desert
+1 Bureau of Occult Control
+1 Combusting Busts
+1 Forge
+1 Funeral Pyre
+1 Hellmouth
+1 Horns of Behemoth
+1 Kor Crematory
+1 Mismanaged Mortuary
+1 Mobbed Court
+1 Molten Maar
+1 Plague Pits
+1 Poisoned Well
+1 Red Desert
+1 Remote Desert
+1 River of Blood
+1 River of Flame
+1 Road to Perdition
+1 Shifting Sands
+1 Sinkhole
+1 Smoldering Hollow
+1 Sulfur Vents
+1 Supervolcano
+1 Vast Desert
+1 Vesuvius
+1 Vindictive Nation
+1 Volcanic Eruption
+1 Wizard's Den`,
+  },
+  {
+    id: "cons-elementalist", name: "Elementalist (Constructed)", format: "constructed",
+    source: "Denis S's 2nd-place list, Siege at the Core 2026, from sorcerersatthecore.com",
+    list: `Avatar
+1 Elementalist
+Spellbook
+2 Abaddon Succubus
+2 Adept Illusionist
+3 Autumn Unicorn
+1 Fey Changeling
+2 Gargantula
+4 Kettletop Leprechaun
+1 King Arthur
+2 Lacuna Entity
+3 Lugbog Cat
+3 Order of the Sacred Oak
+3 Pudge Butcher
+3 Quarrelsome Kobolds
+1 Ruler of Thul
+2 Sacred Stag
+1 Sister Stefánia
+2 Stiff-pitch Witch
+3 Tufted Turtles
+2 War Horse
+2 Apply Alkahest
+4 Grapple Shot
+2 Infiltrate
+1 Mesmerism
+2 Pollimorph
+1 Swap
+1 Atlantean Fate
+1 Ring of Morrigan
+3 Toolbox
+3 Torshammar Trinket
+Atlas
+3 Aqueduct
+2 Boulevard of Bones
+1 City of Glass
+1 City of Souls
+1 Garden of Eden
+1 Innsmouth Dock
+1 Kingdom of Agartha
+1 Lone Tower
+2 Mismanaged Mortuary
+4 Pond
+2 River Rapids
+2 Rustic Village
+2 Sinkhole
+1 Tintagel
+2 Valley of Delight
+2 Wizard's Den
+2 Wuthering Heights`,
   },
 ];

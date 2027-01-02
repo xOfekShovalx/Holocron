@@ -575,7 +575,7 @@ export function importMtgDeck(text, db, parseCsv) {
     }
   }
   const r = finishDeck(read(cmdText), read(mainText));
-  if (side.length && cmdText !== side && !cmdText.every((x, i) => x === side[i])) { const sr = read(side); r.side = sr.add; r.unmatched.push(...sr.unmatched); }
+  if (side.length && !(cmdText.length && cmdText.every((x, i) => x === side[i]))) { const sr = read(side); r.side = sr.add; r.unmatched.push(...sr.unmatched); }
   return r;
 }
 function finishDeck(a, b) {

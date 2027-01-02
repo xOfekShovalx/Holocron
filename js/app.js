@@ -13,6 +13,7 @@ import { completion, mostValuable, allSlots, byProgress } from "./collection.js"
 import { fieldHit, SWU_SEARCH_FIELDS } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { blingPanel, bothTotals, cardLinks, priceCell, shopPanel } from "./shop.js";
+import { byFormat } from "./starters.js";
 import { wholeDeck } from "./bling.js";
 import { binderControls, cardsControls, filtersPanel, dropFilter, addCardsModal, formatChips, menusFor, menusOn } from "./controls.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
@@ -497,11 +498,11 @@ function startPanel(u, kind) {
 }
 /** A game's starting-decks dialog while its cards are still downloading (Ofek's idea: something to do while a slow connection
  * loads). The decks can already be ticked; Add waits until the cards are here, then the game redraws the dialog in full. */
-function startersLoading(m, decks, pre, game, err) {
+function startersLoading(m, decks, pre, game, err, formats = null) {
   return `<h2>Starting decks</h2>
     <p class="muted">Want to begin with some ready-made ${esc(game)} decks? Tick the ones you like while the cards download.</p>
-    ${decks.map((d) => `<label class="pick"><input type="checkbox" data-act="${pre}WelcomePick" data-id="${esc(d.id)}" ${m.chosen.has(d.id) ? "checked" : ""}>
-      <div class="lead"></div><div class="grow"><b>${esc(d.name)}</b></div></label>`).join("")}
+    ${byFormat(decks, formats, (d) => `<label class="pick"><input type="checkbox" data-act="${pre}WelcomePick" data-id="${esc(d.id)}" ${m.chosen.has(d.id) ? "checked" : ""}>
+      <div class="lead"></div><div class="grow"><b>${esc(d.name)}</b></div></label>`)}
     <label class="switch"><input type="checkbox" data-act="${pre}WelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
     ${err ? `<p class="warn">${esc(err)}</p>` : ""}
@@ -531,10 +532,10 @@ function viewWelcome() {
     <p>Add some ready-made Star Wars: Unlimited decks to begin with.</p>` : `<h2>Welcome to The Collector</h2>
     <p>Track your Star Wars: Unlimited collection, binders and decks. Start empty, or add some ready-made decks to begin with.</p>`}
     <h3>Ready-made decks</h3>
-    ${decks.map((d) => { const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base); return `
+    ${byFormat(decks, SWU_FORMATS, (d) => { const l = S.db.byId.get(d.leader), b = S.db.byId.get(d.base); return `
       <label class="pick"><input type="checkbox" data-act="welcomePick" data-id="${d.id}" ${w.chosen.has(d.id) ? "checked" : ""}>
         <div class="lead">${cardImg(l, { effects: false })}</div>
-        <div class="grow"><b>${esc(d.name)}</b><div class="muted">${plural(sum(d.cards), "card")}${sum(d.side) ? ` + ${sum(d.side)} side` : ""} · ${esc(b?.name || "")}</div></div></label>`; }).join("")}
+        <div class="grow"><b>${esc(d.name)}</b><div class="muted">${plural(sum(d.cards), "card")}${sum(d.side) ? ` + ${sum(d.side)} side` : ""} · ${esc(b?.name || "")}</div></div></label>`; }, (d) => ({ format: swuFormat(d) }))}
     <label class="switch"><input type="checkbox" data-act="welcomeOwned" ${w.owned && w.chosen.size ? "checked" : ""} ${w.chosen.size ? "" : "disabled"}>
       <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing and build a shopping list.</span></span></label>
     ${again ? `<button class="btn" data-act="welcomeStart" ${w.chosen.size ? "" : "disabled"}>${w.chosen.size ? `Add ${plural(w.chosen.size, "deck")}` : "Pick decks above"}</button>`
@@ -2282,7 +2283,7 @@ async function start() {
   try {
     const [cards, products, prices, decks] = await Promise.all(["data/cards.json", "data/cm_products.json", "data/cm_prices.json", "data/decks.json"].map(fetchJson));
     S.db = new CardDb(cards, products, prices); setCardsCache.clear(); S.db.priceSrc = S.prefs.priceSrc;
-    S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
+    S.starterDecks = decks.map((o, i) => deckImport(JSON.stringify({ metadata: { name: o.name }, leader: { id: o.leader }, secondleader: { id: o.secondleader }, base: { id: o.base }, deck: o.deck, sideboard: o.sideboard }), i + 1));
   } catch (e) {
     S.swuErr = e.message;
     const mainEl = $("#main"); if (mainEl) mainEl.dataset.key = ""; // redraw the loading line as the error with its Try again button

@@ -99,10 +99,10 @@ test("decks: limited rules (24 spells, 12 sites, no rarity limit)", () => {
   assert.equal(decodeSorcery(encodeSorcery({ binders: [], decks: [{ id: 3, name: "Old", avatar: null, cards: {} }] })).decks[0].format, "constructed");
 });
 
-test("Beta and Gothic precon starting decks have an avatar, 36 spells and 16 sites", async () => {
+test("starting decks have an avatar and their format's spells and sites: 36 and 16 in a precon, 60 and 30 in Constructed", async () => {
   const { SORCERY_STARTERS } = await import("../js/sorcery-starters.js");
-  assert.equal(SORCERY_STARTERS.length, 8);
-  assert.equal(new Set(SORCERY_STARTERS.map((s) => s.id)).size, 8);
+  assert.equal(SORCERY_STARTERS.length, 10);
+  assert.equal(new Set(SORCERY_STARTERS.map((s) => s.id)).size, 10);
   for (const s of SORCERY_STARTERS) {
     let part = null; const n = { Avatar: 0, Spellbook: 0, Atlas: 0 };
     for (const line of s.list.split("\n")) {
@@ -110,6 +110,6 @@ test("Beta and Gothic precon starting decks have an avatar, 36 spells and 16 sit
       const m = /^(\d+) (.+)$/.exec(line); assert.ok(m && part, `${s.id}: ${line}`);
       n[part] += Number(m[1]);
     }
-    assert.deepEqual(n, { Avatar: 1, Spellbook: 36, Atlas: 16 }, s.id);
+    assert.deepEqual(n, s.format === "precon" ? { Avatar: 1, Spellbook: 36, Atlas: 16 } : { Avatar: 1, Spellbook: 60, Atlas: 30 }, s.id);
   }
 });

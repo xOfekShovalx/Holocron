@@ -16,8 +16,12 @@ import {
   DECK_SIZE, COPIES, FORMATS, formatOf, formatRule, legalIn, isBasicEnergy, ruleName, deckKey, deckCounts, deckIssues, deckNeeds, deckText, importPokemonDeck,
   FITS, filterMenus,
 } from "./pokemon-logic.js";
-import { POKEMON_STARTERS } from "./pokemon-starters.js";
+import { POKEMON_STARTERS as LISTED } from "./pokemon-starters.js";
+import { byFormat, inFormatOrder } from "./starters.js";
 import { moveSlot, parseCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+
+/** The starting decks, format by format. */
+const POKEMON_STARTERS = inFormatOrder(LISTED, FORMATS);
 
 const KEY = "pokemon-user", GAME = "pokemon", BACKUP = "collector-pokemon-backup";
 export const FAN_NOTICE = "Unofficial fan-made tracker, not affiliated with or endorsed by Nintendo, Creatures, GAME FREAK or The Pokémon Company. Pokémon and its card names and images are their property. Card data and pictures: TCGdex (open database, MIT licence). Prices: Cardmarket and TCGplayer.";
@@ -361,7 +365,7 @@ export function install(x) {
     const v = legalIn(P.db, c, f);
     return v == null ? "" : `${F.name}: ${v === true ? `<span class="ok">legal</span>` : v === "banned" ? `<span class="bad">banned</span>` : `<span class="muted">not legal</span>`}`;
   }).filter(Boolean).join(" · ");
-  const deckOf = (st) => { const r = importPokemonDeck(st.list, P.db, parseCsv); return { id: newId(), name: st.name.slice(0, 60), format: "standard", cards: r.cards }; };
+  const deckOf = (st) => { const r = importPokemonDeck(st.list, P.db, parseCsv); return { id: newId(), name: st.name.slice(0, 60), format: st.format, cards: r.cards }; };
 
   function tabDecks() {
     const tip = P.user.decks.length ? listTip("deck", S) : "";
@@ -470,13 +474,13 @@ export function install(x) {
 
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
-    if (!P.db || !P.user) return x.startersLoading(m, POKEMON_STARTERS, "pk", "Pokémon", P.err);
+    if (!P.db || !P.user) return x.startersLoading(m, POKEMON_STARTERS, "pk", "Pokémon", P.err, FORMATS);
     const rows = POKEMON_STARTERS.map((st) => { const d = deckOf(st); return { st, d, face: faceOf(d), n: deckCounts(d, P.db).total }; });
     return `<h2>Starting decks</h2>
-      <p class="muted">Want to begin with a ready-made Pokémon deck? These are official League Battle Decks, legal in Standard. You can also add them later from Decks, + New deck, Starting decks.</p>
-      ${rows.map(({ st, face, n }) => `<label class="pick"><input type="checkbox" data-act="pkWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
+      <p class="muted">Want to begin with a ready-made Pokémon deck? The Standard ones are official League Battle Decks. You can also add them later from Decks, + New deck, Starting decks.</p>
+      ${byFormat(rows, FORMATS, ({ st, face, n }) => `<label class="pick"><input type="checkbox" data-act="pkWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
         <div class="lead">${face ? slotImg(face) : ""}</div>
-        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`, (y) => y.st)}
       <label class="switch"><input type="checkbox" data-act="pkWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="pkWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;

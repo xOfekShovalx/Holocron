@@ -17,8 +17,12 @@ import {
   MTG_FORMATS, mtgFormat, isSixty, copiesFor, copies60, deckIssuesMtg,
   FITS, filterMenus, printsOf, printOf,
 } from "./mtg-logic.js";
-import { MTG_STARTERS } from "./mtg-starters.js";
+import { MTG_STARTERS as LISTED } from "./mtg-starters.js";
+import { byFormat, inFormatOrder } from "./starters.js";
 import { parseCsv, moveSlot, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+
+/** The starting decks, format by format. */
+const MTG_STARTERS = inFormatOrder(LISTED, MTG_FORMATS);
 
 const KEY = "mtg-user", GAME = "mtg", BACKUP = "holocron-mtg-backup";
 export const FAN_NOTICE = "Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall.";
@@ -691,18 +695,19 @@ export function install(x) {
   /** A starting deck, read from its list. */
   function starterDeck(s) {
     const r = importMtgDeck(s.list, M.db, parseCsv);
-    return { id: newId(), name: s.name, format: "commander", commanders: r.commanders, cards: r.cards };
+    return { id: newId(), name: s.name, format: s.format, commanders: r.commanders, cards: r.cards, ...(MTG_FORMATS[s.format].sixty ? { side: r.side } : {}) };
   }
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
-    if (!M.db || !M.user) return x.startersLoading(m, MTG_STARTERS, "m", "Magic", M.err);
+    if (!M.db || !M.user) return x.startersLoading(m, MTG_STARTERS, "m", "Magic", M.err, MTG_FORMATS);
     const rows = MTG_STARTERS.map((s) => { const r = importMtgDeck(s.list, M.db, parseCsv); return { s, r, n: r.commanders.length + Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
-    need(rows.flatMap(({ r }) => r.commanders.slice(0, 1)));
+    const face = (r) => r.commanders[0] || Object.keys(r.cards).find((k) => !M.db.cardOf(k)?.land) || Object.keys(r.cards)[0];
+    need(rows.map(({ r }) => face(r)));
     return `<h2>Starting decks</h2>
-      <p class="muted">Want to begin with some ready-made Commander decks? You can also add them later from Decks, + New deck, Starting decks.</p>
-      ${rows.map(({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="mWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
-        <div class="lead">${r.commanders[0] ? slotImg(r.commanders[0]) : ""}</div>
-        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}</div></div></label>`).join("")}
+      <p class="muted">Want to begin with some ready-made Magic decks? You can also add them later from Decks, + New deck, Starting decks.</p>
+      ${byFormat(rows, MTG_FORMATS, ({ s, r, n }) => `<label class="pick"><input type="checkbox" data-act="mWelcomePick" data-id="${esc(s.id)}" ${m.chosen.has(s.id) ? "checked" : ""}>
+        <div class="lead">${slotImg(face(r))}</div>
+        <div class="grow"><b>${esc(s.name)}</b><div class="muted">${plural(n, "card")}${Object.keys(r.side).length ? ` + ${Object.values(r.side).reduce((a, k) => a + k, 0)} side` : ""}</div></div></label>`, (y) => y.s)}
       <label class="switch"><input type="checkbox" data-act="mWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="mWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
@@ -755,7 +760,7 @@ export function install(x) {
       for (const s of MTG_STARTERS.filter((y) => m.chosen.has(y.id))) {
         const d = starterDeck(s);
         user.decks.push(d);
-        if (m.owned) for (const [k, n] of [...d.commanders.map((c) => [c, 1]), ...Object.entries(d.cards)]) { user = addToBinder(user, b.id, k, n, M.db); added += n; }
+        if (m.owned) for (const [k, n] of [...d.commanders.map((c) => [c, 1]), ...Object.entries(d.cards), ...Object.entries(d.side || {})]) { user = addToBinder(user, b.id, k, n, M.db); added += n; }
       }
       await commit(user, "add starting decks");
       toast(`Added ${plural(m.chosen.size, "deck")}${added ? ` and ${plural(added, "card")} to ${b.name}` : ""}.`);

@@ -74,10 +74,12 @@ Unofficial Fan Content permitted under the Fan Content Policy. Not approved/endo
 
 Pick the game from the menu at the top (Star Wars, Magic, Flesh and Blood, Sorcery). Flesh and Blood card data and printings come from
 [The FaB Cube](https://github.com/the-fab-cube/flesh-and-blood-cards) open card data, built at deploy time by `tools/build_fab.py`
-into `fab/` (not committed); pictures load from Legend Story Studios' public picture server. Prices are Cardmarket trend prices in euros,
-per card and colour (not per printing). Flesh and Blood binders are kept separately from the other games, sync with Account & sync, and
+into `fab/` (not committed); pictures load from Legend Story Studios' public picture server. Prices are Cardmarket trend prices in euros
+and TCGplayer market prices in dollars, per printing where the shop's product can be told apart (Cardmarket's price list doesn't name
+the foil or the edition, so `finish_prices` pairs its products with our printings by the order of their prices and leaves out a euro
+price more than 8 times away from the dollar one); otherwise the card's own price shows. Flesh and Blood binders are kept separately from the other games, sync with Account & sync, and
 have their own backup. Collections import from CSV, JSON or text lists. Decks follow the official
-Classic Constructed, Blitz and Silver Age rules (hero, class and talent, copies, deck and card-pool size) and import and
+Classic Constructed, Blitz, Silver Age and Living Legend rules (hero, class and talent, copies, deck and card-pool size) and import and
 export Fabrary-style text lists.
 
 Unofficial fan-made tracker, not affiliated with or endorsed by Legend Story Studios. Flesh and Blood and its card names and images are property of Legend Story Studios.
@@ -104,6 +106,18 @@ game has formats with card rules, and the game's own (class, stage, attribute an
 "+ Add cards" searches the whole game and adds to the open binder. Every deck's menu has the same entries in the same order: Change
 format (not in Cyberpunk, which has one), copy, download, Add missing cards to collection, save for offline, rename, delete. Magic's
 rarity menu needs the rarity letters that `tools/build_mtg.py` writes into `mtg/cards.json`, and stays away without them.
+
+## Bling up, shops and starting decks
+
+All eight games share three things:
+
+- **Bling up** on a deck's page swaps its cards for the best-looking version (all, or only owned ones), and **Bling to get** in the
+  Shop lists the versions still missing (`js/bling.js`; each game gives its own order of looks). **+ Add to collection** puts the whole
+  deck, or only what's missing, in any binder or a new one.
+- Every Shop and card page links **Cardmarket** and **TCGplayer** (`js/shop.js`).
+- **Starting decks**: at least two per format, in `js/<game>-starters.js` (Star Wars: `data/decks.json`), shown format by format
+  (`js/starters.js`). They are official decks or tournament lists; each has its source beside it. `tests/starters.test.mjs` reads every
+  list against the built card data and checks it with the game's own rules, so a later ban or rotation shows up there.
 
 ## Price order on the Cards screen
 

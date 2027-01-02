@@ -16,8 +16,12 @@ import {
   DECK_MIN, COPIES, FORMATS, formatOf, copyLimit, deckInks, fitsInks, copiesIn, kindOf, deckCounts, deckIssues, deckNeeds, deckFace, deckText, importLorcanaDeck,
   FITS, filterMenus,
 } from "./lorcana-logic.js";
-import { LORCANA_STARTERS } from "./lorcana-starters.js";
+import { LORCANA_STARTERS as LISTED } from "./lorcana-starters.js";
+import { byFormat, inFormatOrder } from "./starters.js";
 import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+
+/** The starting decks, format by format. */
+const LORCANA_STARTERS = inFormatOrder(LISTED, FORMATS);
 
 const KEY = "lorcana-user", GAME = "lorcana", BACKUP = "collector-lorcana-backup";
 export const FAN_NOTICE = "The Collector uses trademarks and/or copyrights associated with Disney Lorcana TCG, used under Ravensburger's Community Code Policy (cdn.ravensburger.com/lorcana/community-code-en). We are expressly prohibited from charging you to use or access this content. The Collector is not published, endorsed, or specifically approved by Disney or Ravensburger. For more information about Disney Lorcana TCG, visit disneylorcana.com. Card data and pictures: TCGplayer (via tcgcsv.com). Prices: Cardmarket and TCGplayer.";
@@ -432,13 +436,13 @@ export function install(x) {
   const starterDeck = (st) => importLorcanaDeck(st.list, C.db, parseCsv);
   /** First visit: pick starting decks, and whether you own their cards. */
   function modalWelcome(m) {
-    if (!C.db || !C.user) return x.startersLoading(m, LORCANA_STARTERS, "lc", "Lorcana", C.err);
+    if (!C.db || !C.user) return x.startersLoading(m, LORCANA_STARTERS, "lc", "Lorcana", C.err, FORMATS);
     const rows = LORCANA_STARTERS.map((st) => { const r = starterDeck(st); return { st, r, n: Object.values(r.cards).reduce((a, n) => a + n, 0) }; });
     return `<h2>Starting decks</h2>
       <p class="muted">Want to begin with a ready-made Lorcana deck? You can also add it later from Decks, + New deck, Starting decks.</p>
-      ${rows.map(({ st, r, n }) => `<label class="pick"><input type="checkbox" data-act="lcWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
+      ${byFormat(rows, FORMATS, ({ st, r, n }) => `<label class="pick"><input type="checkbox" data-act="lcWelcomePick" data-id="${esc(st.id)}" ${m.chosen.has(st.id) ? "checked" : ""}>
         <div class="lead">${deckFace(r, C.db) ? plainImg(deckFace(r, C.db)) : ""}</div>
-        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${[...st.inks].map((k) => COLOURS[k]).join(" and ")} · ${plural(n, "card")}</div></div></label>`).join("")}
+        <div class="grow"><b>${esc(st.name)}</b><div class="muted">${[...st.inks].map((k) => COLOURS[k]).join(" and ")} · ${plural(n, "card")}</div></div></label>`, (y) => y.st)}
       <label class="switch"><input type="checkbox" data-act="lcWelcomeOwned" ${m.owned && m.chosen.size ? "checked" : ""} ${m.chosen.size ? "" : "disabled"}>
         <span><b>I own these cards</b><br><span class="muted">Adds the chosen decks' cards to your collection. Leave off to see what's missing.</span></span></label>
       <div class="actions"><button class="btn sec" data-act="closeModal">Not now</button><button class="btn" data-act="lcWelcomeGo" ${m.chosen.size ? "" : "disabled"}>${m.chosen.size ? `Add ${plural(m.chosen.size, "deck")}` : "Pick decks above"}</button></div>`;
@@ -629,7 +633,7 @@ export function install(x) {
       let user = { ...C.user, decks: [...C.user.decks] }, added = 0;
       for (const st of LORCANA_STARTERS.filter((y) => m.chosen.has(y.id))) {
         const r = starterDeck(st);
-        user.decks.push({ id: newId(), name: st.name.slice(0, 60), format: "core", cards: r.cards });
+        user.decks.push({ id: newId(), name: st.name.slice(0, 60), format: st.format, cards: r.cards });
         if (m.owned) for (const [k, n] of Object.entries(r.cards)) { user = addToBinder(user, b.id, k, n, C.db); added += n; }
       }
       await commit(user, "add starting decks");
@@ -733,7 +737,7 @@ export function install(x) {
   const confirms = {
     lcStarterGo: async (m) => {
       const st = LORCANA_STARTERS.find((y) => y.id === m.sid); if (!st) return;
-      const r = starterDeck(st), d = { id: newId(), name: st.name.slice(0, 60), format: "core", cards: r.cards };
+      const r = starterDeck(st), d = { id: newId(), name: st.name.slice(0, 60), format: st.format, cards: r.cards };
       await commit({ ...C.user, decks: [d, ...C.user.decks] }, "add starting deck");
       S.view = { type: "deck", id: d.id }; render();
     },

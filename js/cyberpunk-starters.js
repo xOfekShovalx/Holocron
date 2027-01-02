@@ -4,7 +4,7 @@
 // post of August 21, 2026 as its source; checked to add up to 40 cards and 3 Legends each.
 export const CYBERPUNK_STARTERS = [
   {
-    id: "heist", name: "The Heist (starter deck)", set: "HEI",
+    id: "heist", name: "The Heist (starter deck)", format: "constructed", set: "HEI",
     list: `Legends
 1 V - Corporate Exile
 1 Jackie Welles - Pour One Out For Me
@@ -29,7 +29,7 @@ Main deck
 2 Reboot Optics`,
   },
   {
-    id: "power", name: "Embracing Power (starter deck)", set: "EBP",
+    id: "power", name: "Embracing Power (starter deck)", format: "constructed", set: "EBP",
     list: `Legends
 1 Goro Takemura - Hands Unclean
 1 Saburo Arasaka - Stubborn Patriarch
