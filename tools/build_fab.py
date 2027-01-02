@@ -25,6 +25,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import sys
 import time
 import urllib.parse
@@ -200,7 +201,11 @@ def finish_prices(cards, prods, trend, usd):
         if len(eds) == 1:
             groups.append((found[0], eds[0]))
         elif orders:
-            groups.extend(zip(min(orders)[1], eds))
+            groups.extend(zip(min(orders, key=lambda t: t[0])[1], eds))
+        else:  # no dollars to go by: the first edition is the dearer one
+            mid = lambda e: statistics.median([v for vals in exps[e].values() if (v := low(vals))] or [0])
+            order = sorted(sets[st], key="AFUN".index) if all(x in "AFUN" for x in sets[st]) else []
+            groups.extend((e, sets[st][ed]) for e, ed in zip(sorted(found, key=mid, reverse=True), order))
     out, left = {}, 0
     for e, mine in groups:
         for k, keys in mine.items():
@@ -289,11 +294,15 @@ def build_prices(cards, usd=None):
 TCG_FINISH = {"S": ["normal"], "R": ["rainbow foil", "foil"], "C": ["cold foil"], "G": ["gold cold foil", "gold foil", "cold foil"]}
 
 
-def tcg_pick(recs, foil):
-    """recs: {subTypeName lowercased: price} for one TCGplayer product; the price for this finish, or None."""
-    for want in TCG_FINISH.get(foil, []):
-        if want in recs:
-            return recs[want]
+TCG_EDITION = {"A": "1st edition ", "F": "1st edition ", "U": "unlimited edition "}  # one product holds both editions' prices
+
+
+def tcg_pick(recs, foil, edition="N"):
+    """recs: {subTypeName lowercased: price} for one TCGplayer product; the price for this finish and edition, or None."""
+    for start in (TCG_EDITION.get(edition, ""), ""):
+        for want in TCG_FINISH.get(foil, []):
+            if start + want in recs:
+                return recs[start + want]
     return None
 
 
@@ -338,8 +347,8 @@ def build_tcg_prices(cards, cat=None):
             recs = by.get(str(r[5])) if r[5] else None
             if not recs:
                 continue
-            foil = r[0].split(".")[1][1:2] if "." in r[0] else "S"
-            v = tcg_pick(recs, foil)
+            _, edition, foil, _ = key_parts(r[0])
+            v = tcg_pick(recs, foil, edition)
             if v is not None:
                 out[r[0]] = round(v, 2)
     print(f"  TCGplayer category {cat}: dollar prices for {len(out)} printings from {len(groups)} sets")
