@@ -12,6 +12,8 @@ import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
 import { fieldHit, SWU_SEARCH_FIELDS } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
+import { blingPanel, bothTotals, cardLinks, priceCell, shopPanel } from "./shop.js";
+import { wholeDeck } from "./bling.js";
 import { binderControls, cardsControls, filtersPanel, dropFilter, addCardsModal, formatChips, menusFor, menusOn } from "./controls.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
@@ -667,7 +669,7 @@ function modalDetail(m) {
     <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
       <select data-change="detailBinder" aria-label="Binder">${binders.length ? binders.map((b) => `<option value="${b.id}" ${b.id === target?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") : `<option>My collection (new)</option>`}</select></div>
     ${m.deckAdd ? `<div class="actions"><button class="btn" data-act="deckAddCard" data-id="${esc(c.id)}">Add to ${esc(m.deckAdd.side ? "sideboard" : "deck")}</button></div>` : ""}
-    <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/StarWarsUnlimited/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a><button class="btn" data-act="closeModal">Close</button></div>`;
+    <div class="actions">${cardLinks("swu", c.name, null, [c.name, c.subtitle].filter(Boolean).join(" "))}<button class="btn" data-act="closeModal">Close</button></div>`;
 }
 
 // ------------------------------------------------------------ graded copies (every game's card page)
@@ -911,13 +913,13 @@ function viewDeck() {
     <div class="tiles"><div class="tile"><span>Cards</span><b class="${st.main >= F.min ? "" : "warn"}">${st.main}/${F.min}</b></div>
       ${st.missing ? `<button class="tile" data-act="showMissing"><span>Missing ›</span><b class="bad">${st.missing}</b></button>` : `<div class="tile"><span>Owned</span><b class="ok">${st.owned}</b></div>`}
       <div class="tile dvalue"><span>Value</span><b>${totalText(tEur, tUsd, "~")}</b></div></div>
-    ${st.missing ? `<button class="btn sec mt8" data-act="addMissing">Add ${st.missing} missing to collection</button>` : ""}
+    <div class="row wrap mt6"><span class="grow"></span><button class="btn sec" data-act="addMissing">+ Add to collection</button></div>
     ${issues.length ? `<div class="issues">${issues.map((i) => "⚠ " + esc(i)).join("<br>")}</div>` : ""}
     <p class="stat">Units ${kinds.units} (ground ${kinds.ground}, space ${kinds.space}) · Events ${kinds.events} · Upgrades ${kinds.upgrades}</p>
     <div class="muted">Cost curve (real costs in this deck)</div>
     <div class="curve">${cv.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
     <div class="row wrap mseg"><div class="seg"><button class="${visual ? "" : "on"}" data-act="deckVisual" data-v="0">List</button><button class="${visual ? "on" : ""}" data-act="deckVisual" data-v="1">Visual</button></div>
-      <button class="bling" data-act="blingOpen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Bling up</button>
+      ${ICON.bling}
       ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="deckAdd" data-side="0">+ Add</button></div>
     ${part(false) || `<p class="muted">No cards yet.</p>`}
     ${F.side || st.side ? `<div class="row mt10"><h3 class="grow">Sideboard (${st.side})</h3>${F.side ? `<button class="txt" data-act="deckAdd" data-side="1">+ Add</button>` : ""}</div>
@@ -931,23 +933,13 @@ function tabShop() {
   const decks = S.user.decks.filter((d) => S.shop.has(d.id));
   const needs = missingFor(decks.map(deckNeeds), owned(), S.db.byId);
   const eurOf = (n) => { for (const p of S.db.printings(n.sample)) if (p.variant === "Normal") { const v = S.db.eur(p); if (v != null) return v; } return null; };
-  const tEur = needs.reduce((a, n) => a + (eurOf(n) || 0) * n.missing, 0), tUsd = needs.reduce((a, n) => a + (n.sample.usdPrice || 0) * n.missing, 0);
+  const price = (n) => [eurOf(n), n.sample.usdPrice];
+  const bl = blingNeeds(decks.map(deckNeeds), owned(), S.db.byId).map(({ n, card: c }) => ({ n, name: c.fullName, line: `${c.variant} · ${c.set} ${c.number}`, price: [S.db.eur(c), c.usdPrice], attrs: `data-act="openCard" data-id="${esc(c.id)}"` }));
   return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time.</p>
     <div class="chips">${S.user.decks.map((d) => `<button class="chip ${S.shop.has(d.id) ? "on" : ""}" data-act="shopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>
-    <div class="panel"><b>${plural(needs.reduce((a, n) => a + n.missing, 0), "card")} · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
-      <div class="small">Normal versions, Cardmarket trend price. Shipping not included.</div>
-      <div class="row mt10"><button class="btn grow" data-act="copyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
-      <a class="btn sec grow" href="https://www.cardmarket.com/en/StarWarsUnlimited/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
-    ${needs.map((n) => `<div class="drow"><b class="bad">${n.missing}x</b><span class="nm" data-act="openCard" data-id="${esc(n.sample.id)}">${esc(n.sample.fullName)}<br><span class="set">${dots(n.sample.aspects)} own ${n.owned} of ${n.needed}</span></span>
-      <span class="p"><b>${money(eurOf(n), "EUR")}</b><div class="small">${money(n.sample.usdPrice, "USD")}</div></span></div>`).join("") || `<p class="muted">You own everything these decks need.</p>`}
-    ${(() => {
-      const bl = blingNeeds(decks.map(deckNeeds), owned(), S.db.byId);
-      if (!bl.length) return "";
-      const bEur = bl.reduce((a, b) => a + (S.db.eur(b.card) || 0) * b.n, 0);
-      return `<h3 class="mt10">Bling to get</h3><p class="muted small">Fancy versions your decks use that you don't own yet (you have the card in another version). ${plural(bl.reduce((a, b) => a + b.n, 0), "card")} · ~${money(bEur, "EUR")}</p>
-        ${bl.map((b) => `<div class="drow"><b class="warn">${b.n}x</b><span class="nm" data-act="openCard" data-id="${esc(b.card.id)}">${esc(b.card.fullName)}<br><span class="set">${esc(b.card.variant)} · ${esc(b.card.set)} ${esc(b.card.number)}</span></span>
-          <span class="p"><b>${money(S.db.eur(b.card), "EUR")}</b><div class="small">${money(b.card.usdPrice, "USD")}</div></span></div>`).join("")}`;
-    })()}`;
+    ${shopPanel("swu", { count: plural(needs.reduce((a, n) => a + n.missing, 0), "card"), total: bothTotals(needs.map((n) => ({ n: n.missing, price: price(n) })), money), prices: "Prices of the Normal versions (Cardmarket € and TCGplayer $).", copy: "copyWants", none: !needs.length })}
+    ${needs.map((n) => `<div class="drow"><b class="bad">${n.missing}x</b><span class="nm" data-act="openCard" data-id="${esc(n.sample.id)}">${esc(n.sample.fullName)}<br><span class="set">${dots(n.sample.aspects)} own ${n.owned} of ${n.needed}</span></span>${priceCell(price(n), money)}</div>`).join("") || `<p class="muted">You own everything these decks need.</p>`}
+    ${blingPanel(bl, { esc, money, plural })}`;
 }
 
 // ------------------------------------------------------------ backup page
@@ -1018,21 +1010,34 @@ const closeModal = () => {
 /** Close and Back: a card opened from "+ Add cards" goes back to that search, anything else closes. */
 const stepBack = () => { const again = S.modal?.again; if (!again) { closeModal(); return; } S.modal = again; renderModal(); };
 
-/** What a deck still needs in the open game: { user, target, need: [{ key, n, name, line }] }. */
-const missingCards = (id) => (side() ? side().missing(id) : swuMissing(id));
-function swuMissing(id) {
-  const add = toAdd(deckNeeds(S.user.decks.find((x) => x.id === id)), owned(), S.db.byId);
-  return { user: S.user, target: targetBinder, need: Object.entries(add).map(([key, n]) => { const c = S.db.byId.get(key); return { key, n, name: c.fullName, line: `${c.set} ${c.number}${c.variant !== "Normal" ? " " + c.variant : ""}` }; }) };
+/** A deck's cards for "+ Add to collection" in the open game: { user, target, name, need: [{ key, n, name, line }] }. all: every card, not only what's missing. */
+const deckToAdd = (id, all) => (side() ? side().missing(id, all) : swuMissing(id, all));
+function swuMissing(id, all) {
+  const d = S.user.decks.find((x) => x.id === id);
+  const list = all ? wholeDeck(d, { ones: ["leader", "leader2", "base"], maps: ["cards", "side"] }) : Object.entries(toAdd(deckNeeds(d), owned(), S.db.byId)).map(([key, n]) => ({ key, n }));
+  return { user: S.user, target: targetBinder, name: d.name, need: list.filter((y) => S.db.byId.has(y.key)).map(({ key, n }) => { const c = S.db.byId.get(key); return { key, n, name: c.fullName, line: `${c.set} ${c.number}${c.variant !== "Normal" ? " " + c.variant : ""}` }; }) };
 }
-async function swuAddMissing(id, bid) {
-  const need = swuMissing(id).need;
-  if (!S.user.binders.length) ensureBinder();
-  const b = S.user.binders.find((y) => y.id === bid) || targetBinder();
-  let user = S.user;
-  for (const y of need) user = addToBinder(b.id, y.key, y.n, user);
+async function swuAddMissing(id, bid, all) {
+  const w = swuMissing(id, all), made = bid === "new" && { id: newId(), name: w.name, trade: false, sort: "SET", slots: [] };
+  if (!made && !S.user.binders.length) ensureBinder();
+  let user = made ? { ...S.user, binders: [...S.user.binders, made] } : S.user;
+  const b = made || user.binders.find((y) => y.id === bid) || targetBinder();
+  for (const y of w.need) user = addToBinder(b.id, y.key, y.n, user);
   await commit(user, "add cards");
   return b;
 }
+/** Where "+ Add to collection" puts the cards: the picked binder, the usual one, or a new one. */
+const addTarget = (m, w) => m.target ?? w.target()?.id ?? "new";
+/** Bling up in the open game (the other seven games' side comes from js/bling.js). */
+const SWU_BLING = {
+  text: "Showcase and Prestige first, then Hyperspace Foil, Foil, Hyperspace, Normal (never the numbered Serialized ones)",
+  ready: () => true, own: () => owned(), deck: () => curDeck(),
+  plan: (d, only) => blingUp(d, S.db.byId, (c) => S.db.printings(c), owned(), only),
+  short: (id) => S.db.byId.get(id)?.variant || id, where: () => "",
+  pic: (id) => { const c = S.db.byId.get(id); return c ? cardImg(c, { effects: false }) : ""; },
+  save: (d) => commit({ ...S.user, decks: S.user.decks.map((x) => (x.id === d.id ? d : x)) }, "bling up"),
+};
+const blingOf = () => side()?.bling || SWU_BLING;
 
 const MODALS = {
   filters: filtersPanel,
@@ -1054,15 +1059,16 @@ const MODALS = {
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button></div>`;
   },
   bling: (m) => {
-    const d = curDeck(), o = owned();
-    const { changes } = blingUp(d, S.db.byId, (c) => S.db.printings(c), o, m.ownedOnly);
-    const label = (id) => { const c = S.db.byId.get(id); return c ? c.variant : id; };
-    const rows = changes.map((ch) => `<div class="drow bl-row"><span class="nm grow"><b>${esc(ch.name)}</b><br><span class="set">${esc([...new Set(ch.from.map(label))].join(", "))} → ${ch.to.map(([id, n]) => {
-      const c = S.db.byId.get(id), own = (o[id] || 0) >= n;
-      return `${n > 1 ? `${n}× ` : ""}<span class="${own ? "ok" : "warn"}">${esc(c ? c.variant : id)}${own ? "" : " (to get)"}</span>`; }).join(", ")}</span></span>
-      <span class="w56">${(() => { const c = S.db.byId.get(ch.to[0][0]); return c ? cardImg(c, { effects: false }) : ""; })()}</span></div>`).join("");
+    const B = blingOf(), d = B.deck(), ready = B.ready();
+    const head = `<h2>Bling up</h2><p class="muted">Swaps each card for its best-looking version: ${esc(B.text)}.</p>`;
+    if (!d || ready !== true) return `${head}<p class="muted">${ready === "failed" ? "The list of versions couldn't load. Check the connection and try again." : "Looking up every version…"}</p><div class="actions"><button class="btn" data-act="closeModal">Close</button></div>`;
+    const o = B.own(), { changes } = B.plan(d, m.ownedOnly);
+    const rows = changes.map((ch) => `<div class="drow bl-row"><span class="nm grow"><b>${esc(ch.name)}</b><br><span class="set">${esc([...new Set(ch.from.map(B.short))].join(", "))} → ${ch.to.map(([id, n]) => {
+      const own = (o[id] || 0) >= n, at = B.where(id);
+      return `${n > 1 ? `${n}× ` : ""}<span class="${own ? "ok" : "warn"}">${esc(B.short(id))}${own ? "" : " (to get)"}</span>${at ? ` · ${esc(at)}` : ""}`; }).join(", ")}</span></span>
+      <span class="w56">${B.pic(ch.to[0][0])}</span></div>`).join("");
     const toGet = m.ownedOnly ? 0 : changes.reduce((a, ch) => a + ch.to.filter(([id, n]) => (o[id] || 0) < n).length, 0);
-    return `<h2>Bling up</h2><p class="muted">Swaps each card for its best-looking version: Showcase and Prestige first, then Hyperspace Foil, Foil, Hyperspace, Normal (never the numbered Serialized ones).</p>
+    return `${head}
       <label class="switch"><input type="checkbox" data-act="blingOwned" ${m.ownedOnly ? "checked" : ""}><span><b>Only versions I own</b><br><span class="muted">${m.ownedOnly ? "Uses your best copies first; cards you don't own in a better version stay as they are." : "Picks the best version of all. The ones you don't own show in the Shop under Bling to get."}</span></span></label>
       ${changes.length ? `<p><b>${plural(changes.length, "card")} to change</b>${toGet ? ` · <span class="warn">${toGet} to get</span>` : ""}</p>${rows}` : `<p class="ok">${m.ownedOnly ? "Every card already uses the best version you own." : "Every card already uses its best version."}</p>`}
       <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button>${changes.length ? `<button class="btn" data-act="blingGo">Bling up ${plural(changes.length, "card")}</button>` : ""}</div>`;
@@ -1080,10 +1086,15 @@ const MODALS = {
       <div class="actions"><button class="btn sec" data-act="closeModal">Close</button><button class="btn" data-act="addMissing">Add to collection</button></div>`;
   },
   addMissing: (m) => {
-    const w = missingCards(m.deckId), total = w.need.reduce((a, y) => a + y.n, 0), bs = w.user.binders, target = m.target ?? w.target()?.id;
-    return `<h2>Add ${plural(total, "missing card")}</h2>${w.need.map((y) => `<div class="small">${y.n} × ${esc(y.name)}${y.line ? ` · ${esc(y.line)}` : ""}</div>`).join("")}
-      <p><b>Add to binder:</b></p>${bs.length ? bs.map((b) => `<label class="switch"><input type="radio" name="tb" data-act="addMissingTarget" data-id="${b.id}" ${b.id === target ? "checked" : ""}> ${esc(b.name)}${b.trade ? " (trade)" : ""}</label>`).join("") : `<p class="muted">A new binder "My collection" will be made.</p>`}
-      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="addMissingGo" ${total ? "" : "disabled"}>Add</button></div>`;
+    const w = deckToAdd(m.deckId, m.all), total = w.need.reduce((a, y) => a + y.n, 0), bs = w.user.binders, target = addTarget(m, w);
+    return `<h2>Add ${esc(w.name)} to your collection</h2>
+      <p class="muted">Adds the cards in the versions the deck uses. Your current data is kept as an earlier version first.</p>
+      <div class="seg"><button class="${m.all ? "" : "on"}" data-act="addMissingAll" data-v="0">Only missing cards</button><button class="${m.all ? "on" : ""}" data-act="addMissingAll" data-v="1">All cards</button></div>
+      <p class="mt8">${total ? `<b>${plural(total, "card")}</b> will be added${m.all ? "" : " (cards you already own in any version are skipped)"}.` : `<span class="ok">You already own every card in this deck.</span>`}</p>
+      <label class="muted">Add to</label>
+      <select data-change="addMissingTarget" aria-label="Binder"><option value="new" ${target === "new" ? "selected" : ""}>A new binder "${esc(w.name)}"</option>${bs.map((b) => `<option value="${b.id}" ${b.id === target ? "selected" : ""}>${esc(b.name)}${b.trade ? " (trade)" : ""}</option>`).join("")}</select>
+      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="addMissingGo" ${total ? "" : "disabled"}>Add ${plural(total, "card")}</button></div>
+      ${w.need.map((y) => `<div class="small">${y.n} × ${esc(y.name)}${y.line ? ` · ${esc(y.line)}` : ""}</div>`).join("")}`;
   },
   importDeck: (m) => `<h2>Import a deck</h2>
     ${importTiles(m, "deckFile", ".json,.csv,.txt,application/json,text/csv,text/plain", true, "text")}
@@ -1495,16 +1506,16 @@ const A = {
   openDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
   deleteDeckNow: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); if (!d) return; CONFIRM.deleteDeckGo({ id: d.id }); toast(`Deleted ${d.name}. You can undo it from Backup & restore, Earlier versions.`); },
   deleteDeck: (el) => { const d = S.user.decks.find((x) => x.id === Number(el.dataset.id)); S.modal = { kind: "confirm", title: `Delete ${d.name}?`, text: "You can undo it from Backup & restore, Earlier versions.", yes: "Delete", danger: true, then: "deleteDeckGo", id: d.id }; renderModal(); },
-  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu", 'data-from="menu"'], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Bling up", "blingOpen"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
+  deckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "deckFormatMenu", 'data-from="menu"'], ["Copy deck JSON", "deckCopy"], ["Download ›", "deckDlMenu"], ["Bling up", "blingOpen"], ["Add cards to collection", "addMissing"], ["Save for offline", "deckOffline"], ["Rename", "deckRename"], ["Delete deck", "deleteDeck", `data-id="${S.view.id}"`]]),
   // Bling up: every card in its best-looking version; "Only versions I own" (on at first) or the best of all versions
   blingOpen: () => { closeMenu(); S.modal = { kind: "bling", ownedOnly: S.prefs.blingOwned !== false }; renderModal(); },
   blingOwned: (el) => { S.modal.ownedOnly = el.checked; S.prefs.blingOwned = el.checked; store.setPref("blingOwned", el.checked); renderModal(); },
   blingGo: async () => {
-    const d = curDeck(); if (!d) return;
-    const { deck, changes } = blingUp(d, S.db.byId, (c) => S.db.printings(c), owned(), S.modal.ownedOnly);
+    const B = blingOf(), d = B.deck(); if (!d || B.ready() !== true) return;
+    const { deck, changes } = B.plan(d, S.modal.ownedOnly);
     closeModal();
     if (!changes.length) return;
-    await commit({ ...S.user, decks: S.user.decks.map((x) => (x.id === d.id ? deck : x)) }, "bling up");
+    await B.save(deck);
     toast(`Blinged up ${plural(changes.length, "card")}. Undo from Backup & restore, Earlier versions.`);
   },
   binderOffline: () => { closeMenu(); const b = S.user.binders.find((x) => x.id === S.view.id); OFF.open(swuSpec(`swu:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
@@ -1526,25 +1537,20 @@ const A = {
   leaderVersion: (el) => { const d = curDeck(); const id = d[el.dataset.k]; if (!id) return; S.modal = { kind: "versions", id, field: el.dataset.k }; renderModal(); },
   pickVersion: (el) => { const f = S.modal.field; closeModal(); editDeck(S.view.id, (d) => ({ ...d, [f]: el.dataset.id })); },
   showMissing: () => { S.modal = { kind: "missing", deckId: S.view.id }; renderModal(); },
-  addMissing: () => {
-    closeMenu();
-    const id = S.modal?.deckId ?? S.view.id;
-    if (!missingCards(id).need.length) { closeModal(); toast("You already own every card in this deck"); return; }
-    S.modal = { kind: "addMissing", deckId: id }; renderModal();
-  },
-  addMissingTarget: (el) => { S.modal.target = Number(el.dataset.id); },
+  addMissing: () => { closeMenu(); S.modal = { kind: "addMissing", deckId: S.modal?.deckId ?? S.view.id, all: false }; renderModal(); },
+  addMissingAll: (el) => { S.modal.all = el.dataset.v === "1"; renderModal(); },
   addMissingGo: async () => {
-    const m = S.modal, w = missingCards(m.deckId), n = w.need.reduce((a, y) => a + y.n, 0), bid = m.target ?? w.target()?.id;
+    const m = S.modal, w = deckToAdd(m.deckId, m.all), n = w.need.reduce((a, y) => a + y.n, 0), bid = addTarget(m, w);
     closeModal();
-    const b = await (side() ? side().addMissing(m.deckId, bid) : swuAddMissing(m.deckId, bid));
-    toast(`Added ${plural(n, "missing card")} to ${b.name}`);
+    const b = await (side() || { addMissing: swuAddMissing }).addMissing(m.deckId, bid, m.all);
+    toast(`Added ${plural(n, "card")} to ${b.name}`);
   },
 
   // shop
   shopDeck: (el) => { const id = Number(el.dataset.id); S.shop.has(id) ? S.shop.delete(id) : S.shop.add(id); render(); },
   copyWants: () => {
     const decks = S.user.decks.filter((d) => S.shop.has(d.id));
-    copy(wantsList(missingFor(decks.map(deckNeeds), owned(), S.db.byId)), "Wants list copied. The Cardmarket steps are under the buttons.");
+    copy(wantsList(missingFor(decks.map(deckNeeds), owned(), S.db.byId)), "Wants list copied. The steps are under the buttons.");
   },
 
   // quick add
@@ -1691,6 +1697,7 @@ const INPUT = {
   },
 };
 const CHANGE = {
+  addMissingTarget: (v) => { S.modal.target = v === "new" ? "new" : Number(v); },
   cardsSort: (v) => { const f = cardFilters(); f.sort = v; f.limit = 60; render(); },
   // the filter menus of the Cards screen and of a binder, in every game: data-k says which one (controls.js)
   cardsMenu: (v, el) => { const f = cardFilters(); f[el.dataset.k] = v; f.limit = 60; render(); },

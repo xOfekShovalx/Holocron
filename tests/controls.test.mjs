@@ -126,8 +126,8 @@ test("+ Add cards finds the exact name first, then names that start with it, the
 test("every game's deck menu has the same entries in the same order", () => {
   for (const [f, act, name] of [["app", "deckMenu"], ["mtg", "mDeckMenu"], ["fab", "fDeckMenu"], ["sorcery", "soDeckMenu"], ["onepiece", "opDeckMenu"], ["pokemon", "pkDeckMenu"], ["cyberpunk", "cpDeckMenu"], ["lorcana", "lcDeckMenu"]]) {
     const line = read(f).split("\n").find((l) => l.trim().startsWith(`${act}: (el) => openMenu`));
-    const items = [...line.matchAll(/\["([^"]+)", "\w+"/g)].map((m) => m[1].replace(/^Copy deck.*/, "Copy")).filter((t) => t !== "Bling up");
-    assert.deepEqual(items, [...(f === "cyberpunk" ? [] : ["Change format"]), "Copy", "Download ›", "Add missing cards to collection", "Save for offline", "Rename", "Delete deck"], f);
+    const items = [...line.matchAll(/\["([^"]+)", "\w+"/g)].map((m) => m[1].replace(/^Copy deck.*/, "Copy"));
+    assert.deepEqual(items, [...(f === "cyberpunk" ? [] : ["Change format"]), "Copy", "Download ›", "Bling up", "Add cards to collection", "Save for offline", "Rename", "Delete deck"], f);
   }
 });
 

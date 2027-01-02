@@ -4,6 +4,8 @@ import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { blingPanel, bothTotals, cardLinks, priceCell, shopPanel } from "./shop.js";
+import { blingSide } from "./bling.js";
 import { pictureGame } from "./scan-game.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -180,11 +182,23 @@ export function install(x) {
 
   /** What the binder's "+ Add cards" dialog lists for a search (app.js). */
   /** What a deck still needs, for the "Add missing cards" dialog the games share. */
-  const missing = (id) => ({ user: P.user, target, need: deckNeeds(P.user.decks.find((d) => d.id === id), P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => ({ key: y.key, n: y.missing, name: y.c.name, line: setNum(P.db.printing(y.key)) })) });
-  async function addMissing(id, bid) {
-    const need = missing(id).need, own = ensureBinder(), b = P.user.binders.find((y) => y.id === bid) || own;
-    let user = P.user;
-    for (const y of need) user = addToBinder(user, b.id, y.key, y.n, P.db);
+  /** "Bling up" and the Shop's "Bling to get" (js/bling.js). */
+  const bling = blingSide({
+    game: "pokemon", db: () => P.db, own: () => ownedMap(P.user), pic: (k) => slotImg(k),
+    versions: (c) => c.prints.map((p) => ({ ...p, price: P.db.price(p.key)[0] ?? P.db.price(p.key)[1] })), about: (k) => P.db.printing(k),
+    short: (k) => { const p = P.db.printing(k); return [p.rarity, p.version].filter(Boolean).join(" · "); }, where: (k) => setNum(P.db.printing(k)),
+    save: (d) => commit({ ...P.user, decks: P.user.decks.map((y) => (y.id === d.id ? d : y)) }, "bling up"), deck: () => deck(),
+  });
+  /** A deck's cards for "+ Add to collection": what you don't own yet, or every card in the versions the deck uses. */
+  const missing = (id, all) => {
+    const d = P.user.decks.find((y) => y.id === id), list = all ? bling.all(d) : deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => ({ key: y.key, n: y.missing }));
+    return { user: P.user, target, name: d.name, need: list.map(({ key, n }) => { const c = P.db.cardOf(key); return { key, n, name: c?.name || key, line: setNum(P.db.printing(key)) }; }) };
+  };
+  async function addMissing(id, bid, all) {
+    const w = missing(id, all), made = bid === "new" && { id: newId(), name: w.name, trade: false, sort: "TYPE", slots: [] }, own = made || ensureBinder();
+    let user = made ? { ...P.user, binders: [...P.user.binders, made] } : P.user;
+    const b = made || user.binders.find((y) => y.id === bid) || own;
+    for (const y of w.need) user = addToBinder(user, b.id, y.key, y.n, P.db);
     await commit(user, "add deck to collection");
     return b;
   }
@@ -228,7 +242,6 @@ export function install(x) {
     const sel = m.key || c.def;
     const p = P.db.printing(sel);
     const bs = P.user.binders, tb = bs.find((b) => b.id === m.binderId) || target();
-    const tcg = (P.db.price(sel)[1] != null || true) && `https://www.tcgplayer.com/search/pokemon/product?q=${encodeURIComponent(c.name)}`;
     return `<div class="mdetail">${img(p, c.name, { big: true })}</div>
       <div class="dname"><h2 class="m0">${esc(c.name)}${dots(c)}</h2>
       <div class="muted">${esc(kindLine(c))}</div></div>
@@ -254,8 +267,7 @@ export function install(x) {
       ${x.gradedPanel()}
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="pkDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
-      <div class="actions"><a class="btn sec" href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${encodeURIComponent(c.name)}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
-        <a class="btn sec" href="${esc(tcg)}" target="_blank" rel="noopener noreferrer">TCGplayer</a>
+      <div class="actions">${cardLinks("pokemon", c.name)}
         <button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
@@ -402,7 +414,7 @@ export function install(x) {
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(F.name)} rules.</p>`}
       ${rows.length ? `<p class="small m4">Card effects that change deck building aren't checked.</p>` : ""}
       <div class="row wrap mseg"><div class="seg"><button class="${vis ? "" : "on"}" data-act="pkDeckVisual" data-v="0">List</button><button class="${vis ? "on" : ""}" data-act="pkDeckVisual" data-v="1">Visual</button></div>
-        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="pkDeckAdd">+ Add cards</button></div>
+        ${ICON.bling}${priceSwitch()}<span class="grow"></span><button class="txt" data-act="pkDeckAdd">+ Add cards</button></div>
       ${groups.map(([g, r]) => `<h3>${esc(g)} (${r.reduce((a, y) => a + y.n, 0)})</h3>${vis
         ? `<div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="pkOpenDeckCard" data-k="${esc(k)}"><div class="rel">${fan(k, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${badge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`
         : r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0, p = P.db.printing(k); return `<div class="drow"><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(k)}">${esc(c.name)}${dots(c)} <span class="set">${esc(setNum(p))}${c.kind === "T" ? ` · ${esc(subName(c.sub))}` : ""}</span>${off(c)}${m ? ` <span class="bad stat">missing ${m}</span>` : ""}</span>
@@ -483,14 +495,11 @@ export function install(x) {
   function tabShop() {
     if (!P.shop) P.shop = new Set(P.user.decks.map((d) => d.id));
     const decks = P.user.decks.filter((d) => P.shop.has(d.id)), needs = shopNeeds(decks);
-    const tot = (i) => needs.reduce((a, y) => a + (P.db.price(y.key)[i] || 0) * y.missing, 0);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any version you own of the same card counts.</p>
       ${P.user.decks.length ? `<div class="chips">${P.user.decks.map((d) => `<button class="chip ${P.shop.has(d.id) ? "on" : ""}" data-act="pkShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      <div class="panel"><b>${plural(needs.reduce((a, y) => a + y.missing, 0), "card")} · ~${fmt(tot(usd() ? 1 : 0))}</b>
-        <div class="small">${usd() ? "TCGplayer" : "Cardmarket"} prices of the version each deck uses. Shipping not included.</div>
-        <div class="row mt10"><button class="btn grow" data-act="pkCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
-        <a class="btn sec grow" href="https://www.cardmarket.com/en/Pokemon/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
-      ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(setNum(P.db.printing(y.key)))}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span><span class="p"><b>${one(y.key)}</b></span></div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+      ${shopPanel("pokemon", { count: plural(needs.reduce((a, y) => a + y.missing, 0), "card"), total: bothTotals(needs.map((y) => ({ n: y.missing, price: P.db.price(y.key) })), money), prices: "Prices of the version each deck uses (Cardmarket € and TCGplayer $).", copy: "pkCopyWants", none: !needs.length })}
+      ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(setNum(P.db.printing(y.key)))}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span>${priceCell(P.db.price(y.key), money)}</div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}
+      ${blingPanel(bling.toGet(decks).map(({ key, n }) => ({ n, name: P.db.cardOf(key).name, line: `${bling.short(key)} · ${bling.where(key)}`, price: P.db.price(key), attrs: `data-act="pkOpenDeckCard" data-k="${esc(key)}"` })), { esc, money, plural })}`;
   }
 
   // ---------------------------------------------------------- backup page
@@ -692,7 +701,7 @@ export function install(x) {
     pkOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     pkOpenDeckCard: (el) => { const k = el.dataset.k, c = P.db.cardOf(k); if (!c) return; S.modal = { kind: "pkDetail", c: c.i, key: k, deckKey: S.view?.type === "deck" ? k : null, binderId: target()?.id }; renderModal(); },
     pkShopDeck: (el) => { const id = Number(el.dataset.id); P.shop.has(id) ? P.shop.delete(id) : P.shop.add(id); render(); },
-    pkCopyWants: () => copy(shopNeeds(P.user.decks.filter((d) => P.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons."),
+    pkCopyWants: () => copy(shopNeeds(P.user.decks.filter((d) => P.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Wants list copied. The steps are under the buttons."),
     pkDeckAdd: () => { S.modal = { kind: "pkPick", q: "", deckId: S.view.id, legal: true }; renderModal(); $("#pkPickQ")?.focus(); },
     pkPickKind: (el) => { S.modal.ck = el.dataset.k || ""; renderModal(); },
     pkPickType: (el) => { toggle(S.modal.types || (S.modal.types = []), el.dataset.k); renderModal(); },
@@ -724,7 +733,7 @@ export function install(x) {
       const d = P.user.decks.find((y) => y.id === S.modal.deckId);
       copy(deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
-    pkDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "pkDeckFormat", 'data-from="menu"'], ["Copy deck list (Pokémon TCG Live)", "pkDeckCopy"], ["Download ›", "pkDeckDlMenu"], ["Add missing cards to collection", "addMissing"], ["Save for offline", "pkDeckOffline"], ["Rename", "pkDeckRename"], ["Delete deck", "pkDeckDelete"]]),
+    pkDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "pkDeckFormat", 'data-from="menu"'], ["Copy deck list (Pokémon TCG Live)", "pkDeckCopy"], ["Download ›", "pkDeckDlMenu"], ["Bling up", "blingOpen"], ["Add cards to collection", "addMissing"], ["Save for offline", "pkDeckOffline"], ["Rename", "pkDeckRename"], ["Delete deck", "pkDeckDelete"]]),
     pkDeckCopy: () => { closeMenu(); copy(deckText(deck(), P.db), "Deck list copied. Pokémon TCG Live and Limitless can import it."); },
     pkDeckOffline: () => { closeMenu(); const d = deck(); offline.open(pkSpec(`pokemon:deck:${d.id}`, d.name, Object.keys(d.cards))); },
     pkDeckRename: () => { closeMenu(); S.modal = { kind: "prompt", title: "Rename deck", value: deck().name, then: "pkRenameDeck" }; renderModal(); },
@@ -845,5 +854,5 @@ export function install(x) {
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
   const resetFilters = () => { P.cards = newCards(); P.dq = null; };
   const clearCards = () => { P.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => P.cards, grading, adding, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => P.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

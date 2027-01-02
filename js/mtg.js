@@ -4,6 +4,8 @@ import { listByPrice, priceOrder, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
 import { ICON } from "./icons.js";
+import { blingPanel, bothTotals, cardLinks, priceCell, shopPanel } from "./shop.js";
+import { blingSide, PARTS } from "./bling.js";
 import { pictureGame } from "./scan-game.js";
 import { deckHead, tiles } from "./style-a.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
@@ -170,11 +172,16 @@ export function install(x) {
   function pricesFor(f) {
     if (M.db.verPrices) return true;
     if (!priceOrder(f, S.prefs.priceSrc)) { pricesFailed = false; return true; }
+    return allPrices();
+  }
+  /** The list itself: true once it's here, "failed" when it couldn't load. */
+  function allPrices() {
+    if (M.db.verPrices) return true;
     if (pricesFailed) return "failed";
     if (!pricesAsked) {
       pricesAsked = true;
       fetchJson("mtg/version-prices.json").then((p) => { M.db.setVerPrices(p); }, () => { pricesFailed = true; })
-        .finally(() => { pricesAsked = false; x.rerenderKeepFocus(); });
+        .finally(() => { pricesAsked = false; if (S.modal?.kind === "bling") renderModal(); else x.rerenderKeepFocus(); });
     }
     return false;
   }
@@ -299,7 +306,7 @@ export function install(x) {
       <div class="row wrap mt10"><span class="muted">Add and remove in:</span>
         <select data-change="mDetailBinder" aria-label="Binder">${bs.map((b) => `<option value="${b.id}" ${b.id === tb?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("") || `<option>My collection (new)</option>`}</select></div>
       <div class="actions"><a class="btn sec" href="https://scryfall.com/search?q=${encodeURIComponent(`!"${c.name}"`)}&unique=prints" target="_blank" rel="noopener noreferrer">Scryfall</a>
-        <a class="btn sec" href="https://www.cardmarket.com/en/Magic/Products/Search?searchString=${encodeURIComponent(c.name.split(" // ")[0])}" target="_blank" rel="noopener noreferrer">Cardmarket</a>
+        ${cardLinks("mtg", c.name.split(" // ")[0])}
         <button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
@@ -456,13 +463,13 @@ export function install(x) {
       ${tiles([{ label: "Cards", value: `${size}/${six ? "60+" : 100}`, cls: (six ? size >= 60 : size === 100) ? "" : "warn" },
         miss ? { label: "Missing ›", value: String(miss), cls: "bad", act: "mShowMissing" } : { label: "Owned", value: String(size - miss), cls: "ok" },
         { label: "Value", value: totalText(tEur, tUsd, "~"), wide: true }])}
-      <div class="row wrap mt6">${six ? `<span class="muted">Sideboard ${sideRows.reduce((a, x) => a + x.n, 0)}/15</span>` : ""}<span class="grow"></span><button class="btn sec" data-act="mAddDeckOpen">+ Add to collection</button></div>
+      <div class="row wrap mt6">${six ? `<span class="muted">Sideboard ${sideRows.reduce((a, x) => a + x.n, 0)}/15</span>` : ""}<span class="grow"></span><button class="btn sec" data-act="addMissing">+ Add to collection</button></div>
       ${issues.length ? `<div class="issues">${issues.slice(0, 25).map((i) => "⚠ " + esc(i)).join("<br>")}${issues.length > 25 ? `<br>…and ${issues.length - 25} more` : ""}</div>` : `<p class="ok">✓ Follows the ${esc(FN)} rules.</p>`}
       <p class="stat">${DECK_GROUPS.filter((g) => types[g]).map((g) => `${g === "Sorcery" ? "Sorceries" : g + "s"} ${types[g]}`).join(" · ") || "No cards yet"}</p>
       <div class="muted">Mana curve (non-land cards)</div>
       <div class="curve">${curve.map((n, i) => `<div>${n || ""}<div class="bar" data-h="${Math.round((n / max) * 80)}"></div>${i === 7 ? "7+" : i}</div>`).join("")}</div>
       <div class="row wrap mseg"><div class="seg"><button class="${S.prefs.mVisual ? "" : "on"}" data-act="mDeckVisual" data-v="0">List</button><button class="${S.prefs.mVisual ? "on" : ""}" data-act="mDeckVisual" data-v="1">Visual</button></div>
-        ${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
+        ${ICON.bling}${priceSwitch()}<span class="grow"></span><button class="txt" data-act="mDeckAdd">+ Add cards</button></div>
       ${S.prefs.mVisual ? groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>
         <div class="spoiler">${r.map(({ k, n, c }) => { const m = missOf.get(c.i) || 0; return `<div data-act="mOpenDeckCard" data-k="${esc(k)}"><div class="rel">${deckFan(k, c, n)}${n > 1 ? `<span class="mqty">x${n}</span>` : ""}${slotBadge(k)}</div>${m ? `<div class="bad stat">missing ${m}</div>` : ""}</div>`; }).join("")}</div>`).join("") || `<p class="muted">No cards yet.</p>` :
       groups.map(([g, r]) => `<h3>${g === "Sorcery" ? "Sorceries" : g === "Other" ? "Other" : g + "s"} (${r.reduce((a, x) => a + x.n, 0)})</h3>${r.map((x) => row(x, false)).join("")}`).join("") || `<p class="muted">No cards yet. Use + Add cards, or import a list from the Decks tab.</p>`}
@@ -561,24 +568,36 @@ export function install(x) {
     }
     return out;
   }
-  function modalAddDeck(m) {
-    const d = M.user.decks.find((x) => x.id === m.deckId);
-    const n = addDeckList(d, m.only).reduce((a, [, x]) => a + x, 0);
-    return `<h2>Add ${esc(d.name)} to your collection</h2>
-      <p class="muted">Adds the cards in the versions and finishes the deck uses. Your current data is kept as an earlier version first.</p>
-      <div class="seg"><button class="${m.only === "missing" ? "on" : ""}" data-act="mAddDeckOnly" data-v="missing">Only missing cards</button><button class="${m.only === "all" ? "on" : ""}" data-act="mAddDeckOnly" data-v="all">All cards</button></div>
-      <p class="mt8"><b>${plural(n, "card")}</b> will be added${m.only === "missing" ? " (cards you already own in any version are skipped)" : ""}.</p>
-      <label class="muted">Add to</label>
-      <select data-change="mAddDeckBinder"><option value="new" ${m.binderId === "new" ? "selected" : ""}>A new binder "${esc(d.name)}"</option>${M.user.binders.map((b) => `<option value="${b.id}" ${String(b.id) === String(m.binderId) ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
-      <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="mAddDeckGo" ${n ? "" : "disabled"}>Add ${plural(n, "card")}</button></div>`;
+  /** A deck's cards for "+ Add to collection": what you don't own yet, or every card in the versions the deck uses. */
+  const missing = (id, all) => {
+    const d = M.user.decks.find((y) => y.id === id), by = new Map();
+    for (const [k, n] of addDeckList(d, all ? "all" : "missing")) by.set(k, (by.get(k) || 0) + n);
+    return { user: M.user, target, name: d.name, need: [...by].map(([key, n]) => { const p = parseSlot(key); return { key, n, name: M.db.cardOf(key)?.name || key, line: `${p.set.toUpperCase()} ${p.num}${p.finish === "n" ? "" : " " + FINISH_NAMES[p.finish]}` }; }) };
+  };
+  async function addMissing(id, bid, all) {
+    const w = missing(id, all), made = bid === "new" && { id: newId(), name: w.name, trade: false, sort: "COLOR", slots: [] }, own = made || ensureBinder();
+    let user = made ? { ...M.user, binders: [...M.user.binders, made] } : M.user;
+    const b = made || user.binders.find((y) => y.id === bid) || own;
+    for (const y of w.need) user = addToBinder(user, b.id, y.key, y.n, M.db);
+    await commit(user, "add deck to collection");
+    return b;
   }
+  /** "Bling up" and the Shop's "Bling to get" (js/bling.js). The looks of versions whose set isn't loaded come with the price list. */
+  const bling = blingSide({
+    game: "mtg", db: () => M.db, own: () => ownedMap(M.user), pic: (k) => { need([k]); return slotImg(k); }, ready: () => allPrices(),
+    parts: (d) => (isSixty(d) ? PARTS.mtg : { ...PARTS.mtg, maps: ["cards"] }),
+    versions: (c) => M.db.versionsOf(c), about: (k) => ({ version: M.db.lookOf(k), finish: parseSlot(k).finish }),
+    short: (k) => { const f = parseSlot(k).finish, v = M.db.lookOf(k); return [v || (f === "n" ? "Regular" : ""), f === "n" ? "" : FINISH_NAMES[f]].filter(Boolean).join(" · "); },
+    where: (k) => { const p = parseSlot(k); return `${M.db.set.get(p.set)?.name || p.set} ${p.num}`; },
+    save: (d) => commit({ ...M.user, decks: M.user.decks.map((y) => (y.id === d.id ? d : y)) }, "bling up"), deck: () => deck(),
+  });
 
   function modalMissing(m) {
     const d = M.user.decks.find((x) => x.id === m.deckId);
     const list = deckNeedsMtg(d, M.db, ownedByCard(M.user, M.db)).filter((x) => x.missing).sort((a, b) => a.c.name.localeCompare(b.c.name));
     return `<h2>Missing cards (${list.reduce((a, x) => a + x.missing, 0)})</h2><p class="muted">Any printing or finish you own counts.</p>
       ${list.map((x) => `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="mOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}</span></div>`).join("")}
-      <div class="actions"><button class="btn sec" data-act="mCopyMissing">Copy as list</button><button class="btn sec" data-act="mAddDeckOpen">Add missing to a binder</button><button class="btn" data-act="closeModal">Close</button></div>`;
+      <div class="actions"><button class="btn sec" data-act="mCopyMissing">Copy as list</button><button class="btn sec" data-act="addMissing">Add missing to a binder</button><button class="btn" data-act="closeModal">Close</button></div>`;
   }
 
 
@@ -589,16 +608,11 @@ export function install(x) {
     const decks = M.user.decks.filter((d) => M.shop.has(d.id));
     const needs = shopNeeds(decks, M.db, ownedByCard(M.user, M.db));
     need(needs.map((x) => x.key));
-    const price = (x) => M.db.price(x.key);
-    const tEur = needs.reduce((a, x) => a + (price(x)[0] || 0) * x.missing, 0), tUsd = needs.reduce((a, x) => a + (price(x)[1] || 0) * x.missing, 0);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing or finish you own counts.</p>
       ${M.user.decks.length ? `<div class="chips">${M.user.decks.map((d) => `<button class="chip ${M.shop.has(d.id) ? "on" : ""}" data-act="mShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      <div class="panel"><b>${plural(needs.reduce((a, x) => a + x.missing, 0), "card")} · ~${money(tEur, "EUR")} · ${money(tUsd, "USD")}</b>
-        <div class="small">Prices of the printing each deck uses (Scryfall: Cardmarket and TCGplayer). Shipping not included.</div>
-        <div class="row mt10"><button class="btn grow" data-act="mCopyWants" ${needs.length ? "" : "disabled"}>Copy wants list</button>
-        <a class="btn sec grow" href="https://www.cardmarket.com/en/Magic/Wants" target="_blank" rel="noopener noreferrer">Open Cardmarket</a></div><ol class="small cmsteps"><li>In Cardmarket, type a short list name (like the deck name) and tap Add list.</li><li>Open the new list.</li><li>Tap Add Deck List and paste.</li></ol></div>
-      ${needs.map((x) => { const [e, u] = price(x); return `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="mOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}<br><span class="set">own ${x.owned} of ${x.n}</span></span>
-        <span class="p"><b>${money(e, "EUR")}</b><div class="small">${money(u, "USD")}</div></span></div>`; }).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}`;
+      ${shopPanel("mtg", { count: plural(needs.reduce((a, y) => a + y.missing, 0), "card"), total: bothTotals(needs.map((y) => ({ n: y.missing, price: M.db.price(y.key) })), money), prices: "Prices of the printing each deck uses (Cardmarket € and TCGplayer $).", copy: "mCopyWants", none: !needs.length })}
+      ${needs.map((x) => `<div class="drow"><b class="bad">${x.missing}x</b><span class="nm" data-act="mOpenDeckCard" data-k="${esc(x.key)}">${esc(x.c.name)}<br><span class="set">own ${x.owned} of ${x.n}</span></span>${priceCell(M.db.price(x.key), money)}</div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}
+      ${blingPanel(bling.toGet(decks).map(({ key, n }) => ({ n, name: M.db.cardOf(key).name, line: `${bling.short(key)} · ${bling.where(key)}`, price: M.db.price(key), attrs: `data-act="mOpenDeckCard" data-k="${esc(key)}"` })), { esc, money, plural })}`;
   }
 
   // ---------------------------------------------------------- quick add
@@ -698,7 +712,6 @@ export function install(x) {
     mPick: modalPick,
     mDeckImport: modalDeckImport,
     mMissing: modalMissing,
-    mAddDeck: modalAddDeck,
     mImport: (m) => importModal(m, "Magic", "mImportFile", "mImportPaste", "mImportTarget", "mImportGo", M.user.binders,
       "CSV (ManaBox, Deckbox, Moxfield and similar: Name, Set code, Collector number, Quantity, Foil), JSON (a list of name, set, collector_number, quantity, foil), The Collector's own .txt, .csv and .json downloads, or a text list like \"1 Sol Ring\" or \"1 Sol Ring (C21) 263 *F*\"."),
     mDetail: modalDetail,
@@ -840,23 +853,9 @@ export function install(x) {
     mShopDeck: (el) => { const id = Number(el.dataset.id); M.shop.has(id) ? M.shop.delete(id) : M.shop.add(id); render(); },
     mCopyWants: () => {
       const needs = shopNeeds(M.user.decks.filter((d) => M.shop.has(d.id)), M.db, ownedByCard(M.user, M.db));
-      copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. The Cardmarket steps are under the buttons.");
+      copy(needs.map((x) => `${x.missing} ${x.c.name.split(" // ")[0]}`).join("\n"), "Wants list copied. The steps are under the buttons.");
     },
     mDeckVisual: (el) => { S.prefs.mVisual = el.dataset.v === "1"; store.setPref("mVisual", S.prefs.mVisual); render(); },
-    mAddDeckOpen: () => { closeMenu(); S.modal = { kind: "mAddDeck", deckId: S.modal?.deckId ?? S.view.id, only: "missing", binderId: target()?.id ?? "new" }; renderModal(); },
-    mAddDeckOnly: (el) => { S.modal.only = el.dataset.v; renderModal(); },
-    mAddDeckGo: async () => {
-      const m = S.modal, d = M.user.decks.find((x) => x.id === m.deckId), list = addDeckList(d, m.only);
-      let user = M.user, bid = Number(m.binderId);
-      if (m.binderId === "new" || !user.binders.some((b) => b.id === bid)) {
-        const b = { id: newId(), name: d.name, trade: false, sort: "COLOR", slots: [] };
-        user = { ...user, binders: [...user.binders, b] }; bid = b.id;
-      }
-      for (const [id, n] of list) user = addToBinder(user, bid, id, n, M.db);
-      closeModal();
-      await commit(user, "add deck to collection");
-      toast(`Added ${plural(list.reduce((a, [, n]) => a + n, 0), "card")}`);
-    },
     mShowMissing: () => { S.modal = { kind: "mMissing", deckId: S.view.id }; renderModal(); },
     mCopyMissing: () => {
       const d = M.user.decks.find((x) => x.id === S.modal.deckId);
@@ -865,7 +864,7 @@ export function install(x) {
     },
     mDeckOffline: () => { closeMenu(); const d = deck(); offline.open(mtgSpec(`mtg:deck:${d.id}`, d.name, [...d.commanders, ...Object.keys(d.cards), ...Object.keys(d.side || {})])); },
     mBinderOffline: () => { closeMenu(); const b = binder(); offline.open(mtgSpec(`mtg:binder:${b.id}`, b.name, b.slots.map((s) => s.id))); },
-    mDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "mDeckFormat", 'data-from="menu"'], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download ›", "mDeckDlMenu"], ["Add missing cards to collection", "mAddDeckOpen"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
+    mDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "mDeckFormat", 'data-from="menu"'], ["Copy deck list (Moxfield, Archidekt)", "mDeckCopy"], ["Download ›", "mDeckDlMenu"], ["Bling up", "blingOpen"], ["Add cards to collection", "addMissing"], ["Save for offline", "mDeckOffline"], ["Rename", "mDeckRename"], ["Delete deck", "mDeckDelete"]]),
     mDeckCopy: () => { closeMenu(); copy(deckText(deck(), M.db), "Deck list copied"); },
     mDeckDownload: () => {
       closeMenu(); const d = deck();
@@ -1020,7 +1019,6 @@ export function install(x) {
     mqNum: (v) => { S.modal.num = v.trim().slice(0, 8); renderModal(); },
   };
   const changes = {
-    mAddDeckBinder: (v) => { S.modal.binderId = v; },
     mDeckFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
@@ -1088,5 +1086,5 @@ export function install(x) {
   }
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
   const clearCards = () => { M.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => M.cards, grading, adding, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { scan, resetFilters, clearCards, cards: () => M.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

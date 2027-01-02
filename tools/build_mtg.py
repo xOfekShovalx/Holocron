@@ -106,12 +106,21 @@ def default_score(c):
     )
 
 
+# one letter per look in version_label's words, for the price list (js/bling.js reads them back)
+LOOKS = {"Serialized": "Z", "Borderless": "B", "Showcase": "W", "Extended art": "E", "Full art": "F", "Retro frame": "R", "Textured": "T",
+         "Galaxy foil": "G", "Surge foil": "S", "Halo foil": "H", "Confetti foil": "C", "Rainbow foil": "N", "Promo": "P"}
+
+
+def look_codes(label):
+    return "".join(k for name, k in LOOKS.items() if name in label)
+
+
 def version_prices(per_set):
-    """{set: {number: [finishes, eur, usd, eur foil, usd foil, usd etched]}} for every printing, empty ends left off."""
+    """{set: {number: [finishes, eur, usd, eur foil, usd foil, usd etched, looks]}} for every printing, empty ends left off."""
     out = {}
     for code, rows in per_set.items():
         for r in rows:
-            row = [r[3], r[7], r[4], r[8], r[5], r[6]]
+            row = [r[3], r[7], r[4], r[8], r[5], r[6], look_codes(r[11] or "") or None]
             while row[-1] is None:
                 row.pop()
             out.setdefault(code, {})[r[0]] = row
