@@ -1,3 +1,4 @@
+import { wantsIn, wantsOut } from "./wants.js";
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
@@ -225,6 +226,7 @@ export function encodeFab(u) {
     format: "collector-fab", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, hero: d.hero, cards: d.cards, side: d.side || {} })),
+    ...wantsOut(u),
   });
 }
 export function decodeFab(text) {
@@ -241,6 +243,7 @@ export function decodeFab(text) {
       hero: typeof d.hero === "string" && d.hero.length < 40 ? d.hero : null,
       cards: board(d.cards), side: board(d.side),
     })),
+    ...wantsIn(o),
   };
 }
 export function checkFab(u, db) {

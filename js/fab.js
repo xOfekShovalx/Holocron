@@ -1,5 +1,6 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
+import { keepWants } from "./wants.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -97,7 +98,7 @@ export function install(x) {
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, F.db) })) });
   const target = () => F.user.binders.find((b) => b.id === S.prefs.ftarget) || F.user.binders.find((b) => !b.trade) || F.user.binders[0] || null;
   function ensureBinder() {
-    if (!F.user.binders.length) F.user = fresh();
+    if (!F.user.binders.length) F.user = { ...F.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -231,6 +232,7 @@ export function install(x) {
       <div class="dname"><h2 class="m0">${esc(c.name)}${c.pitch ? ` ${pitchIcon(c.pitch)}` : ""}</h2>
       <div class="muted">${esc(c.type)}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${esc(c.text.replace(/\{(\w)\}/g, (_, k) => ({ r: "(resource)", p: "(power)", d: "(defense)", i: "(intellect)", h: "(life)" }[k] || "")))}</p>` : ""}
+      ${x.wishRow(sel)}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="fPrintQ" placeholder="Search set, number, artist or version (e.g. cold foil)" value="${esc(m.pq || "")}" data-input="fPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="fPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -277,7 +279,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(F.user, "fWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${F.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("fOpenBinder", "", "fBinderDelete")}</div>
+    return `${x.startPanel(F.user, "fWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${F.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("fOpenBinder", "", "fBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="fNewBinderMenu">+ New binder</button>`;
   }
 
@@ -618,7 +620,7 @@ export function install(x) {
       await commit(addToBinder(F.user, bid, id, d, F.db));
       renderModal();
     },
-    fNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "fNewBinder"], ["Import collection (CSV, JSON, TXT)", "fImport"], ["Export whole collection ›", "fCollectionDlMenu"]]),
+    fNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "fNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "fImport"], ["Export whole collection ›", "fCollectionDlMenu"]]),
     fCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fNewBinderMenu"], ...downloadItems("fDl", 'data-w="all"', [["Spreadsheet with pitch and edition (.csv)", "fCollectionCsv"]])]),
     fBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fBinderMenu"], ...downloadItems("fDl", 'data-w="binder"', [["Spreadsheet with pitch and edition (.csv)", "fBinderCsv"]])]),
     fDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "fDeckMenu"], ...downloadItems("fDl", 'data-w="deck"', [["Fabrary list (.txt)", "fDeckDownload"]])]),
@@ -799,7 +801,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    fBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    fBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, F.user), "before import backup"); toast("Backup imported"); },
     fRestoreSnap: (el) => { const s = F.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Flesh and Blood binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "fRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -819,7 +821,7 @@ export function install(x) {
     },
     fDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...F.user, decks: F.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     fDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...F.user, binders: F.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    fRestoreGo: async (m) => { try { await commit(resortAll(decodeFab(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    fRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodeFab(m.snap.data)), F.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     fDecksQ: (v) => { F.dq.q = v; x.rerenderKeepFocus(); },
@@ -910,7 +912,13 @@ export function install(x) {
     const b = F.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => F.db.cardOf(id) === c, label: (id) => { const p = F.db.printing(id); if (!p) return id; const v = versionLabel(id); return `${F.db.set.get(p.set)?.name || p.set} ${p.id}${v ? " · " + v : ""}`; }, edit: editBinder };
   }
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "fab", user: () => F.user, save: commit, pic: slotImg, price: (id) => F.db.price(id), row: (id, n) => fabRow(id, n, ""), open: "fOpenSlot", tcg: "Flesh and Blood", sort: "CLASS",
+    about: (id) => { const p = F.db.printing(id); return { name: p ? nameOf(p.card) : id, line: p ? [F.db.set.get(p.set)?.name || p.set, p.id, versionLabel(id)].filter(Boolean).join(" · ") : "" }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, F.db), binder: () => target(),
+  };
   const resetFilters = () => { F.cards = newCards(); F.dq = null; };
   const clearCards = () => { F.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => F.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => F.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => F.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => F.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.fMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

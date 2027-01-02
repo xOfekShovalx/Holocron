@@ -1,3 +1,4 @@
+import { wantsIn, wantsOut } from "./wants.js";
 import { withCover } from "./covers.js";
 import { slotOut, slotIn } from "./graded.js";
 import { menusFit } from "./controls.js";
@@ -697,6 +698,7 @@ export function encodeUser(u) {
     version: 2,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: u.decks.map((d) => ({ id: d.id, name: d.name, ...twin(d), leader: d.leader || "", base: d.base || "", cards: countsJson(d.cards), side: countsJson(d.side), check: [...d.check], starter: d.starter })),
+    ...wantsOut(u),
   });
 }
 
@@ -712,7 +714,7 @@ export function decodeUser(text) {
     cards: toCounts(d.cards), side: toCounts(d.side), check: new Set((d.check || []).filter((x) => typeof x === "string")), starter: !!d.starter,
   }));
   if ((o.version || 1) < 2) decks = decks.reverse(); // version 1 kept decks oldest-first
-  return { binders, decks };
+  return { binders, decks, ...wantsIn(o) };
 }
 
 /** SWUDB / Karabast deck JSON. */

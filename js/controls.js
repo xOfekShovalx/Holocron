@@ -110,8 +110,8 @@ export function findCards(cards, q, { fits, num = () => false, limit = 60 }) {
 
 /** The "+ Add cards" dialog of a binder: search, then tap a card to open its page, where + next to a printing adds it.
  * rows: [{ act, attrs, name (HTML), line (text), own }]. */
-export function addCardsModal({ q, hint, rows, more = "", binder }) {
-  return `<h2>Add cards</h2><p class="muted">Tap a card, then + next to the version you have. It goes in ${escHtml(binder)}.</p>
+export function addCardsModal({ q, hint, rows, more = "", wish }) {
+  return `<h2>Add cards</h2><p class="muted">${wish ? "Tap a card, pick the version you want, then use its Wish list row." : "Tap a card, then + next to the version you have. It goes in this binder."}</p>
       <input type="search" id="addQ" placeholder="${escHtml(hint)}" value="${escHtml(q || "")}" data-input="addQ" autocomplete="off">
       <div class="mt8">${rows.map((r) => `<div class="drow" data-act="addOpen" data-go="${r.act}" ${r.attrs}><span class="nm">${r.name} <span class="set">${escHtml(r.line)}</span></span>${r.own ? `<span class="ok small">own ${r.own}</span>` : ""}</div>`).join("") || `<p class="muted">No cards found.</p>`}</div>
       <div class="actions">${more}<button class="btn sec" data-act="closeModal">Done</button></div>`;

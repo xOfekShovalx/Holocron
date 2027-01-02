@@ -1,3 +1,4 @@
+import { wantsIn, wantsOut } from "./wants.js";
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
@@ -151,6 +152,7 @@ export function encodeCyberpunk(u) {
     format: "collector-cyberpunk", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, legends: d.legends, cards: d.cards, side: d.side })),
+    ...wantsOut(u),
   });
 }
 const counts = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, n]) => k.length < 100 && Number(n) > 0).slice(0, 400).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)]));
@@ -167,6 +169,7 @@ export function decodeCyberpunk(text) {
       id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: typeof d.format === "string" ? clip(d.format, 20) : "constructed",
       legends: (Array.isArray(d.legends) ? d.legends : []).filter(okKey).slice(0, 10), cards: counts(d.cards), side: counts(d.side),
     })),
+    ...wantsIn(o),
   };
 }
 export function checkCyberpunk(u, db) {

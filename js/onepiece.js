@@ -1,5 +1,6 @@
 // The Collector: the One Piece Card Game side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything One Piece-specific lives here and in onepiece-logic.js.
+import { keepWants, onePieceLine } from "./wants.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -18,7 +19,7 @@ import {
 } from "./onepiece-logic.js";
 import { ONEPIECE_STARTERS as LISTED } from "./onepiece-starters.js";
 import { byFormat, inFormatOrder } from "./starters.js";
-import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+import { moveSlot, parseCsv, toCsv, fileName, binderRows, deckRows, listFile, downloadItems, tcgTxt } from "./logic.js";
 
 /** The starting decks, format by format. */
 const ONEPIECE_STARTERS = inFormatOrder(LISTED, FORMATS);
@@ -100,7 +101,7 @@ export function install(x) {
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, O.db) })) });
   const target = () => O.user.binders.find((b) => b.id === S.prefs.otarget) || O.user.binders.find((b) => !b.trade) || O.user.binders[0] || null;
   function ensureBinder() {
-    if (!O.user.binders.length) O.user = fresh();
+    if (!O.user.binders.length) O.user = { ...O.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -228,6 +229,7 @@ export function install(x) {
       <div class="muted">${esc([c.number, c.rarity, c.type, c.subtypes.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${esc(c.text)}</p>` : ""}
       ${c.leader ? `<p class="small">A deck has one leader and 50 cards in its colours.</p>` : c.don ? "" : `<p class="small">Up to 4 copies of ${esc(c.number || "this card")} in a deck.</p>`}
+      ${x.wishRow(sel)}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="opPrintQ" placeholder="Search set or version" value="${esc(m.pq || "")}" data-input="opPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="opPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -273,7 +275,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(O.user, "opWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${O.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("opOpenBinder", "", "opBinderDelete")}</div>
+    return `${x.startPanel(O.user, "opWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${O.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("opOpenBinder", "", "opBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="opNewBinderMenu">+ New binder</button>`;
   }
 
@@ -479,7 +481,7 @@ export function install(x) {
     const decks = O.user.decks.filter((d) => O.shop.has(d.id)), needs = shopNeeds(decks);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any printing you own counts.</p>
       ${O.user.decks.length ? `<div class="chips">${O.user.decks.map((d) => `<button class="chip ${O.shop.has(d.id) ? "on" : ""}" data-act="opShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      ${shopPanel("onepiece", { count: plural(needs.reduce((a, y) => a + y.missing, 0), "card"), total: bothTotals(needs.map((y) => ({ n: y.missing, price: O.db.price(y.key) })), money), prices: "Prices of the printing each deck uses (Cardmarket € and TCGplayer $).", copy: "opCopyWants", none: !needs.length })}
+      ${shopPanel("onepiece", { count: plural(needs.reduce((a, y) => a + y.missing, 0), "card"), total: bothTotals(needs.map((y) => ({ n: y.missing, price: O.db.price(y.key) })), money), prices: "Prices of the printing each deck uses (Cardmarket € and TCGplayer $).", copy: "opCopyWants", copyTcg: "opCopyTcg", none: !needs.length })}
       ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="opOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(y.c.number)}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span>${priceCell(O.db.price(y.key), money)}</div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}
       ${blingPanel(bling.toGet(decks).map(({ key, n }) => ({ n, name: O.db.cardOf(key).name, line: `${bling.short(key)} · ${bling.where(key)}`, price: O.db.price(key), attrs: `data-act="opOpenDeckCard" data-k="${esc(key)}"` })), { esc, money, plural })}`;
   }
@@ -544,7 +546,7 @@ export function install(x) {
   function opRow(id, qty, section) {
     const p = O.db.printing(id); if (!p?.card) return null;
     const [e] = O.db.price(id);
-    return { qty, name: p.card.name, tcgName: p.tname || (p.version ? `${p.card.name} (${p.version})` : ""), set: setName(p), number: p.card.number, finish: p.version || "Regular", price: e, section };
+    return { qty, name: p.card.name, cm: onePieceLine(p.card), tcgName: p.tname || (p.version ? `${p.card.name} (${p.version})` : ""), set: setName(p), number: p.card.number, finish: p.version || "Regular", price: e, section };
   }
   /** One Piece cards as a CSV (Quantity, Card number, Name, Version, Rarity, Set, prices). */
   function opCsv(binders) {
@@ -582,7 +584,7 @@ export function install(x) {
       await commit(addToBinder(O.user, bid, id, d, O.db));
       renderModal();
     },
-    opNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "opNewBinder"], ["Import collection (CSV, JSON, TXT)", "opImport"], ["Export whole collection ›", "opCollectionDlMenu"]]),
+    opNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "opNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "opImport"], ["Export whole collection ›", "opCollectionDlMenu"]]),
     opCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "opNewBinderMenu"], ...downloadItems("opDl", 'data-w="all"', [["Spreadsheet with card numbers (.csv)", "opCollectionCsv"]])]),
     opBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "opBinderMenu"], ...downloadItems("opDl", 'data-w="binder"', [["Spreadsheet with card numbers (.csv)", "opBinderCsv"]])]),
     opDl: (el) => {
@@ -676,7 +678,8 @@ export function install(x) {
     opOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     opOpenDeckCard: (el) => { const k = el.dataset.k, c = O.db.cardOf(k); if (!c) return; S.modal = { kind: "opDetail", c: c.i, key: k, deckKey: k, binderId: target()?.id }; renderModal(); },
     opShopDeck: (el) => { const id = Number(el.dataset.id); O.shop.has(id) ? O.shop.delete(id) : O.shop.add(id); render(); },
-    opCopyWants: () => copy(shopNeeds(O.user.decks.filter((d) => O.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name} (${y.c.number})`).join("\n"), "Wants list copied. The steps are under the buttons."),
+    opCopyTcg: () => copy(tcgTxt("One Piece Card Game", shopNeeds(O.user.decks.filter((d) => O.shop.has(d.id))).map((y) => opRow(y.key, y.missing, ""))).trim(), "TCGplayer list copied. Paste it under Items."),
+    opCopyWants: () => copy(shopNeeds(O.user.decks.filter((d) => O.shop.has(d.id))).map((y) => `${y.missing} ${onePieceLine(y.c)}`).join("\n"), "Wants list copied. The steps are under the buttons."),
     opPickLeader: () => { S.modal = { kind: "opPick", mode: "leader", q: "", deckId: S.view.id }; renderModal(); },
     opDeckAdd: () => { S.modal = { kind: "opPick", mode: "card", q: "", deckId: S.view.id }; renderModal(); $("#opPickQ")?.focus(); },
     opPickCol: (el) => { toggle(S.modal.cols || (S.modal.cols = []), el.dataset.k); renderModal(); },
@@ -719,7 +722,7 @@ export function install(x) {
     opShowMissing: () => { S.modal = { kind: "opMissing", deckId: S.view.id }; renderModal(); },
     opCopyMissing: () => {
       const d = O.user.decks.find((y) => y.id === S.modal.deckId);
-      copy(deckNeeds(d, O.db, ownedByCard(O.user, O.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name} (${y.c.number})`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
+      copy(deckNeeds(d, O.db, ownedByCard(O.user, O.db)).filter((y) => y.missing).map((y) => `${y.missing} ${onePieceLine(y.c)}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
     opDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "opDeckFormat", 'data-from="menu"'], ["Copy deck list (4xOP01-016)", "opDeckCopy"], ["Download ›", "opDeckDlMenu"], ["Bling up", "blingOpen"], ["Add cards to collection", "addMissing"], ["Save for offline", "opDeckOffline"], ["Rename", "opDeckRename"], ["Delete deck", "opDeckDelete"]]),
     opDeckCopy: () => { closeMenu(); copy(deckText(deck(), O.db), "Deck list copied"); },
@@ -755,7 +758,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    opBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    opBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, O.user), "before import backup"); toast("Backup imported"); },
     opRestoreSnap: (el) => { const s = O.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your One Piece binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "opRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -775,7 +778,7 @@ export function install(x) {
     },
     opDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...O.user, decks: O.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     opDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...O.user, binders: O.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    opRestoreGo: async (m) => { try { await commit(resortAll(decodeOnePiece(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    opRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodeOnePiece(m.snap.data)), O.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     opDecksQ: (v) => { O.dq.q = v; x.rerenderKeepFocus(); },
@@ -853,7 +856,13 @@ export function install(x) {
     const b = O.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => O.db.cardOf(id) === c, label: (id) => { const p = O.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "onepiece", user: () => O.user, save: commit, pic: slotImg, price: (id) => O.db.price(id), row: (id, n) => opRow(id, n, ""), open: "opOpenSlot", tcg: "One Piece Card Game", sort: "COLOUR",
+    about: (id) => { const p = O.db.printing(id); return { name: p?.card.name || id, line: p ? label(p) : "" }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, O.db), binder: () => target(),
+  };
   const resetFilters = () => { O.cards = newCards(); O.dq = null; };
   const clearCards = () => { O.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => O.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => O.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => O.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => O.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.opMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

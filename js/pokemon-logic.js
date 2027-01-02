@@ -1,3 +1,4 @@
+import { wantsIn, wantsOut } from "./wants.js";
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
@@ -207,6 +208,7 @@ export function encodePokemon(u) {
     format: "collector-pokemon", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: d.format, cards: d.cards })),
+    ...wantsOut(u),
   });
 }
 export function decodePokemon(text) {
@@ -222,6 +224,7 @@ export function decodePokemon(text) {
       id: Number(d.id) || i + 1, name: clip(d.name, 60) || "Deck", format: typeof d.format === "string" ? clip(d.format, 20) : "standard",
       cards: Object.fromEntries(Object.entries(d.cards && typeof d.cards === "object" ? d.cards : {}).filter(([k, n]) => k.length < 100 && Number(n) > 0).slice(0, 400).map(([k, n]) => [k, Math.min(99, parseInt(n, 10) || 1)])),
     })),
+    ...wantsIn(o),
   };
 }
 export function checkPokemon(u, db) {

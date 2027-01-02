@@ -7,6 +7,8 @@ import * as store from "./store.js";
 import { ICON } from "./icons.js";
 import { coverClass, coverOf, coverPicker } from "./covers.js";
 import { redraw, steady, patchHome, swap } from "./redraw.js";
+import { installWish } from "./wish.js";
+import { keepWants } from "./wants.js";
 import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
@@ -299,12 +301,14 @@ function render() {
     main.dataset.key = k; applySizes(main); renderModal(); renderMenu();
     return;
   }
+  const wishPage = S.view?.type === "wish" && (!other || $("#nav").hidden === false) ? WISH.view() : null; // every game
+  if (S.view?.type === "wish" && !wishPage) S.view = null; // deleted, here or on another device
   const key = other ? g + ":" + other.key() : S.needsSetup ? "welcome" : S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab;
   // Style A: a big page title on the main tabs (the Shop has its own heading)
   // (Binders tabs and the other games' Decks tabs have their own heading, styled the same way in app.css)
   const ptitle = !S.view && (other || !S.needsSetup) && (S.tab === "cards" || (S.tab === "decks" && !other))
     ? `<div class="row ptrow"><h1 class="ptitle grow">${PAGE_TITLES[S.tab]}</h1>${S.tab === "cards" && scanGame() ? SCAN_BTN : ""}</div>` : "";
-  redraw(main, ptitle + (other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]()), main.dataset.key === key);
+  redraw(main, ptitle + (wishPage ?? (other ? other.main() : S.needsSetup ? viewWelcome() : S.view ? VIEWS[S.view.type]() : TABS[S.tab]())), main.dataset.key === key);
   if (main.dataset.key === key) main.scrollTop = scroll; else { main.scrollTop = 0; showBar(true); main.classList.remove("pagein"); void main.offsetWidth; main.classList.add("pagein"); }
   main.dataset.key = key;
   applySizes(main);
@@ -657,6 +661,7 @@ function modalDetail(m) {
     ${c.backImage ? `<div class="row"><span class="muted grow">Showing the ${sideName[back ? 1 : 0]}</span><button class="btn sec" data-act="flipCard">↻ Flip to ${sideName[back ? 0 : 1]}</button></div>` : ""}
     <div class="prices"><div><span>Cardmarket</span><b>${S.db.eur(c) != null && !S.db.eurExact(c) ? "≈" : ""}${money(S.db.eur(c), "EUR")}</b></div>
       <div><span>TCGplayer</span><b>${money(c.foil ? c.usdFoil ?? c.usd : c.usd ?? c.usdFoil, "USD")}</b></div></div>
+    ${WISH.row(c.id)}
     <div class="row">${dots(c.aspects)}<span>${esc(stats)}</span></div>
     ${c.traits.length ? `<p class="warn my6">${esc(c.traits.join(", "))}</p>` : ""}
     ${back ? (c.backText ? `<p>${esc(c.backText)}</p>` : "") : c.text ? `<p>${esc(c.text)}</p>` : ""}
@@ -750,7 +755,7 @@ function swuBinderList(act = "openBinder", attrs = "", del = "") {
   }).join("") || `<p class="muted">No binders yet.</p>`;
 }
 function tabBinders() {
-  return `${startPanel(S.user, "swu")}${bindersHead()}${S.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${swuBinderList("openBinder", "", "binderDelete")}</div>
+  return `${startPanel(S.user, "swu")}${bindersHead()}${S.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${swuBinderList("openBinder", "", "binderDelete")}</div>${WISH.section()}
   <button class="fab" data-act="newBinderMenu">+ New binder</button>`;
 }
 
@@ -1050,7 +1055,7 @@ const MODALS = {
     <div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn" data-act="promptOk">${esc(m.yes || "Save")}</button></div>`,
   addCards: (m) => {
     const a = side() ? side().adding() : swuAdding();
-    return addCardsModal({ q: m.q, hint: a.hint, rows: a.rows(m.q || ""), more: a.more, binder: "this binder" });
+    return addCardsModal({ q: m.q, hint: a.hint, rows: a.rows(m.q || ""), more: a.more, wish: S.view?.type === "wish" });
   },
   picker: (m) => {
     const q = (m.q || "").toLowerCase();
@@ -1432,7 +1437,7 @@ const A = {
   },
 
   // binders
-  newBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "newBinder"], ["Import collection (CSV, JSON, TXT)", "csvImport"], ["Export whole collection ›", "collectionDlMenu"]]),
+  newBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "newBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "csvImport"], ["Export whole collection ›", "collectionDlMenu"]]),
   collectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "newBinderMenu"], ...downloadItems("swuDl", 'data-w="all"', [["SWUDB collection (.csv)", "collectionCsv"]])]),
   binderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "binderMenu"], ...downloadItems("swuDl", 'data-w="binder"', [["SWUDB collection (.csv)", "binderCsv"]])]),
   deckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "deckMenu"], ...downloadItems("swuDl", 'data-w="deck"', [["SWUDB or Karabast deck (.json)", "deckDownload"]])]),
@@ -1588,7 +1593,7 @@ const A = {
     catch (e) { toast(e.message); }
   },
   cancelOpen: () => { S.view.opened = null; render(); },
-  backupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+  backupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, S.user), "before import backup"); toast("Backup imported"); },
   restoreSnap: (el) => { const s = S.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "restoreGo", snap: s }; renderModal(); },
 };
 
@@ -1630,7 +1635,7 @@ const CONFIRM = {
   syncOutGo: async () => { await SY.signOut(); render(); },
   deleteBinderGo: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...S.user, binders: S.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
   deleteDeckGo: async (m) => { if (S.view?.id === m.id) S.view = null; await commit({ ...S.user, decks: S.user.decks.filter((d) => d.id !== m.id) }, "delete deck"); },
-  restoreGo: async (m) => { try { const u = resortAll(decodeUser(m.snap.data)); await commit(u, "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+  restoreGo: async (m) => { try { const u = resortAll(decodeUser(m.snap.data)); await commit(keepWants(u, S.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
 };
 
 function changeDeckCount(id, side, delta) {
@@ -2030,7 +2035,7 @@ function startRowDrag(e, handle) {
   if (dragging) return;
   e.preventDefault();
   const item = handle.closest(".list-item"), list = item.parentElement, main = $("#main"), pid = e.pointerId;
-  const kind = item.classList.contains("binder-item") ? "binders" : "decks";
+  const kind = item.dataset.list || (item.classList.contains("binder-item") ? "binders" : "decks"); // "wants": the wish lists
   // the list of the game on screen, and how to save its new order (asked for again at the end: a sync may have come in)
   const ctx = () => side()?.listDragCtx?.(kind) || { rows: S.user[kind], save: (rows) => commit({ ...S.user, [kind]: rows }, null, false) };
   const els = [...list.children], from = els.indexOf(item);
@@ -2216,43 +2221,54 @@ const SWU_SCAN = {
 };
 /** The open game's scanner, or null. */
 const scanGame = () => (S.game === "swu" ? S.db && SWU_SCAN : side()?.scan?.()) || null;
+/** Star Wars, as the wish lists read a game (js/wish.js); the other games give the same from their own module. */
+const SWU_WISH = {
+  id: "swu", user: () => S.user, save: commit, pic: (id) => cardImg(S.db.byId.get(id), { effects: false }), price: (id) => { const c = S.db.byId.get(id); return c ? [S.db.eur(c), swuUsd(c)] : [null, null]; },
+  row: (id, n) => swuRow(id, n, ""), open: "openCard", tcg: "Star Wars: Unlimited", sort: "SET",
+  about: (id) => { const c = S.db.byId.get(id); return { name: c?.name || id, line: c ? [c.subtitle, `${c.set} ${c.number}`, c.variant === "Normal" ? "" : c.variant].filter(Boolean).join(" · ") : "" }; },
+  add: (user, bid, id, n) => addToBinder(bid, id, n, user), binder: targetBinder,
+};
+const WISH = installWish({ S, esc, money, plural, toast, render: () => render(), renderModal: () => renderModal(), closeModal: () => closeModal(), openMenu, closeMenu, copy, newId, store, totalText, priceTag, back: ICON_BACK,
+  game: () => (S.game === "swu" ? SWU_WISH : side()?.wish) });
+Object.assign(MODALS, WISH.modals); Object.assign(A, WISH.actions); Object.assign(PROMPT, WISH.prompts); Object.assign(CONFIRM, WISH.confirms); Object.assign(CHANGE, WISH.changes);
+
 const SC = installScanner({ S, esc, toast, renderModal, fetchJson, plural, changed: () => BACK?.changed(), game: scanGame, prefs: { get: (k) => store.getPref(k), set: (k, v) => store.setPref(k, v) } });
 Object.assign(MODALS, SC.modals); Object.assign(A, SC.actions); Object.assign(A, GRADE_ACTIONS, TREE_ACTIONS, START_ACTIONS, LITE_ACTIONS, RETRY_ACTIONS, LINK_ACTIONS);
 
-const M = installMtg({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), scanDraw: () => SC.redraw(), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const M = installMtg({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), scanDraw: () => SC.redraw(), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, priceSwitch, priceTag, priceBadge, totalText, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, syncChanged: (g) => SY.changed(g), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, M.modals); Object.assign(A, M.actions); Object.assign(PROMPT, M.prompts); Object.assign(CONFIRM, M.confirms);
 Object.assign(INPUT, M.inputs); Object.assign(CHANGE, M.changes);
 
 // ------------------------------------------------------------ Flesh and Blood side
 
-const FB = installFab({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const FB = installFab({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, FB.modals); Object.assign(A, FB.actions); Object.assign(PROMPT, FB.prompts); Object.assign(CONFIRM, FB.confirms);
 Object.assign(INPUT, FB.inputs); Object.assign(CHANGE, FB.changes);
 
 // ------------------------------------------------------------ Sorcery side
 
-const SO = installSorcery({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const SO = installSorcery({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, SO.modals); Object.assign(A, SO.actions); Object.assign(PROMPT, SO.prompts); Object.assign(CONFIRM, SO.confirms);
 Object.assign(INPUT, SO.inputs); Object.assign(CHANGE, SO.changes);
 
 // ------------------------------------------------------------ One Piece side
 
-const OP = installOnePiece({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const OP = installOnePiece({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, OP.modals); Object.assign(A, OP.actions); Object.assign(PROMPT, OP.prompts); Object.assign(CONFIRM, OP.confirms);
 Object.assign(INPUT, OP.inputs); Object.assign(CHANGE, OP.changes);
 // ------------------------------------------------------------ Pokémon side
 
-const PK = installPokemon({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const PK = installPokemon({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, PK.modals); Object.assign(A, PK.actions); Object.assign(PROMPT, PK.prompts); Object.assign(CONFIRM, PK.confirms);
 Object.assign(INPUT, PK.inputs); Object.assign(CHANGE, PK.changes);
 // ------------------------------------------------------------ Cyberpunk side
 
-const CY = installCyberpunk({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const CY = installCyberpunk({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, CY.modals); Object.assign(A, CY.actions); Object.assign(PROMPT, CY.prompts); Object.assign(CONFIRM, CY.confirms);
 Object.assign(INPUT, CY.inputs); Object.assign(CHANGE, CY.changes);
 // ------------------------------------------------------------ Lorcana side
 
-const LO = installLorcana({ S, scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
+const LO = installLorcana({ S, wishRow: (k, f) => WISH.row(k, f), wishSection: () => WISH.section(), scanIcon: SCAN_ICON, scanned: (m) => SC.added(m), gradedPanel: () => gradedPanel(), startPanel: (u, kind) => startPanel(u, kind), startersLoading, picSrc, liteItem, signedIn: () => { try { return !!SY.st.session; } catch { return true; } }, syncChanged: (g) => SY.changed(g), importModal, nameImport, importName, linkBox, importTiles, pasteOpen, priceSwitch, priceBadge, recordValue, valueChart, dragTip, offline: OFF, showPage: (p) => showPage(p), $, esc, money, plural, newId, toast, render, renderModal, closeModal, openMenu, formatMenu, closeMenu, copy, download, store, fetchJson, rerenderKeepFocus });
 Object.assign(MODALS, LO.modals); Object.assign(A, LO.actions); Object.assign(PROMPT, LO.prompts); Object.assign(CONFIRM, LO.confirms);
 Object.assign(INPUT, LO.inputs); Object.assign(CHANGE, LO.changes);
 // ------------------------------------------------------------ start
@@ -2300,7 +2316,7 @@ async function start() {
     if (S.db) S.db.priceSrc = S.prefs.priceSrc;
     S.hist = { swu: (await store.getPref("hist:swu")) || {}, mtg: (await store.getPref("hist:mtg")) || {}, fab: (await store.getPref("hist:fab")) || {}, sorcery: (await store.getPref("hist:sorcery")) || {}, onepiece: (await store.getPref("hist:onepiece")) || {}, pokemon: (await store.getPref("hist:pokemon")) || {}, cyberpunk: (await store.getPref("hist:cyberpunk")) || {}, lorcana: (await store.getPref("hist:lorcana")) || {} };
     S.prefs.tipHidden = !!(await store.getPref("tipHidden")); S.prefs.dragTipHidden = !!(await store.getPref("dragTipHidden"));
-    S.prefs.target = (await store.getPref("target")) ?? null;
+    S.prefs.target = (await store.getPref("target")) ?? null; S.prefs.wishTo = (await store.getPref("wishTo")) ?? null;
     S.prefs.mset = (await store.getPref("mset")) || "";
     S.prefs.mVisual = !!(await store.getPref("mVisual"));
     S.prefs.fVisual = !!(await store.getPref("fVisual"));

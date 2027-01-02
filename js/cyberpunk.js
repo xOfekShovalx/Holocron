@@ -1,5 +1,6 @@
 // The Collector: the Cyberpunk TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Cyberpunk-specific lives here and in cyberpunk-logic.js.
+import { keepWants } from "./wants.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -94,7 +95,7 @@ export function install(x) {
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, C.db) })) });
   const target = () => C.user.binders.find((b) => b.id === S.prefs.cytarget) || C.user.binders.find((b) => !b.trade) || C.user.binders[0] || null;
   function ensureBinder() {
-    if (!C.user.binders.length) C.user = fresh();
+    if (!C.user.binders.length) C.user = { ...C.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -222,6 +223,7 @@ export function install(x) {
       <div class="muted">${esc([p?.number, RARITY_NAMES[c.rarity] || c.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${esc(c.text)}</p>` : ""}
       <p class="small">${c.legend ? "A deck has 3 Legends with different names." : "Up to 3 copies in a deck, whichever printing."}</p>
+      ${x.wishRow(sel)}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="cpPrintQ" placeholder="Search set or version" value="${esc(m.pq || "")}" data-input="cpPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="cpPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -267,7 +269,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(C.user, "cpWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${C.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("cpOpenBinder", "", "cpBinderDelete")}</div>
+    return `${x.startPanel(C.user, "cpWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${C.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("cpOpenBinder", "", "cpBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="cpNewBinderMenu">+ New binder</button>`;
   }
 
@@ -573,7 +575,7 @@ export function install(x) {
       await commit(addToBinder(C.user, bid, id, d, C.db));
       renderModal();
     },
-    cpNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "cpNewBinder"], ["Import collection (CSV, JSON, TXT)", "cpImport"], ["Export whole collection ›", "cpCollectionDlMenu"]]),
+    cpNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "cpNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "cpImport"], ["Export whole collection ›", "cpCollectionDlMenu"]]),
     cpCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "cpNewBinderMenu"], ...downloadItems("cpDl", 'data-w="all"', [["Spreadsheet with card numbers (.csv)", "cpCollectionCsv"]])]),
     cpBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "cpBinderMenu"], ...downloadItems("cpDl", 'data-w="binder"', [["Spreadsheet with card numbers (.csv)", "cpBinderCsv"]])]),
     cpDl: (el) => {
@@ -757,7 +759,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    cpBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    cpBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, C.user), "before import backup"); toast("Backup imported"); },
     cpRestoreSnap: (el) => { const s = C.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Cyberpunk binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "cpRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -775,7 +777,7 @@ export function install(x) {
     },
     cpDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...C.user, decks: C.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     cpDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...C.user, binders: C.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    cpRestoreGo: async (m) => { try { await commit(resortAll(decodeCyberpunk(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    cpRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodeCyberpunk(m.snap.data)), C.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     cpDecksQ: (v) => { C.dq.q = v; x.rerenderKeepFocus(); },
@@ -853,7 +855,13 @@ export function install(x) {
     const b = C.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => C.db.cardOf(id) === c, label: (id) => { const p = C.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "cyberpunk", user: () => C.user, save: commit, pic: slotImg, price: (id) => C.db.price(id), row: (id, n) => cpRow(id, n, ""), open: "cpOpenSlot", tcg: "Cyberpunk TCG", sort: "COLOUR",
+    about: (id) => { const p = C.db.printing(id); return { name: p?.card.name || id, line: p ? label(p) : "" }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, C.db), binder: () => target(),
+  };
   const resetFilters = () => { C.cards = newCards(); C.dq = null; };
   const clearCards = () => { C.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => C.cards, grading, adding, bling, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.cpMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => C.cards, grading, adding, bling, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.cpMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

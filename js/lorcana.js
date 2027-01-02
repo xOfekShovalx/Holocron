@@ -1,5 +1,6 @@
 // The Collector: the Disney Lorcana TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Lorcana-specific lives here and in lorcana-logic.js.
+import { keepWants } from "./wants.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -98,7 +99,7 @@ export function install(x) {
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, C.db) })) });
   const target = () => C.user.binders.find((b) => b.id === S.prefs.lctarget) || C.user.binders.find((b) => !b.trade) || C.user.binders[0] || null;
   function ensureBinder() {
-    if (!C.user.binders.length) C.user = fresh();
+    if (!C.user.binders.length) C.user = { ...C.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -227,6 +228,7 @@ export function install(x) {
       <div class="muted">${esc([p?.number, RARITY_NAMES[p?.rarity] || p?.rarity, c.type, c.tags.join(" / ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.text ? `<p class="otext">${symbols(esc(c.text))}</p>` : ""}
       <p class="small">${esc(copyRule(c))} ${esc(legalLine(c))}.</p>
+      ${x.wishRow(sel)}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="lcPrintQ" placeholder="Search set or version" value="${esc(m.pq || "")}" data-input="lcPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="lcPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -269,7 +271,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(C.user, "lcWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${C.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("lcOpenBinder", "", "lcBinderDelete")}</div>
+    return `${x.startPanel(C.user, "lcWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${C.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("lcOpenBinder", "", "lcBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="lcNewBinderMenu">+ New binder</button>`;
   }
 
@@ -567,7 +569,7 @@ export function install(x) {
       await commit(addToBinder(C.user, bid, id, d, C.db));
       renderModal();
     },
-    lcNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "lcNewBinder"], ["Import collection (CSV, JSON, TXT)", "lcImport"], ["Export whole collection ›", "lcCollectionDlMenu"]]),
+    lcNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "lcNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "lcImport"], ["Export whole collection ›", "lcCollectionDlMenu"]]),
     lcCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "lcNewBinderMenu"], ...downloadItems("lcDl", 'data-w="all"', [["Spreadsheet with card numbers (.csv)", "lcCollectionCsv"]])]),
     lcBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "lcBinderMenu"], ...downloadItems("lcDl", 'data-w="binder"', [["Spreadsheet with card numbers (.csv)", "lcBinderCsv"]])]),
     lcDl: (el) => {
@@ -724,7 +726,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    lcBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    lcBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, C.user), "before import backup"); toast("Backup imported"); },
     lcRestoreSnap: (el) => { const s = C.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Lorcana binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "lcRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -743,7 +745,7 @@ export function install(x) {
     },
     lcDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...C.user, decks: C.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     lcDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...C.user, binders: C.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    lcRestoreGo: async (m) => { try { await commit(resortAll(decodeLorcana(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    lcRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodeLorcana(m.snap.data)), C.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     lcDecksQ: (v) => { C.dq.q = v; x.rerenderKeepFocus(); },
@@ -821,7 +823,13 @@ export function install(x) {
     const b = C.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => C.db.cardOf(id) === c, label: (id) => { const p = C.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "lorcana", user: () => C.user, save: commit, pic: slotImg, price: (id) => C.db.price(id), row: (id, n) => lcRow(id, n, ""), open: "lcOpenSlot", tcg: "Disney Lorcana TCG", sort: "INK",
+    about: (id) => { const p = C.db.printing(id); return { name: p?.card.name || id, line: p ? label(p) : "" }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, C.db), binder: () => target(),
+  };
   const resetFilters = () => { C.cards = newCards(); };
   const clearCards = () => { C.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => C.cards, grading, adding, bling, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => C.cards, grading, adding, bling, missing, addMissing, priceChanged, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.lcMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

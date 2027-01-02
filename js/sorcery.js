@@ -1,5 +1,6 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
+import { keepWants } from "./wants.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -101,7 +102,7 @@ export function install(x) {
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, R.db) })) });
   const target = () => R.user.binders.find((b) => b.id === S.prefs.rtarget) || R.user.binders.find((b) => !b.trade) || R.user.binders[0] || null;
   function ensureBinder() {
-    if (!R.user.binders.length) R.user = fresh();
+    if (!R.user.binders.length) R.user = { ...R.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -236,6 +237,7 @@ export function install(x) {
       <div class="muted">${esc([c.rarity, c.type, c.subtypes.join(" ")].filter(Boolean).join(" · "))}${stats(c) ? " · " + esc(stats(c)) : ""}</div></div>
       ${c.rules ? `<p class="otext">${esc(c.rules)}</p>` : ""}
       ${c.avatar || c.site ? "" : `<p class="small">Up to ${copiesAllowed(c)} in a Constructed deck (${esc(c.rarity || "Ordinary")}); any number in Limited.</p>`}
+      ${x.wishRow(sel)}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="soPrintQ" placeholder="Search set, product, artist or foil" value="${esc(m.pq || "")}" data-input="soPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="soPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -283,7 +285,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${R.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("soOpenBinder", "", "soBinderDelete")}</div>
+    return `${x.startPanel(R.user, "soWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${R.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("soOpenBinder", "", "soBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="soNewBinderMenu">+ New binder</button>`;
   }
 
@@ -585,7 +587,7 @@ export function install(x) {
       await commit(addToBinder(R.user, bid, id, d, R.db));
       renderModal();
     },
-    soNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "soNewBinder"], ["Import collection (CSV, JSON, TXT)", "soImport"], ["Export whole collection ›", "soCollectionDlMenu"]]),
+    soNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "soNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "soImport"], ["Export whole collection ›", "soCollectionDlMenu"]]),
     soCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soNewBinderMenu"], ...downloadItems("soDl", 'data-w="all"', [["Spreadsheet with product (.csv)", "soCollectionCsv"]])]),
     soBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soBinderMenu"], ...downloadItems("soDl", 'data-w="binder"', [["Spreadsheet with product (.csv)", "soBinderCsv"]])]),
     soDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "soDeckMenu"], ...downloadItems("soDl", 'data-w="deck"', [["Curiosa list (.txt)", "soDeckDownload"]])]),
@@ -759,7 +761,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    soBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    soBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, R.user), "before import backup"); toast("Backup imported"); },
     soRestoreSnap: (el) => { const s = R.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Sorcery binders go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "soRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -779,7 +781,7 @@ export function install(x) {
     },
     soDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, decks: R.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     soDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...R.user, binders: R.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    soRestoreGo: async (m) => { try { await commit(resortAll(decodeSorcery(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    soRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodeSorcery(m.snap.data)), R.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     soDecksQ: (v) => { R.dq.q = v; x.rerenderKeepFocus(); },
@@ -859,7 +861,13 @@ export function install(x) {
     const b = R.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => R.db.cardOf(id) === c, label: (id) => { const p = R.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "sorcery", user: () => R.user, save: commit, pic: slotImg, price: (id) => R.db.price(id), row: (id, n) => soRow(id, n, ""), open: "soOpenSlot", tcg: "Sorcery: Contested Realm", sort: "ELEMENT",
+    about: (id) => { const p = R.db.printing(id); return { name: p?.card.name || id, line: p ? label(p) : "" }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, R.db), binder: () => target(),
+  };
   const resetFilters = () => { R.cards = newCards(); R.dq = null; };
   const clearCards = () => { R.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => R.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => R.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => R.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => R.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.soMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

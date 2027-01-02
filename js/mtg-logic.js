@@ -1,3 +1,4 @@
+import { wantsIn, wantsOut } from "./wants.js";
 import { withCover } from "./covers.js";
 import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
@@ -261,6 +262,7 @@ export function encodeMtg(u) {
     format: "holocron-mtg", version: 1,
     binders: u.binders.map((b) => withCover({ id: b.id, name: b.name, trade: b.trade, sort: b.sort, slots: b.slots.map(slotOut) }, b)),
     decks: (u.decks || []).map((d) => ({ id: d.id, name: d.name, format: mtgFormat(d), commanders: isSixty(d) ? [] : d.commanders, cards: d.cards, ...(isSixty(d) ? { side: d.side || {} } : {}) })),
+    ...wantsOut(u),
   });
 }
 export function decodeMtg(text) {
@@ -273,6 +275,7 @@ export function decodeMtg(text) {
       slots: (b.slots || []).filter((s) => typeof s?.id === "string" && s.id.length < 40).map((s, j) => slotIn({ id: s.id, qty: Math.max(1, Math.min(999, parseInt(s.qty, 10) || 1)), pos: Number.isInteger(s.pos) ? s.pos : j }, s)),
     }, b)),
     decks: cleanDecks(o.decks),
+    ...wantsIn(o),
   };
 }
 export function checkMtg(u, db) {

@@ -119,6 +119,19 @@ All eight games share three things:
   (`js/starters.js`). They are official decks or tournament lists; each has its source beside it. `tests/starters.test.mjs` reads every
   list against the built card data and checks it with the game's own rules, so a later ban or rotation shows up there.
 
+## Wish lists
+
+The Binders tab of every game has **Wish lists** under the binders: named lists of cards to buy. Add a card from its card page, or from
+**+ Add cards** on the list. **Copy wants list** copies text for Cardmarket, **My cards arrived** moves what came into a real binder.
+
+- Cards on a wish list are never owned. The lists are saved as `wants`, beside the binders and not inside one, so the counts, set progress,
+  totals, decks, Shop, trade and downloads never see them (`js/wants.js`; the screens are in `js/wish.js`).
+- `wants` is written only once a game has had a wish list. Saved text without it comes from a copy of the app that doesn't know wish lists
+  yet, so sync and **Restore backup** keep the lists of this device. An empty `wants` means that all of them were deleted.
+- Cardmarket's help pages set the format of the copied lines: a Pokémon card needs its abilities and attacks after the name, a One Piece card
+  its number without brackets, Lorcana "Name - Subtitle". Shop copies the same lines. A wants list holds 150 lines, so a longer one is
+  copied in parts. TCGplayer needs other lines for Pokémon and One Piece, and has its own copy button there.
+
 ## Price order on the Cards screen
 
 Every game has a Sort menu beside the number of cards (`js/price-sort.js`): default, price high to low, price low to high. In a price order

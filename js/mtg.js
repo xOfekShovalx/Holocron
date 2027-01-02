@@ -1,5 +1,6 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
+import { keepWants } from "./wants.js";
 import { listByPrice, priceOrder, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -124,7 +125,7 @@ export function install(x) {
 
   const target = () => M.user.binders.find((b) => b.id === S.prefs.mtarget) || M.user.binders.find((b) => !b.trade) || M.user.binders[0] || null;
   function ensureBinder() {
-    if (!M.user.binders.length) M.user = fresh();
+    if (!M.user.binders.length) M.user = { ...M.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -276,6 +277,7 @@ export function install(x) {
       ${c.text ? `<p class="otext">${esc(c.text)}</p>` : ""}
       <p><b>Commander:</b> <span class="${cmd === "Legal" ? "ok" : cmd === "Banned" ? "bad" : "warn"}">${cmd}</span>${isCommander(c) && cmd === "Legal" ? ` · <span class="ok">can be your commander</span>` : ""}${c.gc ? ` · <span class="warn">Game Changer</span>` : ""}</p>
       <details><summary class="muted">All formats</summary><div class="legal mt6">${M.db.formats.map((k) => { const v = M.db.legality(c, k); return `<span>${esc(FORMAT_NAMES[k] || k)}: <b class="${{ Legal: "l", Banned: "b", Restricted: "r" }[v] || "n"}">${v}</b></span>`; }).join("")}</div></details>
+      ${x.wishRow(p && slotId(sel, p.finishes.includes(m.finish) ? m.finish : p.finishes[0]), p && { act: "mWishFinish", cur: p.finishes.includes(m.finish) ? m.finish : p.finishes[0], opts: [...p.finishes].map((f) => [f, FINISH_NAMES[f]]) })}
       <h3>Printings (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="mPrintQ" placeholder="Search set, number, artist or style (e.g. borderless)" value="${esc(m.pq || "")}" data-input="mPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="mPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -333,7 +335,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(M.user, "mWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${M.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("mOpenBinder", "", "mBinderDelete")}</div>
+    return `${x.startPanel(M.user, "mWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${M.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("mOpenBinder", "", "mBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="mNewBinderMenu">+ New binder</button>`;
   }
 
@@ -502,7 +504,7 @@ export function install(x) {
   function mtgRow(id, qty, section) {
     const c = M.db.cardOf(id); if (!c) return null;
     const p = parseSlot(id), [e] = M.db.price(id);
-    return { qty, name: c.name, set: p.set ? p.set.toUpperCase() : "", number: p.num || "", finish: FINISH_NAMES[p.finish] || "Normal", price: e, section };
+    return { qty, name: c.name, cm: c.name.split(" // ")[0], set: p.set ? p.set.toUpperCase() : "", number: p.num || "", finish: FINISH_NAMES[p.finish] || "Normal", price: e, section };
   }
   function moxCsv(binders) {
     const n = new Map();
@@ -907,7 +909,7 @@ export function install(x) {
       renderModal();
     },
 
-    mNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "mNewBinder"], ["Import collection (CSV, JSON, TXT)", "mImport"], ["Export whole collection ›", "mCollectionDlMenu"]]),
+    mNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "mNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "mImport"], ["Export whole collection ›", "mCollectionDlMenu"]]),
     mCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mNewBinderMenu"], ...downloadItems("mDl", 'data-w="all"', [["Moxfield collection (.csv)", "mCollectionCsv"]])]),
     mBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mBinderMenu"], ...downloadItems("mDl", 'data-w="binder"', [["Moxfield collection (.csv)", "mBinderCsv"]])]),
     mDeckDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "mDeckMenu"], ...downloadItems("mDl", 'data-w="deck"', [["Moxfield or Archidekt list (.txt)", "mDeckDownload"]])]),
@@ -993,7 +995,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    mBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    mBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, M.user), "before import backup"); toast("Backup imported"); },
     mRestoreSnap: (el) => { const s = M.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Magic binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "mRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -1012,7 +1014,7 @@ export function install(x) {
     },
     mDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...M.user, decks: M.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     mDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...M.user, binders: M.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    mRestoreGo: async (m) => { try { await commit(resortAll(decodeMtg(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    mRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodeMtg(m.snap.data)), M.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     mDecksQ: (v) => { M.dq.q = v; x.rerenderKeepFocus(); },
@@ -1024,6 +1026,7 @@ export function install(x) {
     mqNum: (v) => { S.modal.num = v.trim().slice(0, 8); renderModal(); },
   };
   const changes = {
+    mWishFinish: (v) => { S.modal.finish = v; renderModal(); },
     mDeckFile: async (_v, el) => {
       const f = el.files[0]; el.value = "";
       if (!f) return;
@@ -1089,7 +1092,14 @@ export function install(x) {
     const b = M.user.binders.find((y) => y.id === m.binderId) || target(); if (!b) return null;
     return { binder: b, belongs: (id) => M.db.cardOf(id) === c, label: (id) => { const p = M.db.printing(id), f = parseSlot(id).finish; return p ? `${p.setName} ${p.num} · ${FINISH_NAMES[f]}` : id; }, edit: editBinder };
   }
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "mtg", user: () => M.user, save: commit, pic: slotImg, price: (id) => M.db.price(id), row: (id, n) => mtgRow(id, n, ""), open: "mOpenSlot", tcg: "Magic: The Gathering", sort: "COLOR",
+    about: (id) => { const c = M.db.cardOf(id), p = M.db.printing(id), { set, num, finish } = parseSlot(id); return { name: c?.name || id, line: [p?.setName || M.db.set.get(set)?.name || set, num, finish === "n" ? "" : FINISH_NAMES[finish]].filter(Boolean).join(" · ") }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, M.db), binder: () => target(),
+    need: (ids) => need(ids),
+  };
   const resetFilters = () => { M.cards = newCards(); M.dq = null; };
   const clearCards = () => { M.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => M.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => M.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => M.dq, binderList, collection, resortAll, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, reload, refreshDb, retry, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }

@@ -87,7 +87,9 @@ test("the rows: + Add cards and Filters in a binder, menus only when open, texts
   assert.match(open, /Filters 1/); assert.match(open, /&lt;A&gt;/); assert.match(open, /Clear filters/); assert.doesNotMatch(open, /"><b>/);
   assert.match(menuGrid(base.menus(), { set: "A" }, "cardsMenu"), /value="A" selected/);
   assert.match(formatChips({ a: { name: "Long", short: "S<" }, b: { name: "B" } }, { fmt: "b" }), /data-k="a">S&lt;<[\s\S]*chip on"[^>]*data-k="b">B</);
-  assert.match(addCardsModal({ q: "", hint: "h", rows: [], binder: "this binder" }), /No cards found/);
+  assert.match(addCardsModal({ q: "", hint: "h", rows: [] }), /No cards found/);
+  assert.match(addCardsModal({ q: "", hint: "h", rows: [] }), /goes in this binder/);
+  assert.match(addCardsModal({ q: "", hint: "h", rows: [], wish: true }), /Wish list row/);
 });
 
 test("the Cards screen shows one Filters button and what is picked; the panel holds the rest", () => {

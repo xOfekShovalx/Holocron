@@ -5,6 +5,8 @@
 // row-level security limits every account to its own rows. The passphrase never leaves the device; the
 // derived key is kept as a non-extractable CryptoKey in this browser's storage.
 
+import { keepWantsText } from "./wants.js";
+
 export const SUPABASE_URL = "https://qvxkdcnnrhdkjqzrlobg.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_9Y6pjOHEkOp8cKzwHHFRgQ_294xQRDv"; // publishable: meant to be in the app
 const GAMES = ["swu", "mtg", "fab", "sorcery", "onepiece", "pokemon", "cyberpunk", "lorcana"];
@@ -19,7 +21,8 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export function mergeTexts(localText, remoteText, prefer = "local") {
   const L = JSON.parse(localText), R = JSON.parse(remoteText);
   const out = { ...R };
-  for (const k of ["binders", "decks"]) {
+  // a text without wish lists was written by a copy of the app that doesn't know them (see wants.js): it has no say in them
+  for (const k of ["binders", "decks", ...(Array.isArray(L.wants) ? ["wants"] : [])]) {
     const a = Array.isArray(L[k]) ? L[k] : [], b = Array.isArray(R[k]) ? R[k] : [];
     const ids = new Set(b.map((x) => x.id));
     const win = prefer === "local" ? new Map(a.map((x) => [x.id, x])) : new Map();
@@ -120,10 +123,11 @@ export function install({ store, toast, onRemote, render, onEnded = () => {} }) 
     const remote = await open(game, row.data);
     const local = await store.loadText(KEYS[game]);
     if (local != null && local !== remote) await store.snapshotText(local, "before sync", game);
-    const text = s.dirty && local != null ? mergeTexts(local, remote, "local") : remote;
+    const text = s.dirty && local != null ? mergeTexts(local, remote, "local") : keepWantsText(local, remote);
     await store.saveText(KEYS[game], text);
     s.version = row.version;
-    if (text === remote && JSON.parse(row.data).v === 2) s.dirty = false; // data sealed with the old key gets re-sealed on push
+    if (text !== remote) s.dirty = true; // the server's copy lacks something this device has: send it
+    else if (JSON.parse(row.data).v === 2) s.dirty = false; // data sealed with the old key gets re-sealed on push
     await saveState();
     await onRemote(game, text);
     return row;

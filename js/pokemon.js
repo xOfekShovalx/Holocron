@@ -1,5 +1,6 @@
 // The Collector: the Pokémon TCG side (cards, binders, decks, shopping list, import and export, backups).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
+import { keepWants, pokemonLine } from "./wants.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -18,7 +19,7 @@ import {
 } from "./pokemon-logic.js";
 import { POKEMON_STARTERS as LISTED } from "./pokemon-starters.js";
 import { byFormat, inFormatOrder } from "./starters.js";
-import { moveSlot, parseCsv, fileName, binderRows, deckRows, listFile, downloadItems } from "./logic.js";
+import { moveSlot, parseCsv, fileName, binderRows, deckRows, listFile, downloadItems, tcgTxt } from "./logic.js";
 
 /** The starting decks, format by format. */
 const POKEMON_STARTERS = inFormatOrder(LISTED, FORMATS);
@@ -68,6 +69,13 @@ export function install(x) {
       if (S.game === GAME) { if (S.modal?.kind === "pkDetail") renderModal(); else if (P.cards.q && P.cards.in !== "name") x.rerenderKeepFocus(); }
     } catch { P.textFailed = true; }
   }
+  /** Whether the attacks and abilities are here: Cardmarket finds no Pokémon by its name alone, so its lists wait for them. */
+  function attacksHere() {
+    if (P.db.hasText) return true;
+    if (P.textFailed) { P.textFailed = false; loadText(P.db); }
+    toast("Cardmarket needs the attack names, and they're still downloading. Try again in a moment.");
+    return false;
+  }
   const fresh = () => ({ binders: [{ id: newId(), name: "My collection", trade: false, sort: "TYPE", slots: [] }], decks: [] });
   async function loadUser() {
     const text = await store.openText(KEY);
@@ -111,7 +119,7 @@ export function install(x) {
   const resortAll = (u) => ({ ...u, binders: u.binders.map((b) => ({ ...b, slots: sortSlots(b.slots, b.sort, P.db) })) });
   const target = () => P.user.binders.find((b) => b.id === S.prefs.pktarget) || P.user.binders.find((b) => !b.trade) || P.user.binders[0] || null;
   function ensureBinder() {
-    if (!P.user.binders.length) P.user = fresh();
+    if (!P.user.binders.length) P.user = { ...P.user, binders: fresh().binders }; // the decks and wish lists stay
     return target();
   }
 
@@ -254,6 +262,7 @@ export function install(x) {
       ${textBlock(c)}
       ${m.deckKey && deck() ? `<div class="panel"><b>In this deck:</b> ${esc(label(P.db.printing(m.deckKey)))}
         <div class="row wrap mt6">${sel !== m.deckKey ? `<button class="btn sec" data-act="pkDeckUsePrint" data-k="${esc(sel)}">Use the version shown</button>` : ""}<button class="btn sec" data-act="pkDeckRemove">Remove from deck</button></div></div>` : ""}
+      ${x.wishRow(sel)}
       <h3>Printings and versions (${keys.length})</h3>
       ${keys.length > 6 ? `<input type="search" id="pkPrintQ" placeholder="Search set, number or version" value="${esc(m.pq || "")}" data-input="pkPrintQ" autocomplete="off">
         <div class="row mt6"><button class="chip ${m.pown ? "on" : ""}" data-act="pkPrintOwned">Owned only</button><span class="muted grow">${shown.length} shown</span></div>` : ""}
@@ -292,7 +301,7 @@ export function install(x) {
     }).join("") || `<p class="muted">No binders yet.</p>`;
   }
   function tabBinders() {
-    return `${x.startPanel(P.user, "pkWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${P.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("pkOpenBinder", "", "pkBinderDelete")}</div>
+    return `${x.startPanel(P.user, "pkWelcome")}<div class="row bhead"><h2 class="grow">Binders</h2><button class="btn sec" data-act="openCollection">Collection</button></div>${P.user.binders.length ? listTip("binder", S) : ""}<div id="binderlist">${binderList("pkOpenBinder", "", "pkBinderDelete")}</div>${x.wishSection()}
     <button class="fab" data-act="pkNewBinderMenu">+ New binder</button>`;
   }
 
@@ -501,7 +510,7 @@ export function install(x) {
     const decks = P.user.decks.filter((d) => P.shop.has(d.id)), needs = shopNeeds(decks);
     return `<h2>Shopping list</h2><p class="muted">Cards missing to build all selected decks at the same time. Any version you own of the same card counts.</p>
       ${P.user.decks.length ? `<div class="chips">${P.user.decks.map((d) => `<button class="chip ${P.shop.has(d.id) ? "on" : ""}" data-act="pkShopDeck" data-id="${d.id}">${esc(d.name)}</button>`).join("")}</div>` : `<p class="muted">No decks yet. Make one in the Decks tab.</p>`}
-      ${shopPanel("pokemon", { count: plural(needs.reduce((a, y) => a + y.missing, 0), "card"), total: bothTotals(needs.map((y) => ({ n: y.missing, price: P.db.price(y.key) })), money), prices: "Prices of the version each deck uses (Cardmarket € and TCGplayer $).", copy: "pkCopyWants", none: !needs.length })}
+      ${shopPanel("pokemon", { count: plural(needs.reduce((a, y) => a + y.missing, 0), "card"), total: bothTotals(needs.map((y) => ({ n: y.missing, price: P.db.price(y.key) })), money), prices: "Prices of the version each deck uses (Cardmarket € and TCGplayer $).", copy: "pkCopyWants", copyTcg: "pkCopyTcg", none: !needs.length })}
       ${needs.map((y) => `<div class="drow"><b class="bad">${y.missing}x</b><span class="nm" data-act="pkOpenDeckCard" data-k="${esc(y.key)}">${esc(y.c.name)}${dots(y.c)} <span class="set">${esc(setNum(P.db.printing(y.key)))}</span><br><span class="set">own ${y.owned} of ${y.n}</span></span>${priceCell(P.db.price(y.key), money)}</div>`).join("") || (decks.length ? `<p class="ok">You own everything these decks need.</p>` : "")}
       ${blingPanel(bling.toGet(decks).map(({ key, n }) => ({ n, name: P.db.cardOf(key).name, line: `${bling.short(key)} · ${bling.where(key)}`, price: P.db.price(key), attrs: `data-act="pkOpenDeckCard" data-k="${esc(key)}"` })), { esc, money, plural })}`;
   }
@@ -565,7 +574,7 @@ export function install(x) {
   /** One version as a download row: name, set, set code and number, version and Cardmarket euros. */
   function pkRow(id, qty, section) {
     const p = P.db.printing(id); if (!p?.card) return null;
-    return { qty, name: p.card.name, set: setName(p), number: setNum(p), finish: p.version, price: P.db.price(id)[0], section };
+    return { qty, name: p.card.name, cm: pokemonLine(p.card), set: setName(p), number: setNum(p), finish: p.version, price: P.db.price(id)[0], section };
   }
   /** Pokémon TCG Live / Limitless style list: "4 Pikachu ex SSP 57", one line per printing. */
   function liveList(slots) {
@@ -613,7 +622,7 @@ export function install(x) {
       await commit(addToBinder(P.user, bid, id, d, P.db));
       renderModal();
     },
-    pkNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "pkNewBinder"], ["Import collection (CSV, JSON, TXT)", "pkImport"], ["Export whole collection ›", "pkCollectionDlMenu"]]),
+    pkNewBinderMenu: (el) => openMenu(S.menu?.anchor || el, [["New binder", "pkNewBinder"], ["New wish list", "wishNew"], ["Import collection (CSV, JSON, TXT)", "pkImport"], ["Export whole collection ›", "pkCollectionDlMenu"]]),
     pkCollectionDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkNewBinderMenu"], ...downloadItems("pkDl", 'data-w="all"', [["Pokémon TCG Live list, 4 Pikachu ex SSP 57 (.txt)", "pkDl", 'data-f="live" data-w="all"']])]),
     pkBinderDlMenu: () => openMenu(S.menu.anchor, [["‹ Back", "pkBinderMenu"], ...downloadItems("pkDl", 'data-w="binder"', [["Pokémon TCG Live list, 4 Pikachu ex SSP 57 (.txt)", "pkDl", 'data-f="live" data-w="binder"']])]),
     pkDl: (el) => {
@@ -705,7 +714,8 @@ export function install(x) {
     pkOpenDeck: (el) => { S.view = { type: "deck", id: Number(el.dataset.id) }; render(); },
     pkOpenDeckCard: (el) => { const k = el.dataset.k, c = P.db.cardOf(k); if (!c) return; S.modal = { kind: "pkDetail", c: c.i, key: k, deckKey: S.view?.type === "deck" ? k : null, binderId: target()?.id }; renderModal(); },
     pkShopDeck: (el) => { const id = Number(el.dataset.id); P.shop.has(id) ? P.shop.delete(id) : P.shop.add(id); render(); },
-    pkCopyWants: () => copy(shopNeeds(P.user.decks.filter((d) => P.shop.has(d.id))).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Wants list copied. The steps are under the buttons."),
+    pkCopyTcg: () => copy(tcgTxt("Pokémon TCG", shopNeeds(P.user.decks.filter((d) => P.shop.has(d.id))).map((y) => pkRow(y.key, y.missing, ""))).trim(), "TCGplayer list copied. Paste it under Items."),
+    pkCopyWants: () => attacksHere() && copy(shopNeeds(P.user.decks.filter((d) => P.shop.has(d.id))).map((y) => `${y.missing} ${pokemonLine(y.c)}`).join("\n"), "Wants list copied. The steps are under the buttons."),
     pkDeckAdd: () => { S.modal = { kind: "pkPick", q: "", deckId: S.view.id, legal: true }; renderModal(); $("#pkPickQ")?.focus(); },
     pkPickKind: (el) => { S.modal.ck = el.dataset.k || ""; renderModal(); },
     pkPickType: (el) => { toggle(S.modal.types || (S.modal.types = []), el.dataset.k); renderModal(); },
@@ -735,7 +745,7 @@ export function install(x) {
     pkShowMissing: () => { S.modal = { kind: "pkMissing", deckId: S.view.id }; renderModal(); },
     pkCopyMissing: () => {
       const d = P.user.decks.find((y) => y.id === S.modal.deckId);
-      copy(deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => `${y.missing} ${y.c.name}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
+      if (attacksHere()) copy(deckNeeds(d, P.db, ownedByCard(P.user, P.db)).filter((y) => y.missing).map((y) => `${y.missing} ${pokemonLine(y.c)}`).join("\n"), "Missing cards copied. In Cardmarket: name a new wants list, open it, then tap Add Deck List and paste.");
     },
     pkDeckMenu: (el) => openMenu(S.menu?.anchor || el, [["Change format", "pkDeckFormat", 'data-from="menu"'], ["Copy deck list (Pokémon TCG Live)", "pkDeckCopy"], ["Download ›", "pkDeckDlMenu"], ["Bling up", "blingOpen"], ["Add cards to collection", "addMissing"], ["Save for offline", "pkDeckOffline"], ["Rename", "pkDeckRename"], ["Delete deck", "pkDeckDelete"]]),
     pkDeckCopy: () => { closeMenu(); copy(deckText(deck(), P.db), "Deck list copied. Pokémon TCG Live and Limitless can import it."); },
@@ -769,7 +779,7 @@ export function install(x) {
       const pw = $("#bkpw").value; if (!pw) return;
       try { previewBackup(await store.readBackupText(S.view.opened, pw)); S.view.opened = null; } catch (e) { toast(e.message); }
     },
-    pkBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(u, "before import backup"); toast("Backup imported"); },
+    pkBackupReplace: async () => { const u = resortAll(S.modal.user); closeModal(); S.view = null; await commit(keepWants(u, P.user), "before import backup"); toast("Backup imported"); },
     pkRestoreSnap: (el) => { const s = P.snaps[Number(el.dataset.i)]; S.modal = { kind: "confirm", title: "Restore this version?", text: `Your Pokémon binders and decks go back to ${store.fmtTime(s.time)}. Your current data is kept as an earlier version first.`, yes: "Restore", then: "pkRestoreGo", snap: s }; renderModal(); },
   };
 
@@ -789,7 +799,7 @@ export function install(x) {
     },
     pkDeleteDeck: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...P.user, decks: P.user.decks.filter((d) => d.id !== id) }, "delete deck"); },
     pkDeleteBinder: async (m) => { const id = m.id; if (S.view?.id === id) S.view = null; await commit({ ...P.user, binders: P.user.binders.filter((b) => b.id !== id) }, "delete binder"); },
-    pkRestoreGo: async (m) => { try { await commit(resortAll(decodePokemon(m.snap.data)), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
+    pkRestoreGo: async (m) => { try { await commit(keepWants(resortAll(decodePokemon(m.snap.data)), P.user), "before restore"); toast("Restored"); fillSnapshots(); } catch { toast("That version couldn't be read"); } },
   };
   const inputs = {
     pkDecksQ: (v) => { P.dq.q = v; x.rerenderKeepFocus(); },
@@ -856,7 +866,14 @@ export function install(x) {
     return { binder: b, belongs: (id) => P.db.cardOf(id) === c, label: (id) => { const p = P.db.printing(id); return p ? label(p) : id; }, edit: editBinder };
   }
   /** Clears the Cards-tab search and filters and the deck list search, when another game is picked. */
+  /** This game's side of the wish lists (js/wish.js). */
+  const wish = {
+    id: "pokemon", user: () => P.user, save: commit, pic: slotImg, price: (id) => P.db.price(id), row: (id, n) => pkRow(id, n, ""), open: "pkOpenSlot", tcg: "Pokémon TCG", sort: "TYPE",
+    about: (id) => { const p = P.db.printing(id); return { name: p?.card.name || id, line: p ? label(p) : "" }; },
+    add: (user, bid, id, n) => addToBinder(user, bid, id, n, P.db), binder: () => target(),
+    copyReady: attacksHere,
+  };
   const resetFilters = () => { P.cards = newCards(); P.dq = null; };
   const clearCards = () => { P.cards = newCards(); };
-  return { scan, resetFilters, clearCards, cards: () => P.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
+  return { wish, scan, resetFilters, clearCards, cards: () => P.cards, grading, adding, bling, missing, addMissing, priceChanged, deckFilter: () => P.dq, binderList, collection, reload, refreshDb, retry, dragCtx, listDragCtx, main, modals, actions, prompts, confirms, inputs, changes, load, tabs: ["cards", "binders", "decks", "shop"], menu: actions.pkMenu, key: () => (S.view ? `${S.view.type}:${S.view.id ?? ""}` : S.tab) };
 }
