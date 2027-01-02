@@ -66,7 +66,7 @@ test("Magic: every printing and finish is a version, with its own price", () => 
 
 test("Magic build: every printing's prices, empty ends left off", () => {
   const py = `import sys,json; sys.path.insert(0, sys.argv[1]); import build_mtg as b
-r = lambda n, fin, usd, uf, ue, eur, ef: [n, 0, "c", fin, usd, uf, ue, eur, ef]
+r = lambda n, fin, usd, uf, ue, eur, ef: [n, 0, "c", fin, usd, uf, ue, eur, ef, "img", None, ""]
 print(json.dumps(b.version_prices({"a":[r("1","nf",1,2,None,3,4),r("2","n",None,None,None,5,None),r("3","f",None,None,None,None,None)],"b":[r("1","e",None,None,7,None,None)]})))`;
   const out = execFileSync("python3", ["-B", "-c", py, new URL("../tools", import.meta.url).pathname], { encoding: "utf8" });
   assert.deepEqual(JSON.parse(out), { a: { 1: ["nf", 3, 1, 4, 2], 2: ["n", 5], 3: ["f"] }, b: { 1: ["e", null, null, null, null, 7] } });

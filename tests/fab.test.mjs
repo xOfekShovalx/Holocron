@@ -1,6 +1,7 @@
 // Flesh and Blood side. Run with: node --test tests/*.test.mjs  (needs fab/ from tools/build_fab.py)
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { FabDb, parseKey, versionLabel, IMG, sortSlots, layoutSlots, addToBinder, cardMatches, ownedByCard, encodeFab, decodeFab, classGroup, pitchOk, scanPick, scanGroup, scanOrder, scanTidy } from "../js/fab-logic.js";
 import { confidence } from "../js/scan-core.js";
@@ -153,4 +154,35 @@ test("scanner: which printing a picture stands for, and colours put in order", (
   assert.equal(dark.vague, true); assert.equal(dark.best[0].ids[0], "TST002.NS"); assert.equal(confidence(dark.best, same), "unsure");
   // one colour only: nobody looks for the line
   assert.equal(scanOrder([e("TST005.NS", 40)], db, alike, () => assert.fail("read the colour")).vague, false);
+});
+
+test("the build tells Cardmarket's unlabelled foils apart by price, and leaves out what it can't tell", () => {
+  const py = `import sys, json
+sys.path.insert(0, sys.argv[1]); import build_fab as b
+cards, prods, trend, usd = [], [], {}, {}
+def add(name, exp, *prices):
+    for p in prices:
+        i = len(prods) + 1; prods.append({"idProduct": i, "name": name, "idExpansion": exp}); trend[i] = (p, 0)
+row = lambda *keys: [[k, "C", "", None, "", ""] for k in keys]
+for i in range(1, 15):  # AAA has two editions, BBB one
+    n = f"Card {i}"
+    cards.append([n, 1] + [""] * 10 + [row(f"AAA{i:03}.FS", f"AAA{i:03}.FR", f"AAA{i:03}.US", f"AAA{i:03}.UR")])
+    usd.update({f"AAA{i:03}.FS": 4, f"AAA{i:03}.FR": 20, f"AAA{i:03}.US": 1, f"AAA{i:03}.UR": 5})
+    add(n + " (Red)", 900, 18, 3.5); add(n + " (Red)", 901, 0.9, 4.4)
+for i in range(1, 15):
+    n = f"Other {i}"
+    cards.append([n, 0] + [""] * 10 + [row(f"BBB{i:03}.NS", f"BBB{i:03}.NR", f"BBB{i:03}.NC")])
+    add(n, 902, *((40, 1, 6) if i > 2 else (40, 1) if i == 1 else (400, 1, 6)))
+usd["BBB002.NC"] = 30
+one = b.finish_prices(cards, prods, trend, usd)
+two = b.finish_prices(cards, prods, trend, {})  # without dollars the dearer set is still the 1st Edition
+recs = {"1st edition normal": 9, "unlimited edition normal": 3, "unlimited edition rainbow foil": 7, "cold foil": 30}
+print(json.dumps([one, two, [b.tcg_pick(recs, *x) for x in (("S", "A"), ("S", "U"), ("R", "U"), ("R", "F"), ("C", "F"), ("S", "N"))]]))`;
+  const [out, blind, usd] = JSON.parse(execFileSync("python3", ["-B", "-c", py, new URL("../tools", import.meta.url).pathname], { encoding: "utf8" }).split("\n").at(-2));
+  assert.deepEqual(["FS", "FR", "US", "UR"].map((v) => out[`AAA005.${v}`]), [3.5, 18, 0.9, 4.4]); // the dearer Cardmarket set is the 1st Edition
+  assert.deepEqual(["NS", "NR", "NC"].map((v) => out[`BBB003.${v}`]), [1, 6, 40]);
+  assert.deepEqual(["NS", "NR", "NC"].map((v) => out[`BBB001.${v}`]), [1, undefined, undefined]); // three printings, two products: only the plain one is sure
+  assert.deepEqual(["NS", "NR", "NC"].map((v) => out[`BBB002.${v}`]), [1, 6, undefined]); // 400 euros for a 30 dollar foil is a wrong match
+  assert.deepEqual(["FS", "FR", "US", "UR"].map((v) => blind[`AAA005.${v}`]), [3.5, 18, 0.9, 4.4]);
+  assert.deepEqual(usd, [9, 3, 7, null, 30, null]); // TCGplayer keeps both editions' prices under one product
 });

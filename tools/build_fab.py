@@ -13,16 +13,19 @@ Run during each site deploy (the output is not committed). Writes into fab/:
                image: path under the picture server's media/cards/large/ folder ("MST131.webp"), under
                media/ when it starts with "/", or "@" and a TCGplayer product number for a printing filled from TCGplayer.
                flags also hold t for a card filled from TCGplayer's list (the Cube didn't have it yet).
-  prices.json  {"createdAt", "game", "matched", "p": {key: euro}, "u": {key: dollars}}  Cardmarket trend prices, by card
-               and pitch; TCGplayer market prices per printing, Cold and Gold Foil included
-               (the lowest trend among Cardmarket's products for that card): normal for standard printings,
-               foil for rainbow foils. Cold and gold foils get none. Left out when Cardmarket can't be matched.
+  prices.json  {"createdAt", "game", "matched", "p": {key: euro}, "u": {key: dollars}}  Cardmarket trend prices per
+               printing (finish_prices below; a standard printing that can't be told apart gets the lowest trend among
+               Cardmarket's products for that card and pitch, a foil gets none); TCGplayer market prices per printing, Cold
+               and Gold Foil included. Left out when Cardmarket can't be matched.
 Back faces of double-sided cards are attached to their front printing. Standard library only.
 """
+import itertools
 import json
+import math
 import os
 import re
 import shutil
+import statistics
 import sys
 import time
 import urllib.parse
@@ -130,7 +133,103 @@ def cm_base(name):
     return base, pitch
 
 
-def build_prices(cards):
+# Cardmarket sells every finish of a Flesh and Blood card as a product of its own, with the same name and nothing that says which
+# is which (its "foil" price is always empty for this game). What tells them apart is the price: in one set the plain card is the
+# cheapest, then Rainbow, Cold and Gold Foil. So a set's products are matched to our printings by price order, but only where
+# there are as many of them as we have printings; TCGplayer's dollar prices, which do name the finish, give the order when known.
+FOIL_ORDER = {"S": 0, "R": 1, "C": 2, "G": 3}
+FAR = 8  # a euro price this many times above or below the same printing's dollar price is taken for a wrong match
+
+
+def key_parts(key):
+    """(set, edition, foil, arts) of a printing key such as "WTR082.AR"."""
+    num, _, v = key.partition(".")
+    v = v.split("~")[0]
+    m = re.match(r"(\d?[A-Z]+)", num)
+    return m.group(1) if m else num, v[:1] or "N", v[1:2] or "S", v[2:]
+
+
+def far_off(eur, usd):
+    return bool(usd) and not 1 / FAR <= eur / usd <= FAR
+
+
+def finish_prices(cards, prods, trend, usd):
+    """{printing key: euros}, each product's trend given to the printing it must be."""
+    pitches = {}
+    for c in cards:
+        pitches.setdefault(c[0].lower(), set()).add(c[1])
+    sets = {}  # set -> edition -> (name, pitch) -> [printing key]
+    for c in cards:
+        for r in c[12]:
+            st, ed, _, _ = key_parts(r[0])
+            sets.setdefault(st, {}).setdefault(ed, {}).setdefault((c[0].lower(), c[1]), []).append(r[0])
+    exps = {}  # Cardmarket set -> (name, pitch) -> [trend or None]
+    for p in prods:
+        base, pitch = cm_base(p.get("name") or "")
+        if base not in pitches:
+            continue
+        if pitch not in pitches[base]:
+            if len(pitches[base]) > 1:
+                continue
+            pitch = next(iter(pitches[base]))  # Cardmarket leaves out the colour when there's only one
+        v = (trend.get(p.get("idProduct")) or (None,))[0]
+        exps.setdefault(p.get("idExpansion"), {}).setdefault((base, pitch), []).append(v if isinstance(v, (int, float)) and v > 0 else None)
+    # which of our sets each Cardmarket set is: the one that shares most of its cards
+    likely = {}
+    for e, have in exps.items():
+        score, st = max((2 * len(have.keys() & (al := set().union(*eds.values()))) / (len(have) + len(al)), st) for st, eds in sets.items())
+        if score >= 0.6:
+            likely.setdefault(st, []).append((score, e))
+    groups = []  # (Cardmarket set, {(name, pitch): [printing key]})
+    low = lambda vals: min((v for v in vals if v), default=None)
+    for st, found in likely.items():
+        eds = sorted(sets[st].values(), key=len, reverse=True)
+        found = [e for _, e in sorted(found, key=lambda t: (-t[0], t[1]))][:len(eds)]
+        if len(found) < len(eds):  # one Cardmarket set for every edition
+            both = {}
+            for ed in eds:
+                for k, keys in ed.items():
+                    both.setdefault(k, []).extend(keys)
+            groups.append((found[0], both))
+            continue
+
+        def gap(order):  # how far the euro prices are from the dollar prices when the editions are paired up this way
+            d = [abs(math.log(a / b)) for e, ed in zip(order, eds) for k, keys in ed.items()
+                 if (a := low(exps[e].get(k, []))) and (b := low([usd.get(x) for x in keys]))]
+            return sum(d) / len(d) if len(d) >= 10 else None
+        orders = [(g, o) for o in itertools.permutations(found) if (g := gap(o)) is not None] if len(eds) <= 3 else []
+        if len(eds) == 1:
+            groups.append((found[0], eds[0]))
+        elif orders:
+            groups.extend(zip(min(orders, key=lambda t: t[0])[1], eds))
+        else:  # no dollars to go by: the first edition is the dearer one
+            mid = lambda e: statistics.median([v for vals in exps[e].values() if (v := low(vals))] or [0])
+            order = sorted(sets[st], key="AFUN".index) if all(x in "AFUN" for x in sets[st]) else []
+            groups.extend((e, sets[st][ed]) for e, ed in zip(sorted(found, key=mid, reverse=True), order))
+    out, left = {}, 0
+    for e, mine in groups:
+        for k, keys in mine.items():
+            vals = exps[e].get(k)
+            if not vals:
+                continue
+            if len(vals) != len(keys) or None in vals:
+                left += 1
+                plain = [x for x in keys if key_parts(x)[2] == "S"]
+                if len(plain) == 1 and low(vals):
+                    out[plain[0]] = low(vals)
+                continue
+            known = all(usd.get(x) for x in keys) and len({usd[x] for x in keys}) == len(keys)
+            keys = sorted(keys, key=(lambda x: usd[x]) if known else (lambda x: (FOIL_ORDER.get(key_parts(x)[2], 9), len(key_parts(x)[3]), x)))
+            out.update(zip(keys, sorted(vals)))
+    wrong = [x for x, v in out.items() if far_off(v, usd.get(x))]
+    for x in wrong:
+        del out[x]
+    print(f"  Cardmarket finishes: {len(groups)} sets matched, {len(out)} printings, {left} cards with another number of products, {len(wrong)} too far from the dollar price")
+    return out
+
+
+def build_prices(cards, usd=None):
+    usd = usd or {}
     names = {c[0].lower() for c in cards}
     best = None
     for g in CM_GAMES:
@@ -168,7 +267,8 @@ def build_prices(cards):
     pitches = {}
     for c in cards:
         pitches.setdefault(c[0].lower(), set()).add(c[1])
-    out, matched = {}, 0
+    exact = finish_prices(cards, prods, trend, usd)
+    out, matched, foils = {}, 0, [0, 0]
     for c in cards:
         name, pitch = c[0].lower(), c[1]
         v = by.get((name, pitch))
@@ -177,12 +277,16 @@ def build_prices(cards):
         if v is None:
             continue
         matched += 1
+        # a plain card whose set couldn't be told keeps the card's lowest price in any set; a foil then has none
         for r in c[12]:
             foil = r[0].split(".")[1][1:2] if "." in r[0] else "S"
-            e = v[0] if foil == "S" else v[1] if foil == "R" else None
+            e = exact.get(r[0], v[0] if foil == "S" else v[1] if foil == "R" else None)
+            if foil != "S":
+                foils[0] += 1
+                foils[1] += e is not None
             if e is not None:
                 out[r[0]] = round(e, 2)
-    print(f"  Cardmarket game {g}: prices for {matched} of {len(cards)} cards, {len(out)} printings")
+    print(f"  Cardmarket game {g}: prices for {matched} of {len(cards)} cards, {len(out)} printings, {foils[1]} of {foils[0]} foils")
     return {"createdAt": guide.get("createdAt", ""), "game": g, "matched": matched, "p": out}
 
 
@@ -190,11 +294,15 @@ def build_prices(cards):
 TCG_FINISH = {"S": ["normal"], "R": ["rainbow foil", "foil"], "C": ["cold foil"], "G": ["gold cold foil", "gold foil", "cold foil"]}
 
 
-def tcg_pick(recs, foil):
-    """recs: {subTypeName lowercased: price} for one TCGplayer product; the price for this finish, or None."""
-    for want in TCG_FINISH.get(foil, []):
-        if want in recs:
-            return recs[want]
+TCG_EDITION = {"A": "1st edition ", "F": "1st edition ", "U": "unlimited edition "}  # one product holds both editions' prices
+
+
+def tcg_pick(recs, foil, edition="N"):
+    """recs: {subTypeName lowercased: price} for one TCGplayer product; the price for this finish and edition, or None."""
+    for start in (TCG_EDITION.get(edition, ""), ""):
+        for want in TCG_FINISH.get(foil, []):
+            if start + want in recs:
+                return recs[start + want]
     return None
 
 
@@ -239,8 +347,8 @@ def build_tcg_prices(cards, cat=None):
             recs = by.get(str(r[5])) if r[5] else None
             if not recs:
                 continue
-            foil = r[0].split(".")[1][1:2] if "." in r[0] else "S"
-            v = tcg_pick(recs, foil)
+            _, edition, foil, _ = key_parts(r[0])
+            v = tcg_pick(recs, foil, edition)
             if v is not None:
                 out[r[0]] = round(v, 2)
     print(f"  TCGplayer category {cat}: dollar prices for {len(out)} printings from {len(groups)} sets")
@@ -371,17 +479,18 @@ def main(src=None):
                 nprint += n
         except Exception as e:
             print(f"  TCGplayer fill skipped: {e}")
-        try:
-            prices = build_prices(cards)
-        except Exception as e:
-            print(f"  Cardmarket prices skipped: {e}")
+        usd = None
         try:
             usd = build_tcg_prices(cards, cat)
-            if usd:
-                prices = prices or {"createdAt": "", "game": None, "matched": 0, "p": {}}
-                prices["u"] = usd
         except Exception as e:
             print(f"  TCGplayer prices skipped: {e}")
+        try:
+            prices = build_prices(cards, usd)  # the dollar prices help tell Cardmarket's foils apart
+        except Exception as e:
+            print(f"  Cardmarket prices skipped: {e}")
+        if usd:
+            prices = prices or {"createdAt": "", "game": None, "matched": 0, "p": {}}
+            prices["u"] = usd
     tmp = OUT + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)

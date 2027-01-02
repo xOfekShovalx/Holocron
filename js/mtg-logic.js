@@ -3,6 +3,7 @@ import { slotOut, slotIn, fitGraded } from "./graded.js";
 import { fieldHit } from "./search.js";
 import { menusFit } from "./controls.js";
 import { slotValue } from "./price-sort.js";
+import { mtgLook } from "./bling.js";
 import { ourList, ourGroups, plural, tcgTag } from "./logic.js";
 // Holocron, Magic: The Gathering side: card data, owned cards, binder sorting and layout.
 // No DOM here, so it runs under node for tests.
@@ -103,13 +104,26 @@ export class MtgDb {
   setVerPrices(json) { this.verPrices = json?.v && typeof json.v === "object" ? json.v : {}; }
   /** Every printing and finish of every card, by card name, with its price from the list above: [{ c, k: slot id, p: [eur, usd] }]. */
   allVersions() {
-    const out = [], own = Object.hasOwn;
+    const out = [];
     for (const c of this.byName) for (const key of c.keys) {
-      const at = key.indexOf(":"), set = key.slice(0, at), num = key.slice(at + 1), rows = this.verPrices && own(this.verPrices, set) ? this.verPrices[set] : null;
-      const [fins = "n", eur = null, usd = null, eurFoil = null, usdFoil = null, usdEtched = null] = rows && own(rows, num) ? rows[num] : [];
+      const [fins = "n", eur = null, usd = null, eurFoil = null, usdFoil = null, usdEtched = null] = this.verRow(key);
       for (const x of fins) out.push({ c, k: slotId(key, x), p: x === "f" ? [eurFoil, usdFoil] : x === "e" ? [null, usdEtched] : [eur, usd] });
     }
     return out;
+  }
+  /** A printing's row in that list, [] when it has none. The seventh value says what its art and foil look like (see lookOf). */
+  verRow(key) {
+    const own = Object.hasOwn, at = key.indexOf(":"), set = key.slice(0, at), num = key.slice(at + 1), rows = this.verPrices && own(this.verPrices, set) ? this.verPrices[set] : null;
+    return rows && own(rows, num) ? rows[num] : [];
+  }
+  /** How a printing looks, as its set file says ("Borderless Showcase", "" for a regular one); by the price list until that file is loaded. */
+  lookOf(id) { const { key } = parseSlot(id), p = this.printing(key); return (p ? p.version : mtgLook(this.verRow(key)[6])) || ""; }
+  /** One card's printings and finishes, for Bling up: [{ key: slot id, set, finish, version, price }]. */
+  versionsOf(c) {
+    return c.keys.flatMap((key) => {
+      const [fins = "n", eur = null, usd = null, eurFoil = null, usdFoil = null, usdEtched = null] = this.verRow(key), version = this.lookOf(key), set = key.slice(0, key.indexOf(":"));
+      return [...fins].map((x) => ({ key: slotId(key, x), set, finish: x, version, price: x === "f" ? eurFoil ?? usdFoil : x === "e" ? usdEtched : eur ?? usd }));
+    });
   }
   /** Printings of a card, newest set first. */
   printingKeys(c) {
