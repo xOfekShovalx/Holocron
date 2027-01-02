@@ -1,6 +1,5 @@
 // The Collector: the One Piece Card Game side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything One Piece-specific lives here and in onepiece-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -157,8 +156,8 @@ export function install(x) {
     const verTile = ({ c, k, pr }) => versionTile({ act: "opOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || "Regular", pr.foil ? "Foil" : "", c.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(O.user, "opWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "opCol", "mt6") + attrFilter(f.attrs, "opAttr", "mt6"), ownedAct: "opOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="opCardsQ" autocomplete="off">${searchInMenu(f.in, "opIn")}`,
+    return `${x.startPanel(O.user, "opWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "opCol", "mt6"), marks: { k: "attrs", label: "Attribute", row: attrFilter(f.attrs, "opAttr", "") },
+        hint: "Search name, number, type or text", qAct: "opCardsQ",
         count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
         const n = own.get(c.i), k = pickedPrint(c, f);
@@ -549,7 +548,6 @@ export function install(x) {
     opCol: (el) => { toggle(O.cards.cols, el.dataset.k); O.cards.limit = 60; render(); },
     opAttr: (el) => { toggle(O.cards.attrs, el.dataset.k); O.cards.limit = 60; render(); },
     opBinderCol: (el) => { toggle(S.view.cols || (S.view.cols = []), el.dataset.k); render(); },
-    opOwned: () => { O.cards.owned = !O.cards.owned; O.cards.limit = 60; render(); },
     opMore: () => { O.cards.limit += 120; render(); },
     opOpen: (el) => { S.modal = { kind: "opDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     opOpenSlot: (el) => {
@@ -796,7 +794,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    opIn: (v) => { O.cards.in = v; O.cards.limit = 60; render(); },
     opDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.otarget = Number(v); renderModal(); },
     opBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     opBackupFile: async (_v, el) => {

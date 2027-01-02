@@ -1,6 +1,5 @@
 // Holocron web app: the Magic: The Gathering side (cards, binders, quick add, backups).
 // app.js passes in its shared helpers; everything Magic-specific lives here and in mtg-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, priceOrder, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -211,8 +210,8 @@ export function install(x) {
     const shown = list.slice(0, f.limit);
     // pictures of versions, and prices, are in the set files
     if (byPrice.on) need(shown.map((v) => v.k)); else if (S.prefs.prices || f.set || f.rarity) need(shown.map((c) => pickedPrint(c, f) || c.def || c.keys[0]));
-    return `${x.startPanel(M.user, "mWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter([...f.colors], "mColor", "mt6"), ownedAct: "mOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or set 123"))}" value="${esc(f.q)}" data-input="mCardsQ" autocomplete="off">${searchInMenu(f.in, "mIn")}`,
+    return `${x.startPanel(M.user, "mWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter([...f.colors], "mColor", "mt6"),
+        hint: "Search name, type, rules text or set 123", qAct: "mCardsQ",
         count: `${!priced ? "Loading prices…" : priced === "failed" ? "Prices couldn't load" : plural(list.length, byPrice.on ? "version" : "card")}`, note: `
         ${priced === "failed" ? `<p class="small muted m4">Check your connection, then choose "Sort: default" and the price order again.</p>` : ""}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
@@ -880,7 +879,6 @@ export function install(x) {
 
     mBinderCol: (el) => { const c = S.view.cols || (S.view.cols = []), k = el.dataset.k, i = c.indexOf(k); i < 0 ? c.push(k) : c.splice(i, 1); render(); },
     mColor: (el) => { const s = M.cards.colors, k = el.dataset.k; s.has(k) ? s.delete(k) : s.add(k); M.cards.limit = 60; render(); },
-    mOwned: () => { M.cards.owned = !M.cards.owned; M.cards.limit = 60; render(); },
     mMore: () => { M.cards.limit += 120; render(); },
     mOpen: (el) => { S.modal = { kind: "mDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     mOpenSlot: (el) => {
@@ -1035,7 +1033,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       readImport(await f.text(), f.name);
     },
-    mIn: (v) => { M.cards.in = v; M.cards.limit = 60; render(); },
     mDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.mtarget = Number(v); renderModal(); },
     mBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     mBackupFile: async (_v, el) => {

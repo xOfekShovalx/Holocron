@@ -10,9 +10,9 @@ import { redraw, steady, patchHome, swap } from "./redraw.js";
 import { rowTools, listTip, edgeScroll } from "./binder-list.js";
 import { dropIndex, pullLimits } from "./row-drag.js";
 import { completion, mostValuable, allSlots, byProgress } from "./collection.js";
-import { fieldHit, SWU_SEARCH_FIELDS, searchInMenu, searchHint } from "./search.js";
+import { fieldHit, SWU_SEARCH_FIELDS } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
-import { binderControls, cardsControls, addCardsModal, formatChips, menusFor, menusOn } from "./controls.js";
+import { binderControls, cardsControls, filtersPanel, dropFilter, addCardsModal, formatChips, menusFor, menusOn } from "./controls.js";
 import { GRADERS, GRADES, gradedOf, gradeBadge, gradeLabel, fitGraded, cleanGrade, gradeTag } from "./graded.js";
 import { install as installMtg } from "./mtg.js";
 import { install as installFab } from "./fab.js";
@@ -623,8 +623,8 @@ function tabCards() {
   const side = (f.cols.length > 0 || !!f.q.trim()) && !byPrice.on, grp = (c) => (c.type === "Leader" ? 0 : c.type === "Base" ? 1 : 2);
   if (side) list = list.map((c, i) => [c, i]).sort((a, b) => grp(a[0]) - grp(b[0]) || a[1] - b[1]).map((x) => x[0]);
   const shownList = list.slice(0, f.limit);
-  return `${startPanel(S.user, "swu")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: filterMenus(S.db), circles: aspectFilter(f.cols, "cardsCol", true), ownedAct: "cardsOwned",
-      search: `<input type="search" id="cq" class="grow" placeholder="${esc(searchHint(f.in, "Search name, trait, text or SET 123"))}" value="${esc(f.q)}" data-input="cardsQ" autocomplete="off">${searchInMenu(f.in, "cardsIn", SWU_SEARCH_FIELDS)}`,
+  return `${startPanel(S.user, "swu")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: filterMenus(S.db), circles: aspectFilter(f.cols, "cardsCol", true),
+      hint: "Search name, trait, text or SET 123", qAct: "cardsQ", fields: SWU_SEARCH_FIELDS,
       count: plural(list.length, byPrice.on ? "version" : "card") })}
     <div class="grid">${(byPrice.on ? shownList.map(verTile) : shownList.map((c, i) => {
       const n = ownedOfIdentity(c, o);
@@ -1035,6 +1035,7 @@ async function swuAddMissing(id, bid) {
 }
 
 const MODALS = {
+  filters: filtersPanel,
   detail: modalDetail,
   confirm: (m) => `<h2>${esc(m.title)}</h2><p>${esc(m.text)}</p><div class="actions"><button class="btn sec" data-act="closeModal">Cancel</button><button class="btn ${m.danger ? "danger" : ""}" data-act="confirmYes">${esc(m.yes)}</button></div>`,
   info: (m) => `<h2>${esc(m.title)}</h2>${m.html}<div class="actions"><button class="btn" data-act="closeModal">OK</button></div>`,
@@ -1392,7 +1393,9 @@ const A = {
   // cards
   // the price row is the same in every game, so its handlers are too
   cardsClear: () => { const { sort } = cardFilters(); if (side()) side().clearCards(); else S.cards = newSwuCards(); cardFilters().sort = sort; render(); },
-  cardsOwned: () => { S.cards.owned = !S.cards.owned; S.cards.limit = 60; render(); },
+  // the Filters panel of the Cards screen and the picks shown under its search box, in every game (controls.js)
+  cardsFilters: () => { closeMenu(); S.modal = { kind: "filters" }; renderModal(); },
+  cardsDrop: (el) => { const f = cardFilters(); dropFilter(f, el.dataset.k, el.dataset.v); f.limit = 60; render(); },
   cardsMore: () => { S.cards.limit += 120; render(); },
   openCard: (el) => {
     const keep = S.modal?.kind === "detail" ? S.modal : null;
@@ -1692,7 +1695,7 @@ const CHANGE = {
   // the filter menus of the Cards screen and of a binder, in every game: data-k says which one (controls.js)
   cardsMenu: (v, el) => { const f = cardFilters(); f[el.dataset.k] = v; f.limit = 60; render(); },
   binderMenu: (v, el) => { if (S.view?.type !== "binder") return; S.view.f = { ...S.view.f, [el.dataset.k]: v }; render(); },
-  cardsIn: (v) => { S.cards.in = v; S.cards.limit = 60; render(); },
+  cardsOwned: (_v, el) => { const f = cardFilters(); f.owned = el.checked; f.limit = 60; render(); },
   gradeId: (v) => { if (S.modal?.grade) S.modal.grade.id = v; },
   gradeCo: (v) => { if (S.modal?.grade) S.modal.grade.co = v; },
   gradeGrade: (v) => { if (S.modal?.grade) S.modal.grade.grade = v; },

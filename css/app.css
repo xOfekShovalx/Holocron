@@ -93,10 +93,6 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .filters{padding:6px 0}
 /* compact filter controls so the cards get more of the screen */
 .filters input[type=search]{padding:7px 10px;border-radius:10px}
-.filters select{padding:8px 30px 8px 14px}
-.sq{gap:6px}.sq input[type=search]{min-width:0}.sq select.sin{width:auto;flex:none;max-width:9.5em}
-.filters .chip{min-height:32px;padding:4px 10px}
-.filters .mt6{margin-top:5px}
 /* Magic colour filter: one row of mana circles; pick several for multicolour cards */
 .manas{display:flex;justify-content:center;gap:10px;padding:2px 0}
 .mcol{width:34px;height:34px;border-radius:50%;font-weight:800;font-size:15px;line-height:34px;text-align:center;opacity:.55;border:2px solid #0006;transition:opacity .15s,box-shadow .15s}
@@ -107,9 +103,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 /* Star Wars aspect circles (binder filter) */
 .sV{background:#3b82f6}.sC{background:#22c55e}.sA{background:#ef4444}.sU{background:#eab308}.sH{background:#e5e7eb}.sI{background:#111;border-color:#c8ccd4}.sN{background:#6b7280;border-style:dashed;border-color:#c8ccd4}
 .filters .row{gap:6px}
-.sortrow .txt{min-height:36px;padding:4px 6px;font-size:14px}
-.filters select{width:auto;flex:1}
-/* the filter menus, two to a row on a phone and all beside each other on a wide screen; an odd one out takes its whole row */
+/* a binder's filter menus, two to a row on a phone and all beside each other on a wide screen; an odd one out takes its whole row */
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:5px 0 0}
 .fgrid select{width:100%;min-width:0;text-overflow:ellipsis}
 @media (max-width:699px){.fgrid select:last-child:nth-child(odd){grid-column:1/-1}}
@@ -685,8 +679,7 @@ button.tile:active{background:var(--s2)}
 .prices{background:var(--s1);border-radius:16px;padding:2px 14px;margin:12px 0}
 .prices>div{display:flex;justify-content:space-between;align-items:center;min-height:44px}.prices>div+div{border-top:1px solid var(--s2)}
 .prices span{color:var(--dim)}
-.filters select.psrc,select.psrc{padding:6px 28px 6px 12px;background-position:right 10px center}
-.filters select.psrc{flex:none;margin-left:0}
+select.psrc{padding:6px 28px 6px 12px;background-position:right 10px center}
 /* a binder's rows (js/controls.js): search and + Add cards; sort, prices and Filters; the menus while Filters is open */
 .bctl{margin:8px 0}.bctl .row{gap:6px}.bctl>.row+.row,.bctl>.fgrid{margin-top:8px}
 .bctl input[type=search]{flex:1 1 0;width:auto;margin:0}
@@ -695,8 +688,31 @@ button.tile:active{background:var(--s2)}
 .bctl .psrc{margin:0;min-height:40px}
 .bctl .flt{flex:none;min-height:40px;font-size:14.5px;padding:7px 13px}
 .bctl .fclear{justify-content:flex-end;margin-top:0}
+/* the Cards screen's rows (js/controls.js): search and Filters; the circles; what is picked; the count and the order as plain text */
+.cctl .flt{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;font-size:14.5px}
+.cctl input[type=search]{min-width:0;min-height:40px;text-overflow:ellipsis}
+.cctl .manas{margin:10px 0 4px}
+.cctl .chips{margin-top:6px;padding:2px 0}
+.cctl .chips .chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px 0 13px;background:var(--s3);color:var(--ink);font-size:13.5px}
+.cctl .chips .chip svg{flex:none}
+.cctl .cnt{min-height:40px;margin-top:2px;padding-left:4px}
+.cctl .cnt .txt{min-height:40px;padding:4px 8px;font-size:13.5px}
+.cctl .srt{flex:none;width:auto;field-sizing:content;padding:4px 22px 4px 8px;background-color:transparent;background-position:right 4px center;font-size:13.5px;color:var(--ink)}
+/* the panel behind its Filters button */
+.fhead{margin-bottom:14px}.fhead h2{margin:0 4px;font-size:24px;letter-spacing:-.02em}
+.flabel{display:block;font-size:13px;font-weight:500;color:var(--dim);margin:0 4px 6px}
+.fmarks{margin-bottom:16px}.fmarks .manas{justify-content:flex-start;flex-wrap:wrap;gap:12px;margin:0;padding:0 2px}
+.fpairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
+.fpairs>label:last-child:nth-child(odd){grid-column:1/-1}
+.fpairs select,.fpairs select.psrc{width:100%;min-height:44px;margin:0;padding:9px 30px 9px 14px;background-position:right 14px center;font-size:15px;text-overflow:ellipsis}
+.fown{display:flex;align-items:center;min-height:48px;margin:16px 0;padding:0 14px;border-radius:14px;background:var(--s2);font-weight:500;font-size:15px;cursor:pointer}
+.sw{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:46px;height:28px;margin:0;border-radius:14px;background:var(--line);cursor:pointer}
+.sw::before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.sw:checked{background:var(--pri)}.sw:checked::before{transform:translateX(18px)}
+.sw:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.fdone{position:sticky;bottom:calc(-18px - var(--safe-b));margin:4px -18px calc(-18px - var(--safe-b));padding:14px 18px calc(18px + var(--safe-b));background:var(--s1)}
+.fdone .btn{width:100%}
 .scanic{flex:none;width:44px;height:44px;border-radius:12px;background:var(--s1);color:var(--ink);display:grid;place-items:center}
-.sortrow>select:not(.psrc){flex:1}
 /* the tabs' own headings (Binders, other games' Decks, Shopping list) as Style A page titles */
 .bhead h2,#main>h2:first-child,#main>.startpanel+h2{font-size:32px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:6px 4px 12px}
 .bhead{align-items:center}

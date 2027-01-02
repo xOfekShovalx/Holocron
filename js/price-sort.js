@@ -43,14 +43,8 @@ export function anyFilter(f) {
 }
 
 const ORDERS = [["", "Sort: default"], ["high", "Price: high to low"], ["low", "Price: low to high"]];
-/** The Cards screen's Sort menu (gone while prices are off: every order but the default goes by price) and, with any filter set,
- * "Clear filters". */
-export function sortRow(f, src) {
-  return {
-    sort: src === "off" ? `<span class="grow"></span>` : `<select data-change="cardsSort" aria-label="Sort cards">${ORDERS.map(([k, n]) => `<option value="${k}" ${(f.sort || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>`,
-    clear: anyFilter(f) ? `<button class="txt" data-act="cardsClear">Clear filters</button>` : "",
-  };
-}
+/** The Cards screen's Sort menu; none while prices are off, as every order but the default goes by price. */
+export const sortMenu = (f, src) => (src === "off" ? "" : `<select class="srt" data-change="cardsSort" aria-label="Sort cards">${ORDERS.map(([k, n]) => `<option value="${k}" ${(f.sort || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select>`);
 
 /** One copy's price for a binder in price order: the chosen source's (db.priceSrc, set by the app), else the other one's; no price: -1, last. */
 export function slotValue(db, id) {

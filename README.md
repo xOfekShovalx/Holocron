@@ -96,7 +96,9 @@ Unofficial fan-made tracker, not affiliated with or endorsed by Erik's Curiosa. 
 ## The same rows, filters and menus in every game
 
 `js/controls.js` draws the rows of a binder and of the Cards screen for all eight games. A binder has search and "+ Add cards", then
-the order, the price source and Filters, then the game's colour circles; the Cards screen has its menus in the same order everywhere.
+the order, the price source and Filters, then the game's colour circles. The Cards screen has search and a Filters button, the circles,
+then the count and the order. Filters opens a panel with the menus, the game's own symbols (One Piece attributes), only cards I own, where
+to search and the price source; what is picked there shows under the circles, and a tap drops it.
 Each game's `-logic.js` says which menus it has (`filterMenus`) and when a card fits one (`FITS`): set, type, rarity, format where the
 game has formats with card rules, and the game's own (class, stage, attribute and so on). Set and rarity have to fit the same printing.
 "+ Add cards" searches the whole game and adds to the open binder. Every deck's menu has the same entries in the same order: Change
@@ -105,11 +107,11 @@ rarity menu needs the rarity letters that `tools/build_mtg.py` writes into `mtg/
 
 ## Price order on the Cards screen
 
-Every game has a Sort menu above "Owned only" (`js/price-sort.js`): default, price high to low, price low to high. In a price order
+Every game has a Sort menu beside the number of cards (`js/price-sort.js`): default, price high to low, price low to high. In a price order
 every version of a card (printing and finish) is its own tile with its own picture and price, and tapping it opens that version. It goes
-by the picked source and works together with every filter: a set or rarity keeps only the versions from it, "Owned only" only the
-versions owned. Versions without a price in that source go to the end. With prices off the menu is hidden and does nothing. "Clear
-filters" keeps the order; switching games resets it. Magic's prices are split over its set files, so `tools/build_mtg.py` also writes
+by the picked source and works together with every filter: a set or rarity keeps only the versions from it, "Only cards I own" only the
+versions owned. Versions without a price in that source go to the end. With prices off the menu is hidden and does nothing. "Clear"
+keeps the order; switching games resets it. Magic's prices are split over its set files, so `tools/build_mtg.py` also writes
 `mtg/version-prices.json` (every printing's prices), downloaded the first time a price order is picked.
 
 ## Card data downloads

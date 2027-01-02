@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { priceOrder, sortVersions, listByPrice, versionTile, anyFilter, sortRow } from "../js/price-sort.js";
+import { priceOrder, sortVersions, listByPrice, versionTile, anyFilter, sortMenu } from "../js/price-sort.js";
 import { MtgDb } from "../js/mtg-logic.js";
 
 const cards = [["a", 5, 7], ["b", 20, null], ["c", null, 6], ["d", 0.1, 0.2], ["e", 12.5, 30], ["f", 5, 1], ["g", null, 0]].map(([n, eur, usd]) => ({ n, p: [eur, usd] }));
@@ -23,16 +23,15 @@ test("only the picked source counts, and a price of 0 is a price", () => {
 test("prices off, the default order or an unknown one: the list stays as it was", () => {
   for (const [sort, src] of [["high", "off"], ["", "cm"], [undefined, "cm"], ["x", "tcg"]]) assert.deepEqual(run(sort, src), ["abcdefg", false]);
   assert.equal(priceOrder({ sort: "low" }, "off"), null);
-  assert.ok(!sortRow({ q: "", sort: "high", limit: 60 }, "off").sort.includes("<select"));
+  assert.equal(sortMenu({ q: "", sort: "high", limit: 60 }, "off"), "");
 });
 
 test("Clear filters shows with any filter, but not for an order alone", () => {
   const none = { q: "", cols: [], colors: new Set(), owned: false, sort: "", limit: 180 };
   assert.ok(!anyFilter(none) && !anyFilter({ ...none, sort: "high" }));
   for (const x of [{ q: "a" }, { cols: ["R"] }, { colors: new Set("R") }, { owned: true }, { in: "name" }]) assert.ok(anyFilter({ ...none, ...x }));
-  assert.equal(sortRow({ ...none, sort: "high" }, "cm").clear, "");
-  const { sort, clear } = sortRow({ ...none, q: "a", sort: "low" }, "tcg"), html = sort + clear;
-  assert.ok(html.includes("cardsClear") && html.includes('value="low" selected') && !html.includes("style="));
+  const html = sortMenu({ ...none, q: "a", sort: "low" }, "tcg");
+  assert.ok(html.includes('value="low" selected') && !html.includes("style="));
 });
 
 test("every game's Cards screen has the Sort menu, and starts in the default order", () => {

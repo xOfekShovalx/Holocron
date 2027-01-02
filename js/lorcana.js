@@ -1,6 +1,5 @@
 // The Collector: the Disney Lorcana TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Lorcana-specific lives here and in lorcana-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -157,8 +156,8 @@ export function install(x) {
     const verTile = ({ c, k, pr }) => versionTile({ act: "lcOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || RARITY_NAMES[pr.rarity] || pr.rarity, pr.foil ? "Foil" : "", pr.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(C.user, "lcWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "lcCol", "mt6"), ownedAct: "lcOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="lcCardsQ" autocomplete="off">${searchInMenu(f.in, "lcIn")}`,
+    return `${x.startPanel(C.user, "lcWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "lcCol", "mt6"),
+        hint: "Search name, number, type or text", qAct: "lcCardsQ",
         count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
         const n = own.get(c.i), k = pickedPrint(c, f);
@@ -534,7 +533,6 @@ export function install(x) {
   const actions = {
     lcCol: (el) => { toggle(C.cards.cols, el.dataset.k); C.cards.limit = 60; render(); },
     lcBinderCol: (el) => { toggle(S.view.cols || (S.view.cols = []), el.dataset.k); render(); },
-    lcOwned: () => { C.cards.owned = !C.cards.owned; C.cards.limit = 60; render(); },
     lcMore: () => { C.cards.limit += 120; render(); },
     lcOpen: (el) => { S.modal = { kind: "lcDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     lcOpenSlot: (el) => {
@@ -764,7 +762,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    lcIn: (v) => { C.cards.in = v; C.cards.limit = 60; render(); },
     lcDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.lctarget = Number(v); renderModal(); },
     lcBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     lcBackupFile: async (_v, el) => {

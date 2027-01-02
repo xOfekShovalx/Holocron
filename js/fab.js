@@ -1,6 +1,5 @@
 // The Collector: the Flesh and Blood side (cards, binders, backups).
 // app.js passes in its shared helpers; everything Flesh and Blood-specific lives here and in fab-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -159,8 +158,8 @@ export function install(x) {
     const verTile = ({ c, k, pr }) => versionTile({ act: "fOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dot(c), own: have[k], line: [versionLabel(k) || FOILS.S, pr.id] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(F.user, "fWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: pitchFilter(f.pitch, "fPitch", "mt6"), ownedAct: "fOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type, rules text or card number"))}" value="${esc(f.q)}" data-input="fCardsQ" autocomplete="off">${searchInMenu(f.in, "fIn")}`,
+    return `${x.startPanel(F.user, "fWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: pitchFilter(f.pitch, "fPitch", "mt6"),
+        hint: "Search name, type, rules text or card number", qAct: "fCardsQ",
         count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
         const n = own.get(c.i), k = pickedPrint(c, f);
@@ -583,7 +582,6 @@ export function install(x) {
   const actions = {
     fPitch: (el) => { const a = F.cards.pitch, k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); F.cards.limit = 60; render(); },
     fBinderPitch: (el) => { const a = S.view.pitch || (S.view.pitch = []), k = Number(el.dataset.k), i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); render(); },
-    fOwned: () => { F.cards.owned = !F.cards.owned; F.cards.limit = 60; render(); },
     fMore: () => { F.cards.limit += 120; render(); },
     fOpen: (el) => { S.modal = { kind: "fDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     fOpenSlot: (el) => {
@@ -839,7 +837,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    fIn: (v) => { F.cards.in = v; F.cards.limit = 60; render(); },
     fDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.ftarget = Number(v); renderModal(); },
     fBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     fBackupFile: async (_v, el) => {

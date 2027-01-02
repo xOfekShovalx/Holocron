@@ -1,6 +1,5 @@
 // The Collector: the Cyberpunk TCG side (cards, binders, decks, shopping list, backups).
 // app.js passes in its shared helpers; everything Cyberpunk-specific lives here and in cyberpunk-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -155,8 +154,8 @@ export function install(x) {
     const verTile = ({ c, k, pr }) => versionTile({ act: "cpOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [pr.version || "Regular", pr.foil ? "Foil" : "", pr.number, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(C.user, "cpWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "cpCol", "mt6"), ownedAct: "cpOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, number, type or text"))}" value="${esc(f.q)}" data-input="cpCardsQ" autocomplete="off">${searchInMenu(f.in, "cpIn")}`,
+    return `${x.startPanel(C.user, "cpWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: colourFilter(f.cols, "cpCol", "mt6"),
+        hint: "Search name, number, type or text", qAct: "cpCardsQ",
         count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
         const n = own.get(c.i), k = pickedPrint(c, f);
@@ -544,7 +543,6 @@ export function install(x) {
   const actions = {
     cpCol: (el) => { toggle(C.cards.cols, el.dataset.k); C.cards.limit = 60; render(); },
     cpBinderCol: (el) => { toggle(S.view.cols || (S.view.cols = []), el.dataset.k); render(); },
-    cpOwned: () => { C.cards.owned = !C.cards.owned; C.cards.limit = 60; render(); },
     cpMore: () => { C.cards.limit += 120; render(); },
     cpOpen: (el) => { S.modal = { kind: "cpDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     cpOpenSlot: (el) => {
@@ -800,7 +798,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    cpIn: (v) => { C.cards.in = v; C.cards.limit = 60; render(); },
     cpDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.cytarget = Number(v); renderModal(); },
     cpBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     cpBackupFile: async (_v, el) => {

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { menusFit, menusFor, menusOn, menuGrid, binderControls, cardsControls, findCards, addCardsModal, formatChips } from "../js/controls.js";
+import { menusFit, menusFor, menusOn, menuGrid, binderControls, cardsControls, filtersPanel, pickedFilters, dropFilter, findCards, addCardsModal, formatChips } from "../js/controls.js";
 import { slotValue } from "../js/price-sort.js";
 import * as SW from "../js/logic.js";
 import * as MT from "../js/mtg-logic.js";
@@ -86,9 +86,34 @@ test("the rows: + Add cards and Filters in a binder, menus only when open, texts
   const open = binderControls({ ...base, view: { fopen: true, f: { set: "A" }, q: '"><b>' } });
   assert.match(open, /Filters 1/); assert.match(open, /&lt;A&gt;/); assert.match(open, /Clear filters/); assert.doesNotMatch(open, /"><b>/);
   assert.match(menuGrid(base.menus(), { set: "A" }, "cardsMenu"), /value="A" selected/);
-  assert.match(cardsControls({ f: { set: "A", sort: "" }, src: "cm", price: "", search: "", circles: "", menus: base.menus(), ownedAct: "x", count: "1 card" }), /Owned only[\s\S]*1 card/);
   assert.match(formatChips({ a: { name: "Long", short: "S<" }, b: { name: "B" } }, { fmt: "b" }), /data-k="a">S&lt;<[\s\S]*chip on"[^>]*data-k="b">B</);
   assert.match(addCardsModal({ q: "", hint: "h", rows: [], binder: "this binder" }), /No cards found/);
+});
+
+test("the Cards screen shows one Filters button and what is picked; the panel holds the rest", () => {
+  const menus = [{ k: "set", label: "Set", all: "All sets", groups: [{ label: "2026", opts: [["A", "<A>"]] }] }, { k: "type", label: "Type", all: "All types", opts: [["U", "Unit"]] }];
+  const base = { src: "cm", price: "<select data-change=\"priceSrc\"></select>", hint: "Search it", qAct: "xQ", circles: "<i>dots</i>", menus, count: "12 cards" };
+  const none = { q: "", set: "", type: "", cols: [], owned: false, sort: "" }, plain = cardsControls({ ...base, f: none });
+  assert.equal((plain.match(/<select/g) || []).length, 1, "only the order is a menu on the screen itself");
+  assert.match(plain, />Filters</); assert.doesNotMatch(plain, /cardsDrop|cardsClear/); assert.match(plain, /dots[\s\S]*12 cards/);
+  const f = { ...none, set: "A", owned: true, in: "text", attrs: ["Slash", "Wisdom"], q: '"><b>' }, marks = { k: "attrs", label: "Attribute", row: "<u>marks</u>" };
+  const html = cardsControls({ ...base, f, marks });
+  assert.match(html, /chip flt on"[\s\S]*Filters 5/); assert.match(html, /&lt;A&gt;/); assert.doesNotMatch(html, /"><b>|<A>/); assert.match(html, /placeholder="Search rules text"/); assert.match(html, /cardsClear/);
+  assert.match(html, /data-k="attrs" data-v="Slash"/);
+  const panel = filtersPanel();
+  for (const x of [/marks/, /data-k="set"/, /data-k="type"/, /data-k="in"[\s\S]*value="text" selected/, /data-change="cardsOwned" checked/, /priceSrc/, /Show 12 cards/, /Clear all/]) assert.match(panel, x);
+  assert.doesNotMatch(html + panel, /style=/);
+  for (const [k, , one] of pickedFilters({ ...base, f, marks })) dropFilter(f, k, one ? f[k][0] : undefined);
+  assert.deepEqual({ ...f, q: "" }, { ...none, in: "", attrs: [] });
+  cardsControls({ ...base, f: none, count: "Loading prices…" }); assert.match(filtersPanel(), />Done</);
+});
+
+test("every filter a game's Cards screen has is in its menus, its circles or the panel", () => {
+  for (const g of ["app", "mtg", "fab", "sorcery", "onepiece", "pokemon", "cyberpunk", "lorcana"]) {
+    const s = read(g), call = s.slice(s.indexOf("${cardsControls({ f"), s.indexOf('<div class="grid">', s.indexOf("${cardsControls({ f")));
+    for (const part of ["price: priceSwitch()", "menus: ", "circles: ", "hint: ", "qAct: ", "count: "]) assert.ok(call.includes(part), `${g}: ${part}`);
+    assert.ok(read(g).includes(call.match(/qAct: "(\w+)"/)[1] + ": (v) =>"), g);
+  }
 });
 
 test("+ Add cards finds the exact name first, then names that start with it, then the rest", () => {

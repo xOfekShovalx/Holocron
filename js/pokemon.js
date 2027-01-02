@@ -1,6 +1,5 @@
 // The Collector: the Pokémon TCG side (cards, binders, decks, shopping list, import and export, backups).
 // app.js passes in its shared helpers; everything Pokémon-specific lives here and in pokemon-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -167,8 +166,8 @@ export function install(x) {
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
     const textWait = q && (f.in === "text" || !f.in) && !P.db.hasText && !P.textFailed;
-    return `${x.startPanel(P.user, "pkWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: typeFilter(f.types, "pkType", "mt6"), ownedAct: "pkOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, attack, ability or set number"))}" value="${esc(f.q)}" data-input="pkCardsQ" autocomplete="off">${searchInMenu(f.in, "pkIn")}`,
+    return `${x.startPanel(P.user, "pkWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: typeFilter(f.types, "pkType", "mt6"),
+        hint: "Search name, attack, ability or set number", qAct: "pkCardsQ",
         count: `${plural(list.length, byPrice.on ? "version" : "card")}`, note: `
         ${textWait ? `<p class="small muted m4">Attack and ability text is still downloading; names and set numbers already work.</p>` : ""}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c) => {
@@ -581,7 +580,6 @@ export function install(x) {
   const actions = {
     pkType: (el) => { toggle(P.cards.types, el.dataset.k); P.cards.limit = 60; render(); },
     pkBinderType: (el) => { toggle(S.view.types || (S.view.types = []), el.dataset.k); render(); },
-    pkOwned: () => { P.cards.owned = !P.cards.owned; P.cards.limit = 60; render(); },
     pkMore: () => { P.cards.limit += 120; render(); },
     pkOpen: (el) => { S.modal = { kind: "pkDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     pkOpenSlot: (el) => {
@@ -800,7 +798,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    pkIn: (v) => { P.cards.in = v; P.cards.limit = 60; render(); },
     pkDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.pktarget = Number(v); renderModal(); },
     pkBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     pkBackupFile: async (_v, el) => {

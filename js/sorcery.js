@@ -1,6 +1,5 @@
 // The Collector: the Sorcery: Contested Realm side (cards, binders, decks, backups).
 // app.js passes in its shared helpers; everything Sorcery-specific lives here and in sorcery-logic.js.
-import { searchInMenu, searchHint } from "./search.js";
 import { listByPrice, versionTile } from "./price-sort.js";
 import { binderControls, cardsControls, menusFit, menusFor, menusOn, findCards, formatChips } from "./controls.js";
 import { gradeTag } from "./graded.js";
@@ -165,8 +164,8 @@ export function install(x) {
     const verTile = ({ c, k, pr }) => versionTile({ act: "soOpenSlot", id: k, pic: slotImg(k), badge: badge(k), name: c.name, marks: dots(c), own: have[k], line: [FINISH[pr.finish], pr.product, setName(pr)] });
     list = byPrice.list;
     const shown = list.slice(0, f.limit);
-    return `${x.startPanel(R.user, "soWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: elementFilter(f.els, "soEl", "mt6"), ownedAct: "soOwned",
-        search: `<input type="search" class="grow" placeholder="${esc(searchHint(f.in, "Search name, type or rules text"))}" value="${esc(f.q)}" data-input="soCardsQ" autocomplete="off">${searchInMenu(f.in, "soIn")}`,
+    return `${x.startPanel(R.user, "soWelcome")}${cardsControls({ f, src: S.prefs.priceSrc, price: priceSwitch(), menus: menus(), circles: elementFilter(f.els, "soEl", "mt6"),
+        hint: "Search name, type or rules text", qAct: "soCardsQ",
         count: `${plural(list.length, byPrice.on ? "version" : "card")}` })}
       <div class="grid">${(byPrice.on ? shown.map(verTile) : shown.map((c, i) => {
         const n = own.get(c.i), k = pickedPrint(c, f);
@@ -551,7 +550,6 @@ export function install(x) {
   const actions = {
     soEl: (el) => { toggle(R.cards.els, el.dataset.k); R.cards.limit = 60; render(); },
     soBinderEl: (el) => { toggle(S.view.els || (S.view.els = []), el.dataset.k); render(); },
-    soOwned: () => { R.cards.owned = !R.cards.owned; R.cards.limit = 60; render(); },
     soMore: () => { R.cards.limit += 120; render(); },
     soOpen: (el) => { S.modal = { kind: "soDetail", c: Number(el.dataset.c), binderId: S.view?.type === "binder" ? S.view.id : target()?.id }; renderModal(); },
     soOpenSlot: (el) => {
@@ -799,7 +797,6 @@ export function install(x) {
       if (f.size > 5e6) { S.modal.error = "That file is too big for a collection export"; renderModal(); return; }
       S.modal.paste = null; readImport(await f.text(), f.name);
     },
-    soIn: (v) => { R.cards.in = v; R.cards.limit = 60; render(); },
     soDetailBinder: (v) => { S.modal.binderId = Number(v); S.prefs.rtarget = Number(v); renderModal(); },
     soBinderSort: (v) => editBinder(S.view.id, (b) => ({ ...b, sort: v })),
     soBackupFile: async (_v, el) => {
