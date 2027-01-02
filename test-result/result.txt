@@ -1,0 +1,11 @@
+  TCGplayer filled 151 of 160 cards in Mastery Pack Assassin
+  TCGplayer filled 24 of 28 cards in Smash Palace: Chorus of Steel
+  TCGplayer filled 33 of 33 cards in GEM Pack 6
+  TCGplayer filled 282 of 291 cards in Usurp the Shadow Throne
+  TCGplayer filled 30 of 30 cards in Armory Deck: Malice
+  TCGplayer filled 68 of 68 cards in Silver Age: Usurp the Shadow Throne
+  TCGplayer category 62: dollar prices for 10603 printings from 111 sets
+  Cardmarket game 16: 18790 products, 98% match Flesh and Blood names
+  Cardmarket finishes: 103 sets matched, 10706 printings, 1267 cards with another number of products, 235 too far from the dollar price
+  Cardmarket game 16: prices for 5253 of 5325 cards, 14221 printings, 4845 of 7450 foils
+Flesh and Blood: 5325 cards, 17059 printings, 124 sets
